@@ -72,6 +72,16 @@ dùng chung một bộ code. Giao diện **tiếng Việt** là chính (thêm ti
 - **Sửa bất kỳ file nào dưới `web/` (trừ `web/tools/`) → chạy `node web/tools/gen-sw-precache.mjs`**
   rồi commit kèm `web/sw.js` và `web/app.html` (service worker kiểm digest từng file; thiếu
   bước này thì bản PWA/offline sẽ từ chối file mới).
+- **Service worker cache** phục vụ bản cũ khi đang sửa code → khi phát triển mở `app.html?sw=0`.
+- `web/tools/render` là **symlink** trong git; Windows checkout ra file text. Đã thay bằng
+  directory junction (`mklink /J`) + `git update-index --skip-worktree web/tools/render`.
+  Thiếu nó thì xuất video (grade.json) và các tool e2e báo lỗi.
+- Tham số URL hữu ích: `?quality=low|medium|high` (ép mức đồ họa trong phiên), `?fps=1`/`?fps=0`
+  (bật/tắt đồng hồ FPS, được nhớ), `?sw=0`, `?seed=N`.
+- Đo hiệu năng trên Windows: `CHROME_BIN="C:/Program Files/Google/Chrome/Application/chrome.exe"`,
+  chạy server riêng ở cổng 8000 rồi `node web/tools/perf-aim.mjs --serve '' --url "http://127.0.0.1:8000/app.html?seed=1&quality=low"`.
+  Giả lập GPU yếu: thêm `OB_CHROME_EXTRA_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader"`.
+  (Các tool của repo gốc viết cho macOS/Linux: lỗi `ps`/`python3` in ra là bình thường.)
 - Màn khởi động lần đầu tải ~12 MB và biên dịch shader khá lâu — mục tiêu tối ưu của GĐ1.
 
 ### Quyết định đã chốt (2026-12-20)

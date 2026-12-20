@@ -4412,6 +4412,9 @@ export async function launchChrome(url, { port = 9223, width = 1280, height = 80
     // central here so all ~55 callers inherit them.
     ...(chromeBin.isShell && process.platform === 'darwin'
       ? ['--use-angle=metal', '--enable-features=WebShare'] : []),
+    // fork: opt-in extra flags, e.g. OB_CHROME_EXTRA_ARGS="--use-angle=swiftshader
+    // --enable-unsafe-swiftshader" to measure on a software GPU (a weak-phone proxy)
+    ...(process.env.OB_CHROME_EXTRA_ARGS ? process.env.OB_CHROME_EXTRA_ARGS.split(/\s+/).filter(Boolean) : []),
     `--remote-debugging-port=${port}`,
     `--window-size=${width},${height}`, '--no-first-run', '--hide-scrollbars',
     '--disable-extensions', '--mute-audio',

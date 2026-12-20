@@ -85,6 +85,9 @@ export function installQuality({ renderer, composer, machine }) {
   const detected = autoTierFor(facts, cores);
 
   let choice = CHOICES.includes(read(KEY_CHOICE)) ? read(KEY_CHOICE) : 'auto';
+  // ?quality=low|medium|high|auto: a session override for testing (not stored)
+  const forced = new URLSearchParams(location.search).get('quality');
+  if (CHOICES.includes(forced)) choice = forced;
   let learned = TIER_IDS.includes(read(KEY_LEARNED)) ? read(KEY_LEARNED) : null;
   // a learned tier only ever lowers the detected one
   const autoTier = () => (learned && TIER_IDS.indexOf(learned) < TIER_IDS.indexOf(detected.tier) ? learned : detected.tier);
@@ -172,5 +175,12 @@ export function installQuality({ renderer, composer, machine }) {
   };
   window.__quality = api;
   apply();
+
+  // ?fps=1 / ?fps=0: on-screen frame meter for device testing (remembered)
+  const fpsQ = new URLSearchParams(location.search).get('fps');
+  if (fpsQ === '1' || fpsQ === '0') write('bida.fps', fpsQ === '1' ? '1' : null);
+  if (read('bida.fps') === '1' && machine) {
+    import('./fpsmeter.js').then((m) => m.installFpsMeter?.({ machine, quality: api })).catch(() => {});
+  }
   return api;
 }

@@ -97,7 +97,7 @@
 // so a stale VERSION/PRECACHE can never ship.
 
 /* >>> AUTOGEN — node web/tools/gen-sw-precache.mjs; do not edit by hand */
-const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-e9c57f5f';
+const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-09eee2eb';
 // [url, sha256 prefix, bytes] — BOOT set: 174 files, 14.94 MB (installed before activation)
 const PRECACHE = [
   ['./app.html', '75adb5c17f13a723', 57943],
@@ -275,17 +275,18 @@ const PRECACHE = [
   ['./assets/gi/gi-manifest.json', 'ecab92a101283994', 21035],
   ['./assets/gi/gi-tournament-probes.json', '3afc16712c6e70c7', 16177],
 ];
-// FILL set: 246 files, 20.56 MB (background fill after activation)
+// FILL set: 248 files, 20.56 MB (background fill after activation)
 const PRECACHE_FILL = [
   ['./app/ateliercue.js', 'ff625e4ab5a469d6', 57783],
   ['./app/bugreport.js', '1cb0dbe9fade1372', 11140],
   ['./app/cinelight.js', 'e447d5b141d3c968', 19562],
   ['./app/cuethumbs.js', '0430d4aa84f4cf2e', 6747],
+  ['./app/fpsmeter.js', '9430fcd02e27033f', 1641],
   ['./app/haptics.js', '94f0d54c9fabe6f5', 5067],
   ['./app/icons/apple-touch-icon.png', '801b1afbb5f0be25', 2977],
   ['./app/icons/icon-192.png', '1f822fb8e3dc44f9', 6701],
   ['./app/icons/icon-512.png', '18215ee9e900201c', 22534],
-  ['./app/quality.js', 'fcbd36a1110ee071', 8097],
+  ['./app/quality.js', '9eb2a1b502662a51', 8673],
   ['./app/scorebar.js', '9c3961cefb4e1d7a', 15658],
   ['./app/transcode.js', '741760320904a94e', 31796],
   ['./app/ui/scorebar.css?v=007', '985a21324a10ef84', 11753],
@@ -523,6 +524,7 @@ const PRECACHE_FILL = [
   ['./assets/stations/tables/wpbsa_snooker_12ft.webp', '2e1f54acefa18643', 195414],
   ['./assets/table/soil_168x296.png', '259edbef9bfcee37', 25861],
   ['./assets/table/soil.json', '3ecef1421defa24c', 2050],
+  ['../tools/render/grade.json', '340d3b95cbadb7a2', 775],
 ];
 /* <<< AUTOGEN */
 
