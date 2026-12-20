@@ -97,7 +97,7 @@
 // so a stale VERSION/PRECACHE can never ship.
 
 /* >>> AUTOGEN — node web/tools/gen-sw-precache.mjs; do not edit by hand */
-const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-06fb70fd';
+const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-e9c57f5f';
 // [url, sha256 prefix, bytes] — BOOT set: 174 files, 14.94 MB (installed before activation)
 const PRECACHE = [
   ['./app.html', '75adb5c17f13a723', 57943],
@@ -129,15 +129,15 @@ const PRECACHE = [
   ['./app/idlegate.js', '968f94fff1565067', 16053],
   ['./app/inputclock.js', '10b3c712206593b4', 1233],
   ['./app/locales/boot.js', '8fb92d33acc044bb', 860],
-  ['./app/locales/de.json', '76e65d08153cd2d2', 89480],
-  ['./app/locales/en.json', '067face4ebc06709', 83017],
-  ['./app/locales/es.json', '2b8f7f4db85147cb', 89951],
-  ['./app/locales/fr.json', '0144674e4bcc6198', 91944],
-  ['./app/locales/ja.json', '6211ad3c94b455b3', 103426],
-  ['./app/locales/ko.json', '3438e443d473b655', 94209],
-  ['./app/locales/vi.json', '9d080caff3eb4a17', 93041],
-  ['./app/locales/zh-CN.json', 'b6a7dd524fc82e7e', 83583],
-  ['./app/main.js', '938d907d287987f6', 329157],
+  ['./app/locales/de.json', '5c3143ba09b3a2ff', 89727],
+  ['./app/locales/en.json', '9e7ab1e0c075d879', 83247],
+  ['./app/locales/es.json', '5bea9741c3175fc8', 90195],
+  ['./app/locales/fr.json', '4ea5b490adb89c8f', 92194],
+  ['./app/locales/ja.json', '7a63539d9c7ad5b8', 103649],
+  ['./app/locales/ko.json', 'fc46584e220050d1', 94448],
+  ['./app/locales/vi.json', 'a5a836628bf9a5dc', 93299],
+  ['./app/locales/zh-CN.json', '6eda94022973e304', 83806],
+  ['./app/main.js', '30b180902d423fc0', 329552],
   ['./app/offline-render.js', 'cab1c43d852b99b6', 197216],
   ['./app/orbit.js', '6e73895b1dabb30c', 5882],
   ['./app/play.js', '42fb49a760776d5e', 102896],
@@ -152,7 +152,7 @@ const PRECACHE = [
   ['./app/record.js', '6b63e7efaab97bf0', 23438],
   ['./app/replays.js', '527b5c643db08f74', 87413],
   ['./app/rollcorrect.js', 'f7e8771dc4e55622', 26072],
-  ['./app/settings.js', 'e1e70cc5b7f2efe2', 233267],
+  ['./app/settings.js', '65622bbd33ac156e', 234647],
   ['./app/share.js', '5967f3be892d92be', 103574],
   ['./app/shell.js', 'b4be1d0b545f55ff', 212431],
   ['./app/shellmover.js', 'faf34bcae9fd36a7', 10412],
@@ -275,7 +275,7 @@ const PRECACHE = [
   ['./assets/gi/gi-manifest.json', 'ecab92a101283994', 21035],
   ['./assets/gi/gi-tournament-probes.json', '3afc16712c6e70c7', 16177],
 ];
-// FILL set: 245 files, 20.55 MB (background fill after activation)
+// FILL set: 246 files, 20.56 MB (background fill after activation)
 const PRECACHE_FILL = [
   ['./app/ateliercue.js', 'ff625e4ab5a469d6', 57783],
   ['./app/bugreport.js', '1cb0dbe9fade1372', 11140],
@@ -285,6 +285,7 @@ const PRECACHE_FILL = [
   ['./app/icons/apple-touch-icon.png', '801b1afbb5f0be25', 2977],
   ['./app/icons/icon-192.png', '1f822fb8e3dc44f9', 6701],
   ['./app/icons/icon-512.png', '18215ee9e900201c', 22534],
+  ['./app/quality.js', 'fcbd36a1110ee071', 8097],
   ['./app/scorebar.js', '9c3961cefb4e1d7a', 15658],
   ['./app/transcode.js', '741760320904a94e', 31796],
   ['./app/ui/scorebar.css?v=007', '985a21324a10ef84', 11753],

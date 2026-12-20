@@ -1932,6 +1932,13 @@ function startLoop({ renderer, scene, camera, game, machine, hud, setLook,
   }
   const composer = createPostFX(renderer, scene, camera,
     window.innerWidth, window.innerHeight, { samples: 4 });
+  // Fork: graphics quality tiers (quality.js — Thấp/Vừa/Cao, auto by device).
+  // Guarded dynamic import (cache-poison contract); scripted boots keep the
+  // pinned capture config untouched.
+  if (!scripted) {
+    import('./quality.js').then((m) => m.installQuality?.({ renderer, composer, machine }))
+      .catch((e) => console.warn('[quality] not installed:', e?.message ?? e));
+  }
   // A leaf look: Tournament's hall on a passing device, the hall by `?look=arena`, the club look (`club` is null on every other
   // boot: nothing here runs and the leaf is never requested). ONE guarded dynamic import per the cache-poison contract
   // (the ownership ledger rule-5 corollary): a missing, stale or throwing leaf leaves the old room in force and says so once. Do NOT

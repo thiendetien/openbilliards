@@ -3361,6 +3361,15 @@ function buildPanel(api) {
         <option value="linear" data-i18n="settings.powerLinear"></option>
       </select>`)}`),
     display: mkSection('display', `
+      ${/* Fork: graphics quality (quality.js via window.__quality). The auto
+          option's label names the tier in use, so it carries no data-i18n:
+          syncQuality() writes it on every change and locale switch. */
+    row('<label class="ob-control" for="ob-set-quality" data-i18n="settings.quality"></label>', `<select id="ob-set-quality">
+        <option value="auto"></option>
+        <option value="low" data-i18n="settings.quality.low"></option>
+        <option value="medium" data-i18n="settings.quality.medium"></option>
+        <option value="high" data-i18n="settings.quality.high"></option>
+      </select>`)}
       ${row('<label class="ob-control" for="ob-set-camera" data-i18n="settings.camera"></label>', `<select id="ob-set-camera">
         <option value="orbit" data-i18n="settings.cameraOrbit"></option>
         <option value="overhead" data-i18n="settings.cameraOverhead"></option>
@@ -4012,6 +4021,23 @@ function buildPanel(api) {
   const powerResp = q('#ob-set-power-response'); // issue GH-142
   const camera = q('#ob-set-camera');
   const look = q('#ob-set-look');
+  // Fork: graphics quality row — owned by quality.js (window.__quality, which
+  // installs after this panel; until then the row shows 'auto').
+  const quality = q('#ob-set-quality');
+  if (quality) {
+    const syncQuality = () => {
+      const s = window.__quality?.get?.();
+      quality.value = s?.choice ?? 'auto';
+      quality.options[0].textContent = s
+        ? t('settings.quality.autoIs', { tier: t(`settings.quality.${s.choice === 'auto' ? s.tier : s.detected}`) })
+        : t('settings.quality.auto');
+      refreshSelects();
+    };
+    syncQuality();
+    window.addEventListener('bida:quality', syncQuality);
+    onLocaleChange(syncQuality);
+    quality.addEventListener('change', () => window.__quality?.set?.(quality.value));
+  }
   const fullscreen = q('#ob-set-fullscreen'); // null where the API is absent
   const language = q('#ob-set-language');
   // (the five equipment-axis pickers + fixture/brightness controls
