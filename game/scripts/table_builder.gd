@@ -147,7 +147,7 @@ static func _commit(st: SurfaceTool, parent: Node3D, mat: Material) -> MeshInsta
 	return mi
 
 
-static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035, 0.20, 0.36)) -> void:
+static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035, 0.20, 0.36), decor := true) -> void:
 	var w: float = table["width"]
 	var l: float = table["length"]
 	var cloth := cloth_material(cloth_color)
@@ -216,58 +216,59 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 		c.rotation = Vector3(PI * 0.5, 0, 0)
 		parent.add_child(c)
 
-	# 3) wood rails: four pieces around the cushions, pocket mouths cut out
-	var rail_holes: Array = []
-	for i in pockets.size():
-		rail_holes.append(_circle_poly(pockets[i], pocket_r[i] * 1.16))
-	var rst := SurfaceTool.new()
-	rst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	rst.set_smooth_group(-1)
-	var ix := inner_w * 0.5
-	var iy := inner_l * 0.5
-	var ox := outer_w * 0.5
-	var oy := outer_l * 0.5
-	for piece in [_rect_poly(-ox, -oy, -ix, oy), _rect_poly(ix, -oy, ox, oy),
-			_rect_poly(-ix, -oy, ix, -iy), _rect_poly(-ix, iy, ix, oy)]:
-		_extrude(rst, _cut(piece, rail_holes), -0.07, rail_top)
-	_commit(rst, parent, wood)
+	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present
+		# 3) wood rails: four pieces around the cushions, pocket mouths cut out
+		var rail_holes: Array = []
+		for i in pockets.size():
+			rail_holes.append(_circle_poly(pockets[i], pocket_r[i] * 1.16))
+		var rst := SurfaceTool.new()
+		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		rst.set_smooth_group(-1)
+		var ix := inner_w * 0.5
+		var iy := inner_l * 0.5
+		var ox := outer_w * 0.5
+		var oy := outer_l * 0.5
+		for piece in [_rect_poly(-ox, -oy, -ix, oy), _rect_poly(ix, -oy, ox, oy),
+				_rect_poly(-ix, -oy, ix, -iy), _rect_poly(-ix, iy, ix, oy)]:
+			_extrude(rst, _cut(piece, rail_holes), -0.07, rail_top)
+		_commit(rst, parent, wood)
 
-	# 4) pocket liners: an open black cup inside each mouth
-	var liner_mat := _mat(Color(0.015, 0.015, 0.015), 0.6)
-	liner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for i in pockets.size():
-		var cup := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = pocket_r[i] * 1.15
-		cyl.bottom_radius = pocket_r[i] * 0.95
-		cyl.height = rail_top + 0.16
-		cyl.cap_top = false
-		cyl.radial_segments = 40
-		cup.mesh = cyl
-		cup.material_override = liner_mat
-		cup.position = Vector3(pockets[i].x, pockets[i].y, (rail_top - 0.16) * 0.5 - 0.001)
-		cup.rotation = Vector3(PI * 0.5, 0, 0)
-		parent.add_child(cup)
+		# 4) pocket liners: an open black cup inside each mouth
+		var liner_mat := _mat(Color(0.015, 0.015, 0.015), 0.6)
+		liner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		for i in pockets.size():
+			var cup := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = pocket_r[i] * 1.15
+			cyl.bottom_radius = pocket_r[i] * 0.95
+			cyl.height = rail_top + 0.16
+			cyl.cap_top = false
+			cyl.radial_segments = 40
+			cup.mesh = cyl
+			cup.material_override = liner_mat
+			cup.position = Vector3(pockets[i].x, pockets[i].y, (rail_top - 0.16) * 0.5 - 0.001)
+			cup.rotation = Vector3(PI * 0.5, 0, 0)
+			parent.add_child(cup)
 
-	# 5) apron, legs, floor
-	var apron := MeshInstance3D.new()
-	var ab := BoxMesh.new()
-	ab.size = Vector3(outer_w - 0.04, outer_l - 0.04, 0.16)
-	apron.mesh = ab
-	apron.material_override = wood
-	apron.position = Vector3(0, 0, -0.07 - 0.08)
-	parent.add_child(apron)
-	for sx in [-1.0, 1.0]:
-		for sy in [-1.0, 0.0, 1.0]:
-			if sy == 0.0:
-				continue
-			var leg := MeshInstance3D.new()
-			var lb := BoxMesh.new()
-			lb.size = Vector3(0.14, 0.14, BED_HEIGHT - 0.2)
-			leg.mesh = lb
-			leg.material_override = wood
-			leg.position = Vector3(sx * (outer_w * 0.5 - 0.15), sy * (outer_l * 0.5 - 0.2), -0.23 - (BED_HEIGHT - 0.2) * 0.5)
-			parent.add_child(leg)
+		# 5) apron, legs, floor
+		var apron := MeshInstance3D.new()
+		var ab := BoxMesh.new()
+		ab.size = Vector3(outer_w - 0.04, outer_l - 0.04, 0.16)
+		apron.mesh = ab
+		apron.material_override = wood
+		apron.position = Vector3(0, 0, -0.07 - 0.08)
+		parent.add_child(apron)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 0.0, 1.0]:
+				if sy == 0.0:
+					continue
+				var leg := MeshInstance3D.new()
+				var lb := BoxMesh.new()
+				lb.size = Vector3(0.14, 0.14, BED_HEIGHT - 0.2)
+				leg.mesh = lb
+				leg.material_override = wood
+				leg.position = Vector3(sx * (outer_w * 0.5 - 0.15), sy * (outer_l * 0.5 - 0.2), -0.23 - (BED_HEIGHT - 0.2) * 0.5)
+				parent.add_child(leg)
 	var floor_mi := MeshInstance3D.new()
 	var fp := PlaneMesh.new()
 	fp.size = Vector2(14, 14)
@@ -277,20 +278,21 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	floor_mi.rotation = Vector3(PI * 0.5, 0, 0)   # plane normal Y → kernel Z
 	parent.add_child(floor_mi)
 
-	# 6) diamonds inlaid in the rail caps (sights at 1/8 of the length, 1/4 of the width)
-	var dmat := _mat(Color(0.93, 0.91, 0.84), 0.25)
-	var rail_mid_x := inner_w * 0.5 + RAIL_WIDTH * 0.45
-	var rail_mid_y := inner_l * 0.5 + RAIL_WIDTH * 0.45
-	for i in range(1, 8):
-		if i == 4:
-			continue   # side pocket
-		var y := -l * 0.5 + l * i / 8.0
-		for sx in [-1.0, 1.0]:
-			_diamond(parent, Vector3(sx * rail_mid_x, y, rail_top + 0.0005), dmat)
-	for i in range(1, 4):
-		var x := -w * 0.5 + w * i / 4.0
-		for sy in [-1.0, 1.0]:
-			_diamond(parent, Vector3(x, sy * rail_mid_y, rail_top + 0.0005), dmat)
+	if decor:   # the .glb table model brings its own diamonds
+		# 6) diamonds inlaid in the rail caps (sights at 1/8 of the length, 1/4 of the width)
+		var dmat := _mat(Color(0.93, 0.91, 0.84), 0.25)
+		var rail_mid_x := inner_w * 0.5 + RAIL_WIDTH * 0.45
+		var rail_mid_y := inner_l * 0.5 + RAIL_WIDTH * 0.45
+		for i in range(1, 8):
+			if i == 4:
+				continue   # side pocket
+			var y := -l * 0.5 + l * i / 8.0
+			for sx in [-1.0, 1.0]:
+				_diamond(parent, Vector3(sx * rail_mid_x, y, rail_top + 0.0005), dmat)
+		for i in range(1, 4):
+			var x := -w * 0.5 + w * i / 4.0
+			for sy in [-1.0, 1.0]:
+				_diamond(parent, Vector3(x, sy * rail_mid_y, rail_top + 0.0005), dmat)
 
 
 static func _diamond(parent: Node3D, pos: Vector3, mat: Material) -> void:

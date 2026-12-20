@@ -45,6 +45,9 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 
+	cam_yaw = float(args.get("yaw", str(cam_yaw)))
+	cam_pitch = float(args.get("pitch", str(cam_pitch)))
+	cam_dist = float(args.get("dist", str(cam_dist)))
 	sim = PoolSim.new()
 	sim.new_rack(int(args.get("seed", "1")))
 	ball_r = sim.ball_radius()
@@ -56,7 +59,8 @@ func _ready() -> void:
 
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
-	TableBuilder.build(kroot, table)
+	var model := _load_table_model()
+	TableBuilder.build(kroot, table, Color(0.035, 0.20, 0.36), model == null)
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
@@ -69,6 +73,88 @@ func _ready() -> void:
 		power = 8.0
 		phi = PI * 0.5
 		_shoot()
+
+
+const TABLE_MODEL := "res://assets/table/table_modern.glb"
+
+
+## The decorative table shell built in Blender (tools/blender/build_table_modern.py)
+## around the kernel geometry. glTF is Y-up, which already matches the world
+## mapping of `kroot`, so it sits at the scene root untransformed.
+func _load_table_model() -> Node3D:
+	if args.has("nomodel") or not ResourceLoader.exists(TABLE_MODEL):
+		return null
+	var scene: PackedScene = load(TABLE_MODEL)
+	var inst := scene.instantiate() as Node3D
+	add_child(inst)
+	_restyle(inst)
+	for n in String(args.get("hide", "")).split(",", false):   # debug: --hide=Body,Pockets
+		var h := inst.find_child(n, true, false)
+		if h:
+			h.visible = false
+	return inst
+
+
+## Replace the exported flat colours with richer Godot materials, by name.
+func _restyle(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			var repl := _material_for(m.resource_name if m else "")
+			if repl:
+				mi.set_surface_override_material(i, repl)
+	for c in node.get_children():
+		_restyle(c)
+
+
+func _material_for(name: String) -> Material:
+	match name:
+		"BS_Rail":
+			var noise := FastNoiseLite.new()
+			noise.frequency = 0.02
+			var tex := NoiseTexture2D.new()
+			tex.width = 1024
+			tex.height = 32          # stretched: brushed grain
+			tex.seamless = true
+			tex.noise = noise
+			var g := Gradient.new()
+			g.set_color(0, Color(0.035, 0.035, 0.04))
+			g.set_color(1, Color(0.11, 0.11, 0.12))
+			tex.color_ramp = g
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = tex
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.5, 1.5, 1.5)
+			m.metallic = 0.35
+			m.roughness = 0.42
+			return m
+		"BS_Casting":
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.78, 0.79, 0.81)
+			m.metallic = 0.9
+			m.roughness = 0.3
+			return m
+		"BS_Pocket":
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.012, 0.012, 0.012)
+			m.roughness = 0.7
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			return m
+		"BS_Diamond":
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.92, 0.92, 0.95)
+			m.roughness = 0.2
+			m.metallic = 0.3
+			return m
+		"BS_Body", "BS_Pedestal":
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.9, 0.9, 0.89)
+			m.roughness = 0.3
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.7
+			return m
+	return null
 
 
 func _build_env() -> void:
