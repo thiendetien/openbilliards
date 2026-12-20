@@ -97,10 +97,10 @@
 // so a stale VERSION/PRECACHE can never ship.
 
 /* >>> AUTOGEN — node web/tools/gen-sw-precache.mjs; do not edit by hand */
-const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-469aafa5';
-// [url, sha256 prefix, bytes] — BOOT set: 173 files, 14.85 MB (installed before activation)
+const VERSION = '0.1.0+snapshot_rules-0.1.10+snapshot_tree-06fb70fd';
+// [url, sha256 prefix, bytes] — BOOT set: 174 files, 14.94 MB (installed before activation)
 const PRECACHE = [
-  ['./app.html', 'e97a29fe8769b5f3', 58280],
+  ['./app.html', '75adb5c17f13a723', 57943],
   ['./manifest.webmanifest', '935296f42db565d1', 561],
   ['./app/aim.js', 'fb572811a883b650', 151614],
   ['./app/aimwidgets.js', 'd24717eb4f02fcc4', 48844],
@@ -125,7 +125,7 @@ const PRECACHE = [
   ['./app/game.js', '73b6e4b2eeaf6c6f', 158717],
   ['./app/help.js', 'bb6851ad119a4cc8', 35366],
   ['./app/hud.js', 'a83079d461bc6ec6', 89599],
-  ['./app/i18n.js', 'eebe412369aaa41b', 11517],
+  ['./app/i18n.js', 'a064147abaea78e2', 11631],
   ['./app/idlegate.js', '968f94fff1565067', 16053],
   ['./app/inputclock.js', '10b3c712206593b4', 1233],
   ['./app/locales/boot.js', '8fb92d33acc044bb', 860],
@@ -135,6 +135,7 @@ const PRECACHE = [
   ['./app/locales/fr.json', '0144674e4bcc6198', 91944],
   ['./app/locales/ja.json', '6211ad3c94b455b3', 103426],
   ['./app/locales/ko.json', '3438e443d473b655', 94209],
+  ['./app/locales/vi.json', '9d080caff3eb4a17', 93041],
   ['./app/locales/zh-CN.json', 'b6a7dd524fc82e7e', 83583],
   ['./app/main.js', '938d907d287987f6', 329157],
   ['./app/offline-render.js', 'cab1c43d852b99b6', 197216],
@@ -274,7 +275,7 @@ const PRECACHE = [
   ['./assets/gi/gi-manifest.json', 'ecab92a101283994', 21035],
   ['./assets/gi/gi-tournament-probes.json', '3afc16712c6e70c7', 16177],
 ];
-// FILL set: 246 files, 20.55 MB (background fill after activation)
+// FILL set: 245 files, 20.55 MB (background fill after activation)
 const PRECACHE_FILL = [
   ['./app/ateliercue.js', 'ff625e4ab5a469d6', 57783],
   ['./app/bugreport.js', '1cb0dbe9fade1372', 11140],
@@ -521,7 +522,6 @@ const PRECACHE_FILL = [
   ['./assets/stations/tables/wpbsa_snooker_12ft.webp', '2e1f54acefa18643', 195414],
   ['./assets/table/soil_168x296.png', '259edbef9bfcee37', 25861],
   ['./assets/table/soil.json', '3ecef1421defa24c', 2050],
-  ['../tools/render/grade.json', '340d3b95cbadb7a2', 775],
 ];
 /* <<< AUTOGEN */
 

@@ -6,18 +6,22 @@
 // e2e-i18n.mjs walks all locales and asserts ZERO missing/extra keys).
 //
 // Locale resolution (initI18n): explicit settings choice (persisted by
-// settings.js under ob-settings-v1.language) > navigator.language match >
-// 'en'. setLocale() switches live: subscribers re-render their own text
+// settings.js under ob-settings-v1.language) > DEFAULT_LOCALE ('vi').
+// setLocale() switches live: subscribers re-render their own text
 // (onLocaleChange), no reload needed.
 //
 // Missing-key policy: t() falls back to the en dictionary, console.warn-ing
 // once per key (dev signal); a key absent from en too returns the key itself.
 // __i18n exposes the e2e surface (locale, keys, missing set, audit()).
 
-export const LOCALES = ['en', 'zh-CN', 'es', 'ja', 'de', 'fr', 'ko'];
+export const LOCALES = ['vi', 'en', 'zh-CN', 'es', 'ja', 'de', 'fr', 'ko'];
+// Fork: Vietnamese is the product's primary language — used whenever the
+// player has not picked a language in Settings (the browser language is
+// deliberately ignored: many Vietnamese players run English-locale browsers).
+export const DEFAULT_LOCALE = 'vi';
 /** Native-language picker labels — intentionally NOT translated. */
 export const LOCALE_NAMES = {
-  en: 'English', 'zh-CN': '简体中文', es: 'Español', ja: '日本語',
+  vi: 'Tiếng Việt', en: 'English', 'zh-CN': '简体中文', es: 'Español', ja: '日本語',
   de: 'Deutsch', fr: 'Français', ko: '한국어',
 };
 
@@ -44,16 +48,10 @@ export function matchLocale(tag) {
   return LOCALES.find((l) => l.toLowerCase() === base) ?? null;
 }
 
-/** settings choice > navigator.languages match > en. */
+/** settings choice > DEFAULT_LOCALE (fork: was navigator.languages > en). */
 export function resolveLocale(saved) {
   if (LOCALES.includes(saved)) return saved;
-  const navLangs = typeof navigator !== 'undefined'
-    ? (navigator.languages ?? [navigator.language]) : [];
-  for (const tag of navLangs) {
-    const m = matchLocale(tag);
-    if (m) return m;
-  }
-  return 'en';
+  return DEFAULT_LOCALE;
 }
 
 /** Read the persisted language choice (settings.js owns the key; reading it

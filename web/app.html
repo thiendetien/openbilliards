@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Copyright (c) Meta Platforms, Inc. and affiliates. -->
-<html lang="en" data-ob-html="523de191b5bc">
+<html lang="vi" data-ob-html="74ab80331d56">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -475,7 +475,7 @@
     }
   } catch (_) { /* no seam */ }
   // OB-BOOT-STALL-SEAM:END
-  var LOCALES = ['en', 'zh-CN', 'es', 'ja', 'de', 'fr', 'ko']; // = i18n.js LOCALES
+  var LOCALES = ['vi', 'en', 'zh-CN', 'es', 'ja', 'de', 'fr', 'ko']; // = i18n.js LOCALES
   var KEYS = { module: 'boot.failModule', kernel: 'boot.failKernel',
     webgl: 'boot.failWebgl', stall: 'boot.failStall' };
   var FALLBACK = { 'boot.tagline': 'Setting the table', 'boot.kernel': 'Physics kernel',
@@ -546,17 +546,7 @@
     var saved;
     try { saved = JSON.parse(localStorage.getItem('ob-settings-v1') || '{}').language; } catch (_) {}
     if (LOCALES.indexOf(saved) >= 0) return saved;
-    var tags = navigator.languages || [navigator.language];
-    for (var i = 0; i < tags.length; i++) {
-      var tag = tags[i] || '';
-      if (LOCALES.indexOf(tag) >= 0) return tag;
-      var base = tag.toLowerCase().split('-')[0];
-      if (base === 'zh') return 'zh-CN';
-      for (var j = 0; j < LOCALES.length; j++) {
-        if (LOCALES[j].toLowerCase() === base) return LOCALES[j];
-      }
-    }
-    return 'en';
+    return 'vi'; // fork: = i18n.js DEFAULT_LOCALE (browser language ignored)
   }
   function fill() {
     // GH-694 review r1 P2 (PR 706): PER-KEY copy. Locale string when the
