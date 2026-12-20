@@ -1,0 +1,7 @@
+# Godot cache / imports
+.godot/
+# native builds of crates/pool-godot (game/build-native.sh)
+bin/
+# exports
+export/
+*.tmp

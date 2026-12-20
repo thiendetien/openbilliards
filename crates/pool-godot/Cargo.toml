@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# pool-godot — GDExtension bridge from the Godot game (game/) to the physics
+# kernel (crates/pool-core), linked natively (no wasm). pool-core is used
+# as a library only and is NOT modified.
+#
+# Kept OUT of the root workspace on purpose (its own [workspace] table): the
+# root Cargo.lock and CI stay untouched, and the godot crate's dependency
+# tree never reaches the kernel's builds.
+
+[package]
+name = "pool-godot"
+version = "0.1.0"
+edition = "2021"
+license = "MIT AND Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+pool-core = { path = "../pool-core" }
+godot = { version = "0.5", default-features = false, features = ["api-4-7"] }
+serde_json = "1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[workspace]

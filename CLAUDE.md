@@ -5,8 +5,22 @@ Repo này là fork của `facebookexperimental/openbilliards` (bản snapshot c�
 cảm giác gần các game sim chuyên nghiệp — vật lý thật, điều khiển cơ kiểu sim,
 đồ họa đẹp — để **bán** (mua một lần mở khóa đủ tính năng, có bản demo miễn phí).
 
-Nền tảng theo thứ tự: **web (demo) → PC (Tauri hoặc Electron) → Android → iOS**,
-dùng chung một bộ code. Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
+> **ĐỔI HƯỚNG (2026-12-20):** bản web chỉ đạt ~10 fps trên iPhone XS Max (renderer
+> Three.js của repo gốc quá nặng cho mobile). Game giờ làm bằng **Godot 4.8** trong `game/`,
+> nối lõi Rust native qua `crates/pool-godot` (lớp `PoolSim`). **Ưu tiên iOS → App Store**,
+> sau đó Android, PC. Code `web/` giữ lại để tham khảo (hình học bàn, luật, replay),
+> **ngừng phát triển**. Xem `game/README.md` để chạy/build.
+>
+> Kế hoạch mới: B1 nền móng (bàn + bi + đánh, xong) → B2 lên iPhone/TestFlight, đo FPS
+> (mục tiêu 60 fps trên XS Max) → B3 điều khiển cơ kiểu sim (cảm ứng, chỉ màn ngang) →
+> B4 đường dự đoán bằng chính lõi → B5 luật 9 bi đủ + máy đánh → B6 đồ họa, tiếng Việt,
+> Android/PC → B7 mua một lần (StoreKit), nộp App Store.
+> Mesh mặt bàn/băng/lỗ sinh bằng code từ `Table` của lõi; đồ trang trí (chân bàn, đèn, cơ,
+> phòng) làm bằng Blender. Asset phải tự làm hoặc CC0.
+> Chỉ màn ngang trên điện thoại. Máy dev Windows có Godot ở `C:\Users\Admin\tools\godot`,
+> Rust ở `~/.cargo/bin`; build iOS làm trên Mac của chủ dự án.
+
+Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 
 ## Nguyên tắc bắt buộc
 

@@ -1,0 +1,256 @@
+// Copyright (c) 2026 Bida Sim fork authors.
+
+//! pool-godot — exposes the pool-core kernel to Godot as the `PoolSim` class.
+//!
+//! Coordinates stay in KERNEL space (SI, z-up, origin at table centre, +y
+//! toward the foot/rack end). The Godot scene puts balls and table under a
+//! node rotated −90° about X, so kernel positions and quaternions are used
+//! verbatim (no per-frame conversion, no chance of a handedness slip).
+//!
+//! Flat sample layout (same as the wasm sampler): 8 f64 per ball,
+//! `[x, y, z, qw, qx, qy, qz, motion_code]`, motion codes
+//! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5.
+
+use godot::prelude::*;
+use pool_core::{
+    simulate, BallSample, MotionState, Sampler, ShotParams, ShotRecord, SimOptions, SystemState,
+    Vec3, KERNEL_VERSION,
+};
+
+struct BidaExtension;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for BidaExtension {}
+
+pub const FLOATS_PER_BALL: usize = 8;
+
+fn motion_code(m: MotionState) -> f64 {
+    match m {
+        MotionState::Stationary => 0.0,
+        MotionState::Spinning => 1.0,
+        MotionState::Sliding => 2.0,
+        MotionState::Rolling => 3.0,
+        MotionState::Pocketed => 4.0,
+        MotionState::Airborne => 5.0,
+    }
+}
+
+/// The table at rest after a shot: every ball at its final sampled
+/// position, at rest, pocketed balls staying pocketed.
+pub fn rest_state(record: &ShotRecord, sampler: &Sampler) -> SystemState {
+    let mut end = Vec::new();
+    sampler.sample_at(record.duration(), &mut end);
+    let mut sys = record.initial.clone();
+    for ball in &mut sys.balls {
+        if let Some(s) = end.iter().find(|s| s.id == ball.id) {
+            ball.state.pos = s.pos;
+            ball.state.vel = Vec3::new(0.0, 0.0, 0.0);
+            ball.state.avel = Vec3::new(0.0, 0.0, 0.0);
+            ball.state.pinch = None;
+            ball.state.motion = if s.motion == MotionState::Pocketed {
+                MotionState::Pocketed
+            } else {
+                MotionState::Stationary
+            };
+        }
+    }
+    sys
+}
+
+#[derive(GodotClass)]
+#[class(base = RefCounted)]
+pub struct PoolSim {
+    system: Option<SystemState>,
+    options: SimOptions,
+    record: Option<ShotRecord>,
+    sampler: Option<Sampler>,
+    scratch: Vec<BallSample>,
+    shot_seed: u64,
+    base: Base<RefCounted>,
+}
+
+#[godot_api]
+impl IRefCounted for PoolSim {
+    fn init(base: Base<RefCounted>) -> Self {
+        Self {
+            system: None,
+            options: SimOptions::realistic(),
+            record: None,
+            sampler: None,
+            scratch: Vec::new(),
+            shot_seed: 0,
+            base,
+        }
+    }
+}
+
+#[godot_api]
+impl PoolSim {
+    #[func]
+    fn kernel_version(&self) -> GString {
+        GString::from(KERNEL_VERSION)
+    }
+
+    /// Fresh seeded 9-ball rack (cue ball 0 behind the head string, the
+    /// kernel's own rack builder). Same seed → bit-identical rack.
+    #[func]
+    fn new_rack(&mut self, seed: i64) {
+        self.system = Some(SystemState::nine_ball_rack(seed as u64));
+        self.options = SimOptions::realistic();
+        self.record = None;
+        self.sampler = None;
+        self.shot_seed = seed as u64;
+    }
+
+    #[func]
+    fn ball_count(&self) -> i64 {
+        self.system.as_ref().map_or(0, |s| s.balls.len() as i64)
+    }
+
+    /// Ball numbers in sample order (0 = cue ball).
+    #[func]
+    fn ball_ids(&self) -> PackedInt32Array {
+        let ids: Vec<i32> = self
+            .system
+            .as_ref()
+            .map(|s| s.balls.iter().map(|b| b.id.0 as i32).collect())
+            .unwrap_or_default();
+        PackedInt32Array::from(ids.as_slice())
+    }
+
+    #[func]
+    fn ball_radius(&self) -> f64 {
+        self.system
+            .as_ref()
+            .and_then(|s| s.balls.first())
+            .map_or(0.028575, |b| b.params.r)
+    }
+
+    /// The kernel's own `Table` serialization (width, length, linear
+    /// cushion segments, circular jaw arcs, pockets) — draw exactly this.
+    #[func]
+    fn table_json(&self) -> GString {
+        match &self.system {
+            Some(s) => GString::from(serde_json::to_string(&s.table).unwrap_or_default().as_str()),
+            None => GString::new(),
+        }
+    }
+
+    /// Current table at rest, flat layout (identity orientation).
+    #[func]
+    fn rest_samples(&self) -> PackedFloat64Array {
+        let mut out = Vec::new();
+        if let Some(s) = &self.system {
+            for b in &s.balls {
+                let p = b.state.pos;
+                out.extend_from_slice(&[p.x, p.y, p.z, 1.0, 0.0, 0.0, 0.0, motion_code(b.state.motion)]);
+            }
+        }
+        PackedFloat64Array::from(out.as_slice())
+    }
+
+    /// Move the cue ball (ball in hand / testing). Kernel coordinates.
+    #[func]
+    fn place_cue_ball(&mut self, x: f64, y: f64) {
+        if let Some(s) = &mut self.system {
+            if let Some(b) = s.balls.iter_mut().find(|b| b.id.0 == 0) {
+                b.state.pos = Vec3::new(x, y, b.params.r);
+                b.state.motion = MotionState::Stationary;
+            }
+        }
+    }
+
+    /// Simulate a cue strike. phi = aim azimuth (rad, kernel frame),
+    /// theta = cue elevation (rad), a/b = tip offset (side/top, in R),
+    /// v0 = cue speed (m/s). Returns "" on success or the kernel's error.
+    #[func]
+    fn shoot(&mut self, v0: f64, phi: f64, theta: f64, a: f64, b: f64) -> GString {
+        let Some(system) = &self.system else {
+            return GString::from("no rack");
+        };
+        self.shot_seed = self.shot_seed.wrapping_add(1);
+        let shot = ShotParams { v0, phi, theta, a, b, seed: self.shot_seed };
+        match simulate(system, &shot, &self.options) {
+            Ok(record) => {
+                self.sampler = Some(record.sampler());
+                self.record = Some(record);
+                GString::new()
+            }
+            Err(e) => GString::from(e.to_string().as_str()),
+        }
+    }
+
+    /// Duration of the last shot [s] (0 when none).
+    #[func]
+    fn duration(&self) -> f64 {
+        self.record.as_ref().map_or(0.0, |r| r.duration())
+    }
+
+    /// Sample the last shot at time t [s] (flat layout).
+    #[func]
+    fn sample(&mut self, t: f64) -> PackedFloat64Array {
+        let Some(sampler) = &self.sampler else {
+            return self.rest_samples();
+        };
+        sampler.sample_at(t, &mut self.scratch);
+        let mut out = Vec::with_capacity(self.scratch.len() * FLOATS_PER_BALL);
+        for s in &self.scratch {
+            out.extend_from_slice(&[
+                s.pos.x, s.pos.y, s.pos.z, s.orient.w, s.orient.x, s.orient.y, s.orient.z,
+                motion_code(s.motion),
+            ]);
+        }
+        PackedFloat64Array::from(out.as_slice())
+    }
+
+    /// Accept the last shot's end position as the new table state.
+    #[func]
+    fn commit_shot(&mut self) {
+        if let (Some(r), Some(s)) = (&self.record, &self.sampler) {
+            self.system = Some(rest_state(r, s));
+        }
+        self.record = None;
+        self.sampler = None;
+    }
+
+    /// Kinds of events in the last shot as JSON (for sounds/rules later).
+    #[func]
+    fn events_json(&self) -> GString {
+        match &self.record {
+            Some(r) => GString::from(serde_json::to_string(&r.events).unwrap_or_default().as_str()),
+            None => GString::from("[]"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn break_shot_settles_and_commits() {
+        let sys = SystemState::nine_ball_rack(7);
+        let shot = ShotParams { v0: 8.0, phi: std::f64::consts::FRAC_PI_2, theta: 0.0, a: 0.0, b: 0.0, seed: 7 };
+        let rec = simulate(&sys, &shot, &SimOptions::realistic()).expect("break simulates");
+        assert!(rec.duration() > 0.5);
+        let sampler = rec.sampler();
+        let rest = rest_state(&rec, &sampler);
+        assert_eq!(rest.balls.len(), sys.balls.len());
+        assert!(rest.balls.iter().all(|b| b.state.vel == Vec3::new(0.0, 0.0, 0.0)));
+        // the rest state is itself a valid scenario: a second shot simulates
+        let shot2 = ShotParams { v0: 2.0, phi: 0.3, theta: 0.0, a: 0.0, b: 0.0, seed: 8 };
+        let cue_alive = rest.balls.iter().any(|b| b.id.0 == 0 && b.state.motion != MotionState::Pocketed);
+        if cue_alive {
+            simulate(&rest, &shot2, &SimOptions::realistic()).expect("second shot simulates");
+        }
+    }
+
+    #[test]
+    fn deterministic_records() {
+        let sys = SystemState::nine_ball_rack(3);
+        let shot = ShotParams { v0: 7.0, phi: 1.55, theta: 0.05, a: 0.1, b: -0.2, seed: 3 };
+        let a = simulate(&sys, &shot, &SimOptions::realistic()).unwrap().to_json();
+        let b = simulate(&sys, &shot, &SimOptions::realistic()).unwrap().to_json();
+        assert_eq!(a, b);
+    }
+}

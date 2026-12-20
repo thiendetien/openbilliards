@@ -1,0 +1,16 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+reloadable = true
+
+[libraries]
+
+windows.debug.x86_64 = "res://bin/pool_godot.dll"
+windows.release.x86_64 = "res://bin/pool_godot.dll"
+macos.debug = "res://bin/libpool_godot.dylib"
+macos.release = "res://bin/libpool_godot.dylib"
+ios.debug = "res://bin/libpool_godot.ios.dylib"
+ios.release = "res://bin/libpool_godot.ios.dylib"
+android.debug.arm64 = "res://bin/libpool_godot.android.so"
+android.release.arm64 = "res://bin/libpool_godot.android.so"
