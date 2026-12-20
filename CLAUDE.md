@@ -66,6 +66,19 @@ dùng chung một bộ code. Giao diện **tiếng Việt** là chính (thêm ti
 - Đẩy cơ bằng kéo/vuốt kiểu sim (hiện lực chủ yếu chọn bằng thanh/wheel).
 - Tiếng Việt, tên/brand riêng, cơ chế demo/mở khóa, đóng gói PC/Android.
 
+### Bẫy kỹ thuật đã gặp
+- **Line ending phải là LF.** Repo này đặt `core.autocrlf=false`, `core.eol=lf` (cấu hình local).
+  Nhiều tool băm từng byte file (precache, `data-ob-html`, gate) — CRLF làm chúng hỏng.
+- **Sửa bất kỳ file nào dưới `web/` (trừ `web/tools/`) → chạy `node web/tools/gen-sw-precache.mjs`**
+  rồi commit kèm `web/sw.js` và `web/app.html` (service worker kiểm digest từng file; thiếu
+  bước này thì bản PWA/offline sẽ từ chối file mới).
+- Màn khởi động lần đầu tải ~12 MB và biên dịch shader khá lâu — mục tiêu tối ưu của GĐ1.
+
+### Quyết định đã chốt (2026-12-20)
+- Ngôn ngữ mặc định `vi` (bỏ qua ngôn ngữ trình duyệt); tên làm việc "Bida Sim" — chưa phải thương hiệu cuối.
+- Luật 9 bi đầy đủ: ruleset mới trong `crates/pool-rules` (Rust, cần cài toolchain) — không đụng `pool-core`.
+- Đóng gói: Tauri 2 cho PC, Android, iOS.
+
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng
   module riêng + `machine.on(...)` hook. Mình được phép sửa (đây là fork), nhưng ưu
