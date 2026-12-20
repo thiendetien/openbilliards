@@ -15,12 +15,6 @@ extends Node3D
 
 enum State { AIM, PLAYBACK }
 
-const BALL_COLORS := {
-	0: Color(0.96, 0.95, 0.90), 1: Color(0.98, 0.78, 0.05), 2: Color(0.05, 0.20, 0.75),
-	3: Color(0.85, 0.08, 0.06), 4: Color(0.35, 0.10, 0.55), 5: Color(0.98, 0.45, 0.05),
-	6: Color(0.03, 0.45, 0.18), 7: Color(0.45, 0.06, 0.05), 8: Color(0.03, 0.03, 0.03),
-	9: Color(0.98, 0.78, 0.05),
-}
 const V_MIN := 0.5
 const V_MAX := 9.0
 
@@ -36,8 +30,8 @@ var phi := PI * 0.5          # aim azimuth, kernel frame (+y = toward rack)
 var power := 6.0             # cue speed m/s
 var cam: Camera3D
 var cam_yaw := 0.0
-var cam_pitch := 1.12
-var cam_dist := 3.5
+var cam_pitch := 0.72
+var cam_dist := 3.45
 var aim_line: MeshInstance3D
 var hud: Label
 var power_slider: HSlider
@@ -63,9 +57,10 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	TableBuilder.build(kroot, table)
-	_build_balls()
-	_build_aim_line()
 	_build_env()
+	var tex: Dictionary = await BallTextures.make(self, ball_ids)
+	_build_balls(tex)
+	_build_aim_line()
 	_build_hud()
 	_apply_samples(sim.rest_samples())
 	_update_aim_line()
@@ -80,75 +75,59 @@ func _build_env() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.02, 0.02, 0.025)
+	e.background_color = Color(0.012, 0.011, 0.01)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.55, 0.55, 0.6)
-	e.ambient_light_energy = 0.35
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.ambient_light_color = Color(0.75, 0.7, 0.62)
+	e.ambient_light_energy = 0.18
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 1.05
+	e.glow_enabled = true
+	e.glow_intensity = 0.25
+	e.glow_hdr_threshold = 1.2
 	env.environment = e
 	add_child(env)
 
-	var lamp := DirectionalLight3D.new()
-	lamp.rotation = Vector3(-PI * 0.5 + 0.12, 0.3, 0)
-	lamp.light_energy = 1.0
-	lamp.shadow_enabled = true
-	lamp.directional_shadow_max_distance = 6.0
-	add_child(lamp)
+	# pool-hall lamp (the shade model comes later from Blender): three spots shining down
+	# (built in kernel space: -z is down, a SpotLight3D shines along its -z)
+	for y in [-table_len * 0.25, 0.0, table_len * 0.25]:
+		var spot := SpotLight3D.new()
+		spot.position = Vector3(0, y, 0.95)
+		spot.spot_range = 2.6
+		spot.spot_angle = 58.0
+		spot.spot_angle_attenuation = 0.7
+		spot.spot_attenuation = 0.5
+		spot.light_energy = 1.25
+		spot.shadow_bias = 0.05
+		spot.light_color = Color(1.0, 0.96, 0.88)
+		spot.shadow_enabled = true
+		spot.shadow_blur = 1.5
+		kroot.add_child(spot)
 
 	cam = Camera3D.new()
-	cam.fov = 45
+	cam.fov = 42
 	add_child(cam)
 	_update_camera()
 
 
-func _build_balls() -> void:
+func _build_balls(tex: Dictionary) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = ball_r
 	mesh.height = ball_r * 2.0
-	mesh.radial_segments = 32
-	mesh.rings = 16
-	var dot_mesh := SphereMesh.new()   # a small spot so spin is visible
-	dot_mesh.radius = ball_r * 0.28
-	dot_mesh.height = ball_r * 0.56
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.97, 0.96, 0.92)
-	white.roughness = 0.15
+	mesh.radial_segments = 48
+	mesh.rings = 24
 	for id in ball_ids:
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
 		var m := StandardMaterial3D.new()
-		m.albedo_color = BALL_COLORS.get(id, Color.WHITE)
-		m.roughness = 0.12
-		m.metallic_specular = 0.6
+		m.albedo_texture = tex[id]
+		m.roughness = 0.08
+		m.metallic_specular = 0.7
+		m.clearcoat_enabled = true
+		m.clearcoat = 1.0
+		m.clearcoat_roughness = 0.03
 		n.material_override = m
-		for s in [-1.0, 1.0]:
-			var dot := MeshInstance3D.new()
-			dot.mesh = dot_mesh
-			dot.material_override = (white if id != 0 else _red_mat())
-			dot.position = Vector3(0, 0, s * ball_r * 0.82)
-			n.add_child(dot)
-		if id == 9:   # stripe ball: a white band
-			var band := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = ball_r * 1.003
-			cyl.bottom_radius = ball_r * 1.003
-			cyl.height = ball_r * 0.9
-			band.mesh = cyl
-			band.material_override = white
-			n.add_child(band)
-			n.material_override = white
-			var bm := StandardMaterial3D.new()
-			bm.albedo_color = BALL_COLORS[9]
-			bm.roughness = 0.12
-			band.material_override = bm
 		kroot.add_child(n)
 		ball_nodes.append(n)
-
-
-func _red_mat() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.85, 0.1, 0.1)
-	return m
 
 
 func _build_aim_line() -> void:
@@ -234,6 +213,8 @@ func _shoot() -> void:
 
 
 func _process(delta: float) -> void:
+	if hud == null:
+		return
 	if state == State.PLAYBACK:
 		t += delta
 		var dur: float = sim.duration()

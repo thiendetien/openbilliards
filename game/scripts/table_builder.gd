@@ -1,18 +1,69 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# table_builder.gd — builds the table meshes from the KERNEL's own Table
-# JSON (PoolSim.table_json()), in kernel coordinates (metres, z-up, origin
-# at the table centre). The parent node is rotated -90° about X, so z here is
-# "up" on screen. Cushion noses sit exactly on the kernel's segments: a ball
-# visibly touches the rail where the physics says it does.
+# table_builder.gd — builds the table from the KERNEL's own Table JSON
+# (PoolSim.table_json()), in kernel coordinates (metres, z-up, origin at the
+# table centre). The parent node is rotated -90° about X, so z is "up".
+#
+# What is exact (physics-facing): every cushion NOSE lies on a kernel linear
+# segment at the kernel's nose height, the jaw tips are the kernel's arcs, and
+# the cloth holes are the kernel's pocket circles. Everything else (rail
+# width, apron, legs, wood) is decoration.
+#
+# Holes are cut in 2-D (Geometry2D polygon clipping) and extruded into plain
+# static meshes once at build time (cheap on phones).
 class_name TableBuilder
 extends RefCounted
 
-const CLOTH_COLOR := Color(0.05, 0.26, 0.42)
-const CUSHION_COLOR := Color(0.04, 0.22, 0.36)
-const WOOD_COLOR := Color(0.30, 0.13, 0.06)
-const RAIL_WIDTH := 0.13        # wood rail, outside the cushion [m]
-const CUSHION_DEPTH := 0.05     # cushion rubber, nose to rail [m]
+const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
+const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
+const CUSHION_TOP_EXTRA := 0.006
+const BED_HEIGHT := 0.79        # floor to cloth [m]
+
+
+static func cloth_material(color: Color) -> StandardMaterial3D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.frequency = 0.9
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.noise = noise
+	var ramp := Gradient.new()
+	ramp.set_color(0, color.darkened(0.06))
+	ramp.set_color(1, color.lightened(0.05))
+	tex.color_ramp = ramp
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.uv1_scale = Vector3(60, 60, 1)
+	m.roughness = 0.97
+	m.metallic_specular = 0.2
+	return m
+
+
+static func wood_material() -> StandardMaterial3D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.012
+	noise.fractal_octaves = 4
+	var tex := NoiseTexture2D.new()
+	tex.width = 1024
+	tex.height = 64   # stretched noise reads as grain
+	tex.seamless = true
+	tex.noise = noise
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.16, 0.06, 0.025))
+	ramp.set_color(1, Color(0.36, 0.15, 0.06))
+	tex.color_ramp = ramp
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(1.2, 1.2, 1.2)
+	m.roughness = 0.32
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.6
+	m.clearcoat_roughness = 0.15
+	return m
 
 
 static func _mat(color: Color, rough := 0.85) -> StandardMaterial3D:
@@ -22,89 +73,232 @@ static func _mat(color: Color, rough := 0.85) -> StandardMaterial3D:
 	return m
 
 
-static func _box(parent: Node3D, size: Vector3, pos: Vector3, rot_z: float, mat: Material) -> MeshInstance3D:
+# --- extrude a cushion profile along one kernel segment -------------------
+# profile: Array of Vector2(d, z), d = distance BEHIND the nose line.
+static func _cushion_mesh(st: SurfaceTool, p1: Vector2, p2: Vector2, profile: Array) -> void:
+	var d := p2 - p1
+	var out := -Vector2(-d.y, d.x).normalized()   # away from the playing area
+	var a: Array[Vector3] = []
+	var b: Array[Vector3] = []
+	for pr in profile:
+		var o: Vector2 = out * pr.x
+		a.append(Vector3(p1.x + o.x, p1.y + o.y, pr.y))
+		b.append(Vector3(p2.x + o.x, p2.y + o.y, pr.y))
+	var n := profile.size()
+	for i in n:
+		var j := (i + 1) % n
+		st.add_vertex(a[i]); st.add_vertex(b[i]); st.add_vertex(b[j])
+		st.add_vertex(a[i]); st.add_vertex(b[j]); st.add_vertex(a[j])
+	# end caps (the profile is convex enough for a fan)
+	for i in range(1, n - 1):
+		st.add_vertex(a[0]); st.add_vertex(a[i + 1]); st.add_vertex(a[i])
+		st.add_vertex(b[0]); st.add_vertex(b[i]); st.add_vertex(b[i + 1])
+
+
+static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in sides:
+		var t := TAU * i / sides
+		pts.append(c + Vector2(cos(t), sin(t)) * r)
+	return pts
+
+
+static func _rect_poly(x0: float, y0: float, x1: float, y1: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
+
+
+## rect minus circles → list of outer polygons (holes never occur here: every
+## pocket circle crosses an edge of the pieces it cuts)
+static func _cut(poly: PackedVector2Array, holes: Array) -> Array:
+	var pieces: Array = [poly]
+	for h in holes:
+		var next: Array = []
+		for pc in pieces:
+			for r in Geometry2D.clip_polygons(pc, h):
+				if not Geometry2D.is_polygon_clockwise(r):
+					next.append(r)
+		pieces = next
+	return pieces
+
+
+## extrude 2-D polygons (kernel XY) from z0 to z1 into `st`
+static func _extrude(st: SurfaceTool, polys: Array, z0: float, z1: float) -> void:
+	for poly in polys:
+		var idx := Geometry2D.triangulate_polygon(poly)
+		for i in range(0, idx.size(), 3):
+			var p0: Vector2 = poly[idx[i]]
+			var p1: Vector2 = poly[idx[i + 1]]
+			var p2: Vector2 = poly[idx[i + 2]]
+			st.add_vertex(Vector3(p0.x, p0.y, z1)); st.add_vertex(Vector3(p2.x, p2.y, z1)); st.add_vertex(Vector3(p1.x, p1.y, z1))
+		var n: int = poly.size()
+		for i in n:
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n]
+			st.add_vertex(Vector3(a.x, a.y, z0)); st.add_vertex(Vector3(b.x, b.y, z0)); st.add_vertex(Vector3(b.x, b.y, z1))
+			st.add_vertex(Vector3(a.x, a.y, z0)); st.add_vertex(Vector3(b.x, b.y, z1)); st.add_vertex(Vector3(a.x, a.y, z1))
+
+
+static func _commit(st: SurfaceTool, parent: Node3D, mat: Material) -> MeshInstance3D:
+	st.generate_normals()
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	mi.mesh = st.commit()
 	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = Vector3(0, 0, rot_z)
 	parent.add_child(mi)
 	return mi
 
 
-static func build(parent: Node3D, table: Dictionary) -> void:
+static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035, 0.20, 0.36)) -> void:
 	var w: float = table["width"]
 	var l: float = table["length"]
-	var cloth := _mat(CLOTH_COLOR, 0.95)
-	var cushion := _mat(CUSHION_COLOR, 0.9)
-	var wood := _mat(WOOD_COLOR, 0.45)
-	var pocket_mat := _mat(Color(0.01, 0.01, 0.01), 1.0)
+	var cloth := cloth_material(cloth_color)
+	var cushion_cloth := cloth_material(cloth_color.darkened(0.08))
+	var wood := wood_material()
 
-	# bed: extends under the cushions so no gap shows
-	var bed_w := w + 2.0 * CUSHION_DEPTH
-	var bed_l := l + 2.0 * CUSHION_DEPTH
-	_box(parent, Vector3(bed_w, bed_l, 0.04), Vector3(0, 0, -0.02), 0.0, cloth)
-
-	# cushions: one box per kernel linear segment, nose on the segment line
 	var nose_h := 0.0
 	for seg in table["linear"]:
-		var p1 := Vector2(seg["p1"]["x"], seg["p1"]["y"])
-		var p2 := Vector2(seg["p2"]["x"], seg["p2"]["y"])
-		var h: float = seg["height"]
-		nose_h = max(nose_h, h)
-		var d := p2 - p1
-		var n := Vector2(-d.y, d.x).normalized()   # into the playing area
-		var mid := (p1 + p2) * 0.5 - n * (CUSHION_DEPTH * 0.5)
-		_box(parent, Vector3(d.length(), CUSHION_DEPTH, h * 1.15), Vector3(mid.x, mid.y, h * 1.15 * 0.5), d.angle(), cushion)
+		nose_h = max(nose_h, float(seg["height"]))
+	var cushion_top := nose_h + CUSHION_TOP_EXTRA
+	var rail_top := cushion_top + 0.001
+	var inner_w := w + 2.0 * CUSHION_DEPTH
+	var inner_l := l + 2.0 * CUSHION_DEPTH
+	var outer_w := inner_w + 2.0 * RAIL_WIDTH
+	var outer_l := inner_l + 2.0 * RAIL_WIDTH
 
-	# jaw arcs (pocket points): short cylinders at the kernel's arc centres
+	var pockets: Array[Vector2] = []
+	var pocket_r: Array[float] = []
+	for p in table["pockets"]:
+		pockets.append(Vector2(p["center"]["x"], p["center"]["y"]))
+		pocket_r.append(float(p["radius"]))
+
+	# 1) bed (slate + cloth) with the kernel's pocket circles cut out
+	var bed_holes: Array = []
+	for i in pockets.size():
+		bed_holes.append(_circle_poly(pockets[i], pocket_r[i]))
+	var bst := SurfaceTool.new()
+	bst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	bst.set_smooth_group(-1)   # flat normals: no shading bleed across big triangles
+	var bx := inner_w * 0.5 + 0.004
+	var by := inner_l * 0.5 + 0.004
+	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.04, 0.0)
+	_commit(bst, parent, cloth)
+
+	# 2) cushions: the kernel's nose segments, with an undercut rubber profile
+	var profile := [
+		Vector2(0.011, 0.0),                       # bottom, under the nose
+		Vector2(0.0, nose_h),                      # NOSE (the kernel's line)
+		Vector2(0.007, cushion_top),               # rounded top edge
+		Vector2(CUSHION_DEPTH + 0.004, cushion_top),
+		Vector2(CUSHION_DEPTH + 0.004, 0.0),
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for seg in table["linear"]:
+		_cushion_mesh(st, Vector2(seg["p1"]["x"], seg["p1"]["y"]),
+			Vector2(seg["p2"]["x"], seg["p2"]["y"]), profile)
+	st.generate_normals()
+	var cm := MeshInstance3D.new()
+	cm.mesh = st.commit()
+	cm.material_override = cushion_cloth
+	parent.add_child(cm)
+
+	# jaw tips: the kernel's arcs, rubber-covered
 	for arc in table.get("circular", []):
 		var c := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = arc["radius"]
-		cm.bottom_radius = arc["radius"]
-		cm.height = float(arc["height"]) * 1.15
-		c.mesh = cm
-		c.material_override = cushion
-		c.position = Vector3(arc["center"]["x"], arc["center"]["y"], cm.height * 0.5)
-		c.rotation = Vector3(PI * 0.5, 0, 0)   # cylinder axis Y → kernel Z
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = arc["radius"]
+		cyl.bottom_radius = arc["radius"]
+		cyl.height = cushion_top
+		cyl.radial_segments = 24
+		c.mesh = cyl
+		c.material_override = cushion_cloth
+		c.position = Vector3(arc["center"]["x"], arc["center"]["y"], cushion_top * 0.5)
+		c.rotation = Vector3(PI * 0.5, 0, 0)
 		parent.add_child(c)
 
-	# wood rails around everything
-	var top := nose_h * 1.15 + 0.004
-	var outer_w := w + 2.0 * (CUSHION_DEPTH + RAIL_WIDTH)
-	var outer_l := l + 2.0 * (CUSHION_DEPTH + RAIL_WIDTH)
-	var rail_off_x := w * 0.5 + CUSHION_DEPTH + RAIL_WIDTH * 0.5
-	var rail_off_y := l * 0.5 + CUSHION_DEPTH + RAIL_WIDTH * 0.5
-	_box(parent, Vector3(RAIL_WIDTH, outer_l, top + 0.08), Vector3(-rail_off_x, 0, top * 0.5 - 0.04), 0.0, wood)
-	_box(parent, Vector3(RAIL_WIDTH, outer_l, top + 0.08), Vector3(rail_off_x, 0, top * 0.5 - 0.04), 0.0, wood)
-	_box(parent, Vector3(outer_w, RAIL_WIDTH, top + 0.08), Vector3(0, -rail_off_y, top * 0.5 - 0.04), 0.0, wood)
-	_box(parent, Vector3(outer_w, RAIL_WIDTH, top + 0.08), Vector3(0, rail_off_y, top * 0.5 - 0.04), 0.0, wood)
-	# table body under the bed
-	_box(parent, Vector3(outer_w, outer_l, 0.2), Vector3(0, 0, -0.14), 0.0, wood)
+	# 3) wood rails: four pieces around the cushions, pocket mouths cut out
+	var rail_holes: Array = []
+	for i in pockets.size():
+		rail_holes.append(_circle_poly(pockets[i], pocket_r[i] * 1.16))
+	var rst := SurfaceTool.new()
+	rst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	rst.set_smooth_group(-1)
+	var ix := inner_w * 0.5
+	var iy := inner_l * 0.5
+	var ox := outer_w * 0.5
+	var oy := outer_l * 0.5
+	for piece in [_rect_poly(-ox, -oy, -ix, oy), _rect_poly(ix, -oy, ox, oy),
+			_rect_poly(-ix, -oy, ix, -iy), _rect_poly(-ix, iy, ix, oy)]:
+		_extrude(rst, _cut(piece, rail_holes), -0.07, rail_top)
+	_commit(rst, parent, wood)
 
-	# pockets: black discs drawn just above everything they overlap
-	for p in table["pockets"]:
-		var pm := MeshInstance3D.new()
+	# 4) pocket liners: an open black cup inside each mouth
+	var liner_mat := _mat(Color(0.015, 0.015, 0.015), 0.6)
+	liner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in pockets.size():
+		var cup := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = p["radius"]
-		cyl.bottom_radius = p["radius"]
-		cyl.height = top + 0.01
-		pm.mesh = cyl
-		pm.material_override = pocket_mat
-		pm.position = Vector3(p["center"]["x"], p["center"]["y"], cyl.height * 0.5 - 0.004)
-		pm.rotation = Vector3(PI * 0.5, 0, 0)
-		parent.add_child(pm)
+		cyl.top_radius = pocket_r[i] * 1.15
+		cyl.bottom_radius = pocket_r[i] * 0.95
+		cyl.height = rail_top + 0.16
+		cyl.cap_top = false
+		cyl.radial_segments = 40
+		cup.mesh = cyl
+		cup.material_override = liner_mat
+		cup.position = Vector3(pockets[i].x, pockets[i].y, (rail_top - 0.16) * 0.5 - 0.001)
+		cup.rotation = Vector3(PI * 0.5, 0, 0)
+		parent.add_child(cup)
 
-	# diamonds (sights) on the rails: 3 per short side, 7 per long side
-	var dmat := _mat(Color(0.95, 0.93, 0.85), 0.3)
+	# 5) apron, legs, floor
+	var apron := MeshInstance3D.new()
+	var ab := BoxMesh.new()
+	ab.size = Vector3(outer_w - 0.04, outer_l - 0.04, 0.16)
+	apron.mesh = ab
+	apron.material_override = wood
+	apron.position = Vector3(0, 0, -0.07 - 0.08)
+	parent.add_child(apron)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 0.0, 1.0]:
+			if sy == 0.0:
+				continue
+			var leg := MeshInstance3D.new()
+			var lb := BoxMesh.new()
+			lb.size = Vector3(0.14, 0.14, BED_HEIGHT - 0.2)
+			leg.mesh = lb
+			leg.material_override = wood
+			leg.position = Vector3(sx * (outer_w * 0.5 - 0.15), sy * (outer_l * 0.5 - 0.2), -0.23 - (BED_HEIGHT - 0.2) * 0.5)
+			parent.add_child(leg)
+	var floor_mi := MeshInstance3D.new()
+	var fp := PlaneMesh.new()
+	fp.size = Vector2(14, 14)
+	floor_mi.mesh = fp
+	floor_mi.material_override = _mat(Color(0.09, 0.07, 0.06), 0.7)
+	floor_mi.position = Vector3(0, 0, -BED_HEIGHT)
+	floor_mi.rotation = Vector3(PI * 0.5, 0, 0)   # plane normal Y → kernel Z
+	parent.add_child(floor_mi)
+
+	# 6) diamonds inlaid in the rail caps (sights at 1/8 of the length, 1/4 of the width)
+	var dmat := _mat(Color(0.93, 0.91, 0.84), 0.25)
+	var rail_mid_x := inner_w * 0.5 + RAIL_WIDTH * 0.45
+	var rail_mid_y := inner_l * 0.5 + RAIL_WIDTH * 0.45
 	for i in range(1, 8):
+		if i == 4:
+			continue   # side pocket
 		var y := -l * 0.5 + l * i / 8.0
 		for sx in [-1.0, 1.0]:
-			_box(parent, Vector3(0.012, 0.012, 0.002), Vector3(sx * rail_off_x, y, top + 0.04), PI * 0.25, dmat)
+			_diamond(parent, Vector3(sx * rail_mid_x, y, rail_top + 0.0005), dmat)
 	for i in range(1, 4):
 		var x := -w * 0.5 + w * i / 4.0
 		for sy in [-1.0, 1.0]:
-			_box(parent, Vector3(0.012, 0.012, 0.002), Vector3(x, sy * rail_off_y, top + 0.04), PI * 0.25, dmat)
+			_diamond(parent, Vector3(x, sy * rail_mid_y, rail_top + 0.0005), dmat)
+
+
+static func _diamond(parent: Node3D, pos: Vector3, mat: Material) -> void:
+	var d := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.011, 0.011, 0.001)
+	d.mesh = bm
+	d.material_override = mat
+	d.position = pos
+	d.rotation = Vector3(0, 0, PI * 0.25)
+	parent.add_child(d)
