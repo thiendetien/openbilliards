@@ -95,6 +95,29 @@ static func _cushion_mesh(st: SurfaceTool, p1: Vector2, p2: Vector2, profile: Ar
 		st.add_vertex(b[0]); st.add_vertex(b[i]); st.add_vertex(b[i + 1])
 
 
+## Sweep the cushion profile around an arc: the nose follows the circle, the
+## rubber lies toward the centre (depth clamped inside the radius — the solid
+## behind it belongs to the neighbouring segment extrusions).
+static func _sweep_arc(st: SurfaceTool, c: Vector2, r: float, a0: float, sweep: float, profile: Array, steps := 14) -> void:
+	var rings: Array = []
+	for i in steps + 1:
+		var a := a0 + sweep * i / steps
+		var n := Vector2(cos(a), sin(a))
+		var ring: Array[Vector3] = []
+		for pr in profile:
+			var d: float = min(pr.x, r * 0.97)
+			var p := c + n * (r - d)
+			ring.append(Vector3(p.x, p.y, pr.y))
+		rings.append(ring)
+	var m: int = profile.size()
+	for i in steps:
+		var A: Array = rings[i]
+		var B: Array = rings[i + 1]
+		for k in m - 1:
+			st.add_vertex(A[k]); st.add_vertex(B[k]); st.add_vertex(B[k + 1])
+			st.add_vertex(A[k]); st.add_vertex(B[k + 1]); st.add_vertex(A[k + 1])
+
+
 static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in sides:
@@ -152,6 +175,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	var l: float = table["length"]
 	var cloth := cloth_material(cloth_color)
 	var cushion_cloth := cloth_material(cloth_color.darkened(0.08))
+	cushion_cloth.cull_mode = BaseMaterial3D.CULL_DISABLED   # swept jaw faces wind either way
 	var wood := wood_material()
 
 	var nose_h := 0.0
@@ -202,19 +226,34 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	cm.material_override = cushion_cloth
 	parent.add_child(cm)
 
-	# jaw tips: the kernel's arcs, rubber-covered
+	# jaw tips: the cushion profile swept around each kernel arc, over the
+	# convex span between the two cushion segments it joins (a rounded rubber
+	# nose, not a post). The span comes from the segment endpoints lying on the
+	# arc; an arc without exactly two falls back to a short round cap.
+	var ends: Array[Vector2] = []
+	for seg in table["linear"]:
+		ends.append(Vector2(seg["p1"]["x"], seg["p1"]["y"]))
+		ends.append(Vector2(seg["p2"]["x"], seg["p2"]["y"]))
+	var jst := SurfaceTool.new()
+	jst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for arc in table.get("circular", []):
-		var c := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = arc["radius"]
-		cyl.bottom_radius = arc["radius"]
-		cyl.height = cushion_top
-		cyl.radial_segments = 24
-		c.mesh = cyl
-		c.material_override = cushion_cloth
-		c.position = Vector3(arc["center"]["x"], arc["center"]["y"], cushion_top * 0.5)
-		c.rotation = Vector3(PI * 0.5, 0, 0)
-		parent.add_child(c)
+		var c := Vector2(arc["center"]["x"], arc["center"]["y"])
+		var r: float = arc["radius"]
+		var tang: Array[float] = []
+		for e in ends:
+			if abs(e.distance_to(c) - r) < 2e-4:
+				tang.append((e - c).angle())
+		var a0 := 0.0
+		var sweep := TAU
+		if tang.size() == 2:
+			a0 = tang[0]
+			sweep = wrapf(tang[1] - tang[0], -PI, PI)   # the minor (convex) arc
+		_sweep_arc(jst, c, r, a0, sweep, profile)
+	jst.generate_normals()
+	var jm := MeshInstance3D.new()
+	jm.mesh = jst.commit()
+	jm.material_override = cushion_cloth
+	parent.add_child(jm)
 
 	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present
 		# 3) wood rails: four pieces around the cushions, pocket mouths cut out

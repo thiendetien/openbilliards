@@ -634,8 +634,12 @@ func _cam_goal() -> Transform3D:
 		var eye_k := c - d * aim_back * cos(pitch) + Vector3(0, 0, aim_back * sin(pitch) + ball_r)
 		var look_k := c + d * (0.12 + aim_back * 0.25) + Vector3(0, 0, ball_r * 0.5)
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
+	var target := Vector3.ZERO
+	if args.has("target"):   # debug: --target=x,y (kernel metres) for close-ups
+		var tp := String(args["target"]).split(",")
+		target = kroot.to_global(Vector3(float(tp[0]), float(tp[1]), 0.0))
 	var off := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)) * cam_dist
-	return Transform3D.IDENTITY.translated(off).looking_at(Vector3.ZERO, Vector3.UP)
+	return Transform3D.IDENTITY.translated(target + off).looking_at(target, Vector3.UP)
 
 
 func _update_camera() -> void:
