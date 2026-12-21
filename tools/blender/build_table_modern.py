@@ -94,7 +94,7 @@ def hull(points):
     return lower[:-1] + upper[:-1]
 
 
-def hull_offset(points, delta, seg=12):
+def hull_offset(points, delta, seg=24):
     """Hull of the points grown by `delta` (exact Minkowski offset of a convex set)."""
     if delta <= 0:
         return hull(points)
@@ -111,7 +111,7 @@ def mouth_parts(t, cx, cy, r):
     the two facing cushions the strip from its nose line back CUSHION_DEPTH
     (the rubber the cap must not cover). Their union is the opening; it
     follows the cushion backs like a real cap, so it is not convex."""
-    parts = [circle(cx, cy, r, 36)]
+    parts = [circle(cx, cy, r, 96)]
     for sgm in t["linear"]:
         x1, y1 = sgm["p1"]["x"], sgm["p1"]["y"]
         x2, y2 = sgm["p2"]["x"], sgm["p2"]["y"]
