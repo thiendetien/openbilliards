@@ -310,7 +310,16 @@ def main():
     mouths = [mouth_parts(t, cx, cy, r * 1.05) for cx, cy, r in pockets]
     # only the pocket circle is grown (the liner rim shows inside it); the
     # facing strips are cut exactly, the game's cushion fills them edge to edge
-    cutter = join([union_slab("cut", [hull_offset(m[0], 0.004)] + [hull(pt) for pt in m[1:]], -1.0, 1.0) for m in mouths], "Cutters")
+    # Diamond-style U slot: parallel sides as wide as the pocket circle, round
+    # end behind the drop, running straight toward the table; unioned with the
+    # two facing strips (clipped at the cushion back line). Inside the cushion
+    # rectangle the game's cushion covers the cut, so only the U shows.
+    def u_parts(m, cx, cy):
+        rc = math.dist(m[0][0], (cx, cy))
+        d = (-math.copysign(1, cx), -math.copysign(1, cy)) if abs(cy) > 0.5 else (-math.copysign(1, cx), 0.0)
+        return [slot(cx, cy, d[0], d[1], rc, 0.14)] + m[1:]
+    u_sets = [u_parts(m, cx, cy) for m, (cx, cy, r) in zip(mouths, pockets)]
+    cutter = join([union_slab("cut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in u_sets], "Cutters")
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
     cap = slab("Cap", rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
@@ -363,11 +372,14 @@ def main():
     # --- pocket liners: black rubber walls around each mouth; the inner 4 mm
     # stand proud of the cap as a rim, a floor closes the bottom
     cups = []
-    for m in mouths:
+    for us in u_sets:
         # the pocket circle only: behind the facings the game's cushion rubber
         # now fills the opening, and a liner rim there showed as a black streak
-        outer_c = union_slab("cup", [hull_offset(m[0], 0.007)], -0.17, rail_top + 0.0006, m_pocket)
-        inner_c = union_slab("cupin", [hull(m[0])], -0.155, 1.0)
+        # black rubber liner around the U: its top 4 mm show as the rim inside
+        # the casting cut (flush with the casting, never proud of the cushion;
+        # the part over the cushion rectangle is clipped away below)
+        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in us], -0.17, rail_top + 0.0004, m_pocket)
+        inner_c = union_slab("cupin", [hull(pt) for pt in us], -0.155, 1.0)
         boolean(outer_c, inner_c, "DIFFERENCE")
         remove(inner_c)
         cups.append(outer_c)
