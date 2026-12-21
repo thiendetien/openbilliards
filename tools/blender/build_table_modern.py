@@ -75,6 +75,68 @@ def slot(cx, cy, dx, dy, rc, length, seg=24):
     return [(cx + u * ux + v * vx, cy + u * uy + v * vy) for u, v in local]
 
 
+def hull(points):
+    """Convex hull (monotone chain), counter-clockwise."""
+    pts = sorted(set((round(x, 7), round(y, 7)) for x, y in points))
+    if len(pts) < 3:
+        return pts
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+            lower.pop()
+        lower.append(q)
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+            upper.pop()
+        upper.append(q)
+    return lower[:-1] + upper[:-1]
+
+
+def hull_offset(points, delta, seg=12):
+    """Hull of the points grown by `delta` (exact Minkowski offset of a convex set)."""
+    if delta <= 0:
+        return hull(points)
+    grown = []
+    for x, y in points:
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            grown.append((x + delta * math.cos(a), y + delta * math.sin(a)))
+    return hull(grown)
+
+
+def mouth_parts(t, cx, cy, r):
+    """The pocket mouth as convex parts: the pocket circle, and for each of
+    the two facing cushions the strip from its nose line back CUSHION_DEPTH
+    (the rubber the cap must not cover). Their union is the opening; it
+    follows the cushion backs like a real cap, so it is not convex."""
+    parts = [circle(cx, cy, r, 36)]
+    for sgm in t["linear"]:
+        x1, y1 = sgm["p1"]["x"], sgm["p1"]["y"]
+        x2, y2 = sgm["p2"]["x"], sgm["p2"]["y"]
+        ln = math.hypot(x2 - x1, y2 - y1)
+        if ln > 0.2:
+            continue                      # a main rail, not a pocket facing
+        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        if math.hypot(mx - cx, my - cy) > 0.16:
+            continue                      # a facing of another pocket
+        nx, ny = -(y2 - y1) / ln, (x2 - x1) / ln          # into the play area
+        back = CUSHION_DEPTH + 0.004
+        parts.append([(x1, y1), (x2, y2), (x2 - nx * back, y2 - ny * back), (x1 - nx * back, y1 - ny * back)])
+    return parts
+
+
+def union_slab(name, polys, z0, z1, mat=None):
+    """One solid = boolean union of convex slabs."""
+    obs = [slab(name, pl, z0, z1, mat) for pl in polys]
+    base = obs[0]
+    for o in obs[1:]:
+        boolean(base, o, "UNION")
+        remove(o)
+    return base
+
+
 def slab(name, pts, z0, z1, mat=None):
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
@@ -172,20 +234,9 @@ def main():
     m_pocket = material("BS_Pocket", (0.015, 0.015, 0.015), 0.55)
     m_dia = material("BS_Diamond", (0.93, 0.93, 0.95), 0.2, 0.3)
 
-    # --- pocket cutters (U slots opening toward the play area) -----------
-    cutters = []
-    slot_dirs = []
-    for cx, cy, r in pockets:
-        rc = r * 1.12
-        if abs(cy) > 0.5:      # corner: open along the diagonal
-            d = (-math.copysign(1, cx), -math.copysign(1, cy))
-            length = 0.16
-        else:                  # side: open across the table
-            d = (-math.copysign(1, cx), 0.0)
-            length = 0.12
-        slot_dirs.append((d, length))
-        cutters.append(slab("cut", slot(cx, cy, d[0], d[1], rc, length), -1.0, 1.0))
-    cutter = join(cutters, "Cutters")
+    # --- pocket cutters: union of the pocket circle and both facing strips --
+    mouths = [mouth_parts(t, cx, cy, r * 1.05) for cx, cy, r in pockets]
+    cutter = join([union_slab("cut", [hull_offset(pt, 0.004) for pt in m], -1.0, 1.0) for m in mouths], "Cutters")
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
     cap = slab("Cap", rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
@@ -224,13 +275,12 @@ def main():
     boolean(body, hollow, "DIFFERENCE")
     print("body faces after hollow", len(body.data.polygons))
 
-    # --- pocket liners: U-shaped black leather cups following the slots,
-    # so no white body wall shows inside a pocket
+    # --- pocket liners: black rubber walls around each mouth; the inner 4 mm
+    # stand proud of the cap as a rim, a floor closes the bottom
     cups = []
-    for (cx, cy, r), (d, length) in zip(pockets, slot_dirs):
-        rc = r * 1.12
-        outer_c = slab("cup", slot(cx, cy, d[0], d[1], rc + 0.004, length), -0.17, rail_top + 0.0006, m_pocket)
-        inner_c = slab("cupin", slot(cx, cy, d[0], d[1], rc - 0.002, length + 0.01), -0.155, 1.0)
+    for m in mouths:
+        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in m], -0.17, rail_top + 0.0006, m_pocket)
+        inner_c = union_slab("cupin", [hull(pt) for pt in m], -0.155, 1.0)
         boolean(outer_c, inner_c, "DIFFERENCE")
         remove(inner_c)
         cups.append(outer_c)
