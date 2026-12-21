@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# spin_widget.gd — the cue-ball face: drag the red dot to set the tip offset
+# (a = right english, b = follow, units of R). The dashed ring is the miscue
+# limit; the dot cannot leave it. Double-click / double-tap centres it.
+class_name SpinWidget
+extends Control
+
+signal changed(a: float, b: float)
+
+const MISCUE_R := 0.62          # commanded offset cap (R), inside the kernel's ≈0.686
+var a := 0.0
+var b := 0.0
+var _drag := false
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(150, 150)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func set_spin(na: float, nb: float) -> void:
+	var v := Vector2(na, nb)
+	if v.length() > MISCUE_R:
+		v = v.normalized() * MISCUE_R
+	a = v.x
+	b = v.y
+	queue_redraw()
+	changed.emit(a, b)
+
+
+func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.double_click:
+			set_spin(0, 0)
+			_drag = false
+		else:
+			_drag = ev.pressed
+			if _drag:
+				_set_from(ev.position)
+		accept_event()
+	elif ev is InputEventMouseMotion and _drag:
+		_set_from(ev.position)
+		accept_event()
+
+
+func _set_from(p: Vector2) -> void:
+	var c := size * 0.5
+	var r: float = min(size.x, size.y) * 0.5 - 4.0
+	var v := (p - c) / r
+	set_spin(v.x, -v.y)   # screen y down → follow up
+
+
+func _draw() -> void:
+	var c := size * 0.5
+	var r: float = min(size.x, size.y) * 0.5 - 4.0
+	draw_circle(c, r + 3, Color(0, 0, 0, 0.45))
+	draw_circle(c, r, Color(0.95, 0.94, 0.89))
+	draw_arc(c, r * MISCUE_R, 0, TAU, 64, Color(0.6, 0.2, 0.2, 0.6), 1.5, true)
+	draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(0, 0, 0, 0.18), 1.0)
+	draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(0, 0, 0, 0.18), 1.0)
+	var dot := c + Vector2(a, -b) * r
+	draw_circle(dot, 9, Color(0.82, 0.08, 0.08))
+	draw_circle(dot, 3, Color(1, 1, 1, 0.8))

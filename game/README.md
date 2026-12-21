@@ -49,8 +49,19 @@ Nếu Xcode báo không tìm thấy `libpool_godot`: kiểm tra `game/bin/libpoo
 Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --shot_at=1.0`
 (tự phá bi, chụp màn hình ở giây 1.0 rồi thoát). `--seed=N` chọn thế xếp bi.
 
-## Điều khiển (bước 1)
+## Điều khiển
 
-- Kéo chuột trái / kéo ngón tay trên bàn: ngắm
-- Kéo chuột phải: xoay camera, cuộn: thu phóng
-- Thanh **Lực** + nút **ĐÁNH** (hoặc phím Space), **Xếp lại**: bàn mới
+| Việc | Chuột (PC) | Cảm ứng |
+|---|---|---|
+| Ngắm (toàn bàn) | kéo chuột trái trên bàn | kéo một ngón trên bàn |
+| Góc ngắm sau bi cái | phím **V** hoặc nút *Góc ngắm* | nút *Góc ngắm* |
+| Xoay hướng ngắm tinh (góc ngắm) | kéo trái/phải (giữ Shift: tinh hơn), ←/→ | kéo ngang |
+| Điểm đánh (xoáy) | kéo chấm đỏ trên ô bi cái (góc trái dưới), nhấp đúp = về tâm | như chuột |
+| Nâng cơ | thanh dọc cạnh ô bi cái, ↑/↓ | thanh dọc |
+| **Kéo cơ để đánh** | trong góc ngắm: giữ **chuột phải** kéo xuống rồi đẩy lên; hoặc dùng ô *KÉO CƠ* bên phải | ô *KÉO CƠ*: vuốt xuống để lùi cơ, đẩy lên qua điểm bắt đầu để đánh |
+| Chế độ dễ | nút *Thanh lực* → thanh lực + nút ĐÁNH (Space) | như chuột |
+| Camera toàn bàn | kéo chuột phải xoay, cuộn để thu phóng | — |
+
+Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
+giới hạn 0,25–10 m/s. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
+Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.

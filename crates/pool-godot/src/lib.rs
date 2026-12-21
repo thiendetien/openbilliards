@@ -213,6 +213,17 @@ impl PoolSim {
         self.sampler = None;
     }
 
+    /// Lowest cue elevation [deg] at which the cue rod clears the rails and
+    /// every other ball for this aim and tip offset (the kernel's own
+    /// clearance envelope, default 58" cue). -1 when it cannot be computed.
+    #[func]
+    fn min_elevation_deg(&self, phi: f64, a: f64, b: f64) -> f64 {
+        let Some(system) = &self.system else { return -1.0 };
+        let shot = ShotParams { v0: 1.0, phi, theta: 0.0, a, b, seed: 0 };
+        pool_core::shot_min_elevation_deg(system, &shot, &pool_core::CueGeometry::default())
+            .unwrap_or(-1.0)
+    }
+
     /// Kinds of events in the last shot as JSON (for sounds/rules later).
     #[func]
     fn events_json(&self) -> GString {

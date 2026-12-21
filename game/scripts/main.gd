@@ -1,22 +1,36 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# main.gd — step 1 prototype: a 9-ball rack from the native pool-core kernel,
-# aim with the mouse/finger, pick power, shoot, and play back the kernel's
-# shot record in real time. Everything physical comes from PoolSim (Rust);
-# this script only draws and handles input.
+# main.gd — the table: kernel rack (PoolSim, Rust), sim-style cue control,
+# and real-time playback of the kernel's shot record. Everything physical
+# comes from PoolSim; this script only draws and handles input.
 #
 # Kernel space: metres, z-up, origin at the table centre, +y toward the rack.
-# `kroot` is rotated -90° about X, so kernel positions/quaternions are used
+# `kroot` is rotated -90 deg about X, so kernel positions/quaternions are used
 # verbatim inside it.
 #
-# Command-line (after `--`): --autoshoot  break automatically,
-#   --screenshot=PATH  save a frame to PATH ~1.5 s after the break and quit.
+# Controls
+#   Overview: left-drag on the table aims at that point, right-drag orbits,
+#     wheel zooms.  V or the "Góc ngắm" button: aim view behind the cue ball.
+#   Aim view: left-drag left/right turns the aim finely (Shift = finer),
+#     right-drag down/up strokes the cue (PC), wheel moves the eye in/out.
+#   Stroke pad (right edge): drag down to draw back, push up through the start
+#     to strike — the hand speed at contact is the cue speed.
+#   Spin: drag the red dot on the cue-ball face (bottom-left); the slider beside
+#     it raises the cue (the kernel floors it so the cue clears rails and balls).
+#   Keys: left/right fine aim (Shift x10), up/down elevation, Space shoots in
+#     slider mode, V toggles the aim view.
+#
+# Command-line (after `--`): --autoshoot, --screenshot=PATH (--shot_at=S,
+#   --noshoot: capture while aiming), --seed=N, --aimview, --spin=a,b,
+#   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
 enum State { AIM, PLAYBACK }
 
 const V_MIN := 0.5
 const V_MAX := 9.0
+const ELEV_MAX := 80.0
+const AIM_UP := 0.20
 
 var sim: PoolSim
 var kroot: Node3D
@@ -27,17 +41,32 @@ var table_len := 2.54
 var state := State.AIM
 var t := 0.0
 var phi := PI * 0.5          # aim azimuth, kernel frame (+y = toward rack)
-var power := 6.0             # cue speed m/s
+var power := 4.0             # cue speed m/s (slider mode)
+var elev_deg := 0.0          # requested elevation
+var min_elev := 0.0          # kernel clearance floor for the current aim
+var spin_a := 0.0
+var spin_b := 0.0
+var aim_view := false
+var aim_back := 0.85
+var stroke_mode := true      # true: stroke pad, false: power slider + button
+var pull := 0.0
+var follow_t := -1.0         # >= 0 while the strike follow-through animates
 var cam: Camera3D
 var cam_yaw := 0.0
 var cam_pitch := 0.72
 var cam_dist := 3.45
 var aim_line: MeshInstance3D
+var cue: CueStick
 var hud: Label
-var power_slider: HSlider
-var shoot_btn: Button
+var spin_widget: SpinWidget
+var elev_slider: VSlider
+var stroke_pad: StrokePad
+var slider_box: HBoxContainer
+var mode_btn: Button
+var view_btn: Button
 var args := {}
 var shot_count := 0
+var _right_stroking := false
 
 
 func _ready() -> void:
@@ -65,14 +94,27 @@ func _ready() -> void:
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
 	_build_aim_line()
+	cue = CueStick.new()
+	kroot.add_child(cue)
 	_build_hud()
 	_apply_samples(sim.rest_samples())
-	_update_aim_line()
+	if args.has("spin"):
+		var sp := String(args["spin"]).split(",")
+		spin_widget.set_spin(float(sp[0]), float(sp[1]))
+	elev_deg = float(args.get("elev", "0"))
+	elev_slider.value = elev_deg
+	if args.has("aimview"):
+		_set_aim_view(true)
+	_aim_changed()
+	cam.global_transform = _cam_goal()
 
-	if args.has("autoshoot") or args.has("screenshot"):
+	if args.has("autoshoot") or (args.has("screenshot") and not args.has("noshoot")):
 		power = 8.0
 		phi = PI * 0.5
-		_shoot()
+		_fire(power)
+	elif args.has("screenshot"):
+		await get_tree().create_timer(0.3).timeout
+		_save_screenshot(args["screenshot"])
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
@@ -192,7 +234,6 @@ func _build_env() -> void:
 	cam = Camera3D.new()
 	cam.fov = 42
 	add_child(cam)
-	_update_camera()
 
 
 func _build_balls(tex: Dictionary) -> void:
@@ -221,10 +262,21 @@ func _build_aim_line() -> void:
 	aim_line.mesh = ImmediateMesh.new()
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1, 1, 1, 0.8)
+	m.albedo_color = Color(1, 1, 1, 0.55)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	aim_line.material_override = m
 	kroot.add_child(aim_line)
+
+
+# ---- HUD ------------------------------------------------------------------
+func _button(text: String, cb: Callable, w := 120) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(w, 56)
+	b.add_theme_font_size_override("font_size", 18)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	return b
 
 
 func _build_hud() -> void:
@@ -232,47 +284,124 @@ func _build_hud() -> void:
 	add_child(layer)
 	hud = Label.new()
 	hud.position = Vector2(16, 12)
-	hud.add_theme_font_size_override("font_size", 20)
+	hud.add_theme_font_size_override("font_size", 18)
+	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	layer.add_child(hud)
 
-	var box := HBoxContainer.new()
-	box.anchor_left = 0.5
-	box.anchor_right = 0.5
-	box.anchor_top = 1.0
-	box.anchor_bottom = 1.0
-	box.offset_left = -330
-	box.offset_right = 330
-	box.offset_top = -84
-	box.offset_bottom = -20
-	box.add_theme_constant_override("separation", 16)
-	layer.add_child(box)
+	# top-right: view / mode / re-rack
+	var top := HBoxContainer.new()
+	top.anchor_left = 1.0
+	top.anchor_right = 1.0
+	top.offset_left = -420
+	top.offset_right = -16
+	top.offset_top = 12
+	top.offset_bottom = 68
+	top.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 8)
+	layer.add_child(top)
+	view_btn = _button("Góc ngắm", func(): _set_aim_view(not aim_view))
+	top.add_child(view_btn)
+	mode_btn = _button("Thanh lực", func(): _set_stroke_mode(not stroke_mode))
+	top.add_child(mode_btn)
+	top.add_child(_button("Xếp lại", _rerack, 100))
 
+	# bottom-left: cue-ball face + elevation
+	var spin_box := HBoxContainer.new()
+	spin_box.anchor_top = 1.0
+	spin_box.anchor_bottom = 1.0
+	spin_box.offset_left = 16
+	spin_box.offset_right = 260
+	spin_box.offset_top = -196
+	spin_box.offset_bottom = -16
+	spin_box.add_theme_constant_override("separation", 10)
+	layer.add_child(spin_box)
+	spin_widget = SpinWidget.new()
+	spin_widget.custom_minimum_size = Vector2(170, 170)
+	spin_widget.changed.connect(func(a, b):
+		spin_a = a
+		spin_b = b
+		_aim_changed())
+	spin_box.add_child(spin_widget)
+	elev_slider = VSlider.new()
+	elev_slider.min_value = 0
+	elev_slider.max_value = ELEV_MAX
+	elev_slider.step = 0.5
+	elev_slider.custom_minimum_size = Vector2(36, 170)
+	elev_slider.focus_mode = Control.FOCUS_NONE
+	elev_slider.value_changed.connect(func(v):
+		elev_deg = v
+		_aim_changed())
+	spin_box.add_child(elev_slider)
+
+	# right edge: stroke pad
+	stroke_pad = StrokePad.new()
+	stroke_pad.anchor_left = 1.0
+	stroke_pad.anchor_right = 1.0
+	stroke_pad.anchor_top = 1.0
+	stroke_pad.anchor_bottom = 1.0
+	stroke_pad.offset_left = -136
+	stroke_pad.offset_right = -16
+	stroke_pad.offset_top = -440
+	stroke_pad.offset_bottom = -16
+	stroke_pad.pull_changed.connect(func(p): pull = p)
+	stroke_pad.struck.connect(_fire)
+	layer.add_child(stroke_pad)
+
+	# bottom-centre: power slider + shoot (slider mode)
+	slider_box = HBoxContainer.new()
+	slider_box.anchor_left = 0.5
+	slider_box.anchor_right = 0.5
+	slider_box.anchor_top = 1.0
+	slider_box.anchor_bottom = 1.0
+	slider_box.offset_left = -260
+	slider_box.offset_right = 260
+	slider_box.offset_top = -80
+	slider_box.offset_bottom = -20
+	slider_box.add_theme_constant_override("separation", 14)
+	layer.add_child(slider_box)
 	var lbl := Label.new()
 	lbl.text = "Lực"
-	lbl.add_theme_font_size_override("font_size", 22)
-	box.add_child(lbl)
-	power_slider = HSlider.new()
-	power_slider.min_value = V_MIN
-	power_slider.max_value = V_MAX
-	power_slider.step = 0.1
-	power_slider.value = power
-	power_slider.custom_minimum_size = Vector2(360, 56)
-	power_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	power_slider.value_changed.connect(func(v): power = v)
-	box.add_child(power_slider)
-	shoot_btn = Button.new()
-	shoot_btn.text = "ĐÁNH"
-	shoot_btn.custom_minimum_size = Vector2(150, 64)
-	shoot_btn.add_theme_font_size_override("font_size", 26)
-	shoot_btn.pressed.connect(_shoot)
-	box.add_child(shoot_btn)
+	lbl.add_theme_font_size_override("font_size", 20)
+	slider_box.add_child(lbl)
+	var ps := HSlider.new()
+	ps.min_value = V_MIN
+	ps.max_value = V_MAX
+	ps.step = 0.1
+	ps.value = power
+	ps.custom_minimum_size = Vector2(280, 56)
+	ps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ps.focus_mode = Control.FOCUS_NONE
+	ps.value_changed.connect(func(v): power = v)
+	slider_box.add_child(ps)
+	slider_box.add_child(_button("ĐÁNH", func(): _fire(power), 130))
+	_set_stroke_mode(stroke_mode)
 
-	var rerack := Button.new()
-	rerack.text = "Xếp lại"
-	rerack.custom_minimum_size = Vector2(110, 64)
-	rerack.add_theme_font_size_override("font_size", 20)
-	rerack.pressed.connect(_rerack)
-	box.add_child(rerack)
+
+func _set_stroke_mode(on: bool) -> void:
+	stroke_mode = on
+	stroke_pad.visible = on
+	slider_box.visible = not on
+	mode_btn.text = "Thanh lực" if on else "Kéo cơ"
+
+
+func _set_aim_view(on: bool) -> void:
+	aim_view = on
+	if view_btn:
+		view_btn.text = "Toàn bàn" if on else "Góc ngắm"
+
+
+# ---- aim state --------------------------------------------------------------
+func _theta_deg() -> float:
+	return max(elev_deg, min_elev)
+
+
+## Recompute the kernel clearance floor and redraw the aim guides.
+func _aim_changed() -> void:
+	if state != State.AIM or ball_nodes.is_empty():
+		return
+	var m: float = sim.min_elevation_deg(phi, spin_a, spin_b)
+	min_elev = max(m, 0.0)
+	_update_aim_line()
 
 
 func _rerack() -> void:
@@ -281,21 +410,25 @@ func _rerack() -> void:
 	sim.new_rack(randi())
 	_apply_samples(sim.rest_samples())
 	phi = PI * 0.5
-	_update_aim_line()
+	_aim_changed()
 
 
-func _shoot() -> void:
+func _fire(speed: float) -> void:
 	if state != State.AIM:
 		return
-	var err: String = sim.shoot(power, phi, 0.0, 0.0, 0.0)
+	var theta := deg_to_rad(_theta_deg())
+	var err: String = sim.shoot(speed, phi, theta, spin_a, spin_b)
 	if err != "":
 		push_warning("shot rejected: " + err)
+		hud.text = "Cú đánh bị từ chối: " + err
 		return
+	_shot_center = ball_nodes[0].position
 	t = 0.0
 	state = State.PLAYBACK
 	shot_count += 1
 	aim_line.visible = false
-	shoot_btn.disabled = true
+	follow_t = 0.0
+	pull = 0.0
 
 
 func _process(delta: float) -> void:
@@ -314,15 +447,44 @@ func _process(delta: float) -> void:
 			_apply_samples(rest)
 			state = State.AIM
 			aim_line.visible = true
-			shoot_btn.disabled = false
-			_update_aim_line()
+			_aim_changed()
 		if args.has("screenshot") and t > float(args.get("shot_at", "1.2")):
 			_save_screenshot(args["screenshot"])
-	hud.text = "Bida Sim — bước 1   |   %d fps   |   %s   |   lực %.1f m/s" % [
+
+	_pose_cue(delta)
+	var goal := _cam_goal()
+	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
+
+	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
+	hud.text = "%d fps   |   %s   |   nâng %.1f°%s   |   xoáy ngang %+.2f, dọc %+.2f%s" % [
 		Engine.get_frames_per_second(),
-		"ĐANG CHẠY" if state == State.PLAYBACK else "NGẮM: kéo trên bàn",
-		power,
+		"ĐANG CHẠY" if state == State.PLAYBACK else ("NGẮM" if aim_view else "NGẮM: kéo trên bàn  ·  V: góc ngắm"),
+		_theta_deg(), floor_note, spin_a, spin_b,
+		("" if stroke_mode else "   |   lực %.1f m/s" % power),
 	]
+
+
+func _pose_cue(delta: float) -> void:
+	if ball_nodes.is_empty():
+		return
+	var center := ball_nodes[0].position
+	var theta := deg_to_rad(_theta_deg())
+	if state == State.AIM:
+		cue.visible = true
+		cue.pose(center, ball_r, phi, theta, spin_a, spin_b, pull)
+	elif follow_t >= 0.0:
+		# strike + follow-through from the shot's starting point
+		follow_t += delta
+		var through: float = min(follow_t / 0.12, 1.0) * 0.06
+		cue.pose(_shot_center, ball_r, phi, theta, spin_a, spin_b, -through)
+		if follow_t > 0.45:
+			follow_t = -1.0
+			cue.visible = false
+	else:
+		cue.visible = false
+
+
+var _shot_center := Vector3.ZERO
 
 
 func _save_screenshot(path: String) -> void:
@@ -358,36 +520,81 @@ func _update_aim_line() -> void:
 	var z := ball_r
 	im.surface_begin(Mesh.PRIMITIVE_LINES)
 	im.surface_add_vertex(Vector3(c.x, c.y, z))
-	var e := c + dir * 2.0
+	var e := c + dir * 2.5
 	im.surface_add_vertex(Vector3(e.x, e.y, z))
-	# the cue stick, behind the ball
-	var b0 := c - dir * (ball_r * 1.6)
-	var b1 := c - dir * (ball_r * 1.6 + 0.2 + power * 0.03)
-	im.surface_add_vertex(Vector3(b0.x, b0.y, z * 1.4))
-	im.surface_add_vertex(Vector3(b1.x, b1.y, z * 2.6))
 	im.surface_end()
 
 
-# ---- input: left-drag aims, right-drag orbits, wheel zooms
+# ---- camera -----------------------------------------------------------------
+func _cam_goal() -> Transform3D:
+	if aim_view and not ball_nodes.is_empty():
+		# during playback the camera stays where the shot was taken from
+		var c := ball_nodes[0].position if state == State.AIM else _shot_center
+		var d := Vector3(cos(phi), sin(phi), 0)
+		var eye := kroot.to_global(c - d * aim_back + Vector3(0, 0, AIM_UP * aim_back / 0.85))
+		var look := kroot.to_global(c + d * 0.6)
+		return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
+	var off := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)) * cam_dist
+	return Transform3D.IDENTITY.translated(off).looking_at(Vector3.ZERO, Vector3.UP)
+
+
+func _update_camera() -> void:
+	pass   # the camera eases toward _cam_goal() every frame
+
+
+# ---- input ------------------------------------------------------------------
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_dist = max(1.0, cam_dist * 0.92)
-			_update_camera()
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_dist = min(6.0, cam_dist * 1.08)
-			_update_camera()
-		elif ev.button_index == MOUSE_BUTTON_LEFT and state == State.AIM:
+	if ev is InputEventMouseButton:
+		if ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if aim_view:
+				aim_back = max(0.35, aim_back * 0.92)
+			else:
+				cam_dist = max(1.0, cam_dist * 0.92)
+		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if aim_view:
+				aim_back = min(2.0, aim_back * 1.08)
+			else:
+				cam_dist = min(6.0, cam_dist * 1.08)
+		elif ev.button_index == MOUSE_BUTTON_RIGHT and aim_view and stroke_mode and state == State.AIM:
+			# PC: right-drag strokes the cue in aim view
+			_right_stroking = ev.pressed
+			if ev.pressed:
+				stroke_pad.begin_stroke(ev.position.y)
+			else:
+				stroke_pad.end_stroke()
+		elif ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and state == State.AIM and not aim_view:
 			_aim_at(ev.position)
 	elif ev is InputEventMouseMotion:
-		if ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		if _right_stroking:
+			stroke_pad.move_stroke(ev.position.y)
+		elif ev.button_mask & MOUSE_BUTTON_MASK_RIGHT and not aim_view:
 			cam_yaw -= ev.relative.x * 0.006
 			cam_pitch = clamp(cam_pitch + ev.relative.y * 0.004, 0.15, 1.5)
-			_update_camera()
 		elif ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
-			_aim_at(ev.position)
-	elif ev is InputEventKey and ev.pressed and ev.keycode == KEY_SPACE:
-		_shoot()
+			if aim_view:
+				var k := 0.0004 if Input.is_key_pressed(KEY_SHIFT) else 0.0025
+				phi -= ev.relative.x * k
+				_aim_changed()
+			else:
+				_aim_at(ev.position)
+	elif ev is InputEventKey and ev.pressed:
+		var fine := 10.0 if ev.shift_pressed else 1.0
+		match ev.keycode:
+			KEY_LEFT:
+				phi += deg_to_rad(0.05) * fine
+				_aim_changed()
+			KEY_RIGHT:
+				phi -= deg_to_rad(0.05) * fine
+				_aim_changed()
+			KEY_UP:
+				elev_slider.value = min(ELEV_MAX, elev_slider.value + 1.0)
+			KEY_DOWN:
+				elev_slider.value = max(0.0, elev_slider.value - 1.0)
+			KEY_V:
+				_set_aim_view(not aim_view)
+			KEY_SPACE:
+				if not stroke_mode:
+					_fire(power)
 
 
 func _aim_at(screen: Vector2) -> void:
@@ -402,12 +609,4 @@ func _aim_at(screen: Vector2) -> void:
 	if Vector2(k.x, k.y).distance_to(c) < ball_r * 1.5:
 		return
 	phi = atan2(k.y - c.y, k.x - c.x)
-	_update_aim_line()
-
-
-func _update_camera() -> void:
-	# orbit around the table centre; yaw 0 = looking from the head end
-	var target := Vector3(0, 0, 0)
-	var off := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)) * cam_dist
-	cam.position = target + off
-	cam.look_at(target, Vector3.UP)
+	_aim_changed()
