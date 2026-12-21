@@ -214,28 +214,36 @@ func _build_env() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.012, 0.011, 0.01)
+	e.background_color = Color(0.035, 0.032, 0.03)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.75, 0.7, 0.62)
-	e.ambient_light_energy = 0.18
+	e.ambient_light_color = Color(0.85, 0.82, 0.76)
+	e.ambient_light_energy = 0.42   # room bounce: rails, body and far end stay readable
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.05
+	e.tonemap_exposure = 1.1
 	e.glow_enabled = true
 	e.glow_intensity = 0.25
-	e.glow_hdr_threshold = 1.2
+	e.glow_hdr_threshold = 1.4
 	env.environment = e
 	add_child(env)
+
+	# soft overhead fill (no shadows): lifts the whole table evenly
+	var fill := DirectionalLight3D.new()
+	fill.rotation = Vector3(-PI * 0.5 + 0.25, 0.4, 0)
+	fill.light_energy = 0.3
+	fill.light_color = Color(1.0, 0.97, 0.92)
+	fill.shadow_enabled = false
+	add_child(fill)
 
 	# pool-hall lamp (the shade model comes later from Blender): three spots shining down
 	# (built in kernel space: -z is down, a SpotLight3D shines along its -z)
 	for y in [-table_len * 0.25, 0.0, table_len * 0.25]:
 		var spot := SpotLight3D.new()
-		spot.position = Vector3(0, y, 0.95)
-		spot.spot_range = 2.6
-		spot.spot_angle = 58.0
-		spot.spot_angle_attenuation = 0.7
-		spot.spot_attenuation = 0.5
-		spot.light_energy = 1.25
+		spot.position = Vector3(0, y, 1.0)
+		spot.spot_range = 3.0
+		spot.spot_angle = 68.0
+		spot.spot_angle_attenuation = 0.5
+		spot.spot_attenuation = 0.35
+		spot.light_energy = 2.1
 		spot.shadow_bias = 0.008       # small: the shadow must touch the ball
 		spot.shadow_normal_bias = 0.6
 		spot.light_color = Color(1.0, 0.96, 0.88)
