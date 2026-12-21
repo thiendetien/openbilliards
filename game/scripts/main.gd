@@ -8,20 +8,19 @@
 # `kroot` is rotated -90 deg about X, so kernel positions/quaternions are used
 # verbatim inside it.
 #
-# Controls
-#   Overview: left-drag on the table aims at that point, right-drag orbits,
-#     wheel zooms.  V or the "Góc ngắm" button: aim view behind the cue ball.
-#   Aim view: left-drag left/right turns the aim finely (Shift = finer),
-#     right-drag down/up strokes the cue (PC), wheel moves the eye in/out.
-#   Stroke pad (right edge): drag down to draw back, push up through the start
-#     to strike — the hand speed at contact is the cue speed.
-#   Spin: drag the red dot on the cue-ball face (bottom-left); the slider beside
-#     it raises the cue (the kernel floors it so the cue clears rails and balls).
-#   Keys: left/right fine aim (Shift x10), up/down elevation, Space shoots in
-#     slider mode, V toggles the aim view.
+# Controls — PC (first-person, mouse captured; Esc frees the cursor):
+#   mouse X: aim (Shift = fine) · mouse Y: tilt the view
+#   hold S + mouse back/forward: stroke — the cue follows the hand 1:1 and
+#     strikes with the hand speed when it comes through the ball
+#   hold E + mouse: tip position on the cue ball (spin) — stays when released
+#   hold R + mouse Y: cue elevation (floored by the kernel's rail/ball clearance)
+#   hold V + mouse: look around the table from the cue ball; release to return
+#   hold left button + mouse Y: zoom · Tab: overhead view · H: help
+# Controls — touch: one-finger drag aims (Y tilts the view), cue-ball face and
+#   elevation slider bottom-left, stroke pad on the right edge.
 #
 # Command-line (after `--`): --autoshoot, --screenshot=PATH (--shot_at=S,
-#   --noshoot: capture while aiming), --seed=N, --aimview, --spin=a,b,
+#   --noshoot: capture while aiming), --seed=N, --overview, --selftest, --spin=a,b,
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
@@ -46,8 +45,15 @@ var elev_deg := 0.0          # requested elevation
 var min_elev := 0.0          # kernel clearance floor for the current aim
 var spin_a := 0.0
 var spin_b := 0.0
-var aim_view := false
-var aim_back := 0.85
+var aim_view := true          # first-person cue view (false: overhead)
+var aim_back := 0.85          # eye distance from the cue ball [m]
+var view_pitch := 0.30        # eye angle above the cloth [rad]
+var look_yaw := 0.0           # hold-V look-around offsets
+var look_pitch := 0.0
+var touch_ui := false
+var help_label: Label
+var _stroke_acc := 0.0
+var _stroking := false
 var stroke_mode := true      # true: stroke pad, false: power slider + button
 var pull := 0.0
 var follow_t := -1.0         # >= 0 while the strike follow-through animates
@@ -66,7 +72,6 @@ var mode_btn: Button
 var view_btn: Button
 var args := {}
 var shot_count := 0
-var _right_stroking := false
 
 
 func _ready() -> void:
@@ -103,11 +108,16 @@ func _ready() -> void:
 		spin_widget.set_spin(float(sp[0]), float(sp[1]))
 	elev_deg = float(args.get("elev", "0"))
 	elev_slider.value = elev_deg
-	if args.has("aimview"):
-		_set_aim_view(true)
+	if args.has("overview"):
+		_set_aim_view(false)
+	if not touch_ui and not args.has("screenshot"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_aim_changed()
 	cam.global_transform = _cam_goal()
 
+	if args.has("selftest"):
+		_selftest()
+		return
 	if args.has("autoshoot") or (args.has("screenshot") and not args.has("noshoot")):
 		power = 8.0
 		phi = PI * 0.5
@@ -280,6 +290,7 @@ func _button(text: String, cb: Callable, w := 120) -> Button:
 
 
 func _build_hud() -> void:
+	touch_ui = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or args.has("touch")
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
@@ -299,7 +310,7 @@ func _build_hud() -> void:
 	top.alignment = BoxContainer.ALIGNMENT_END
 	top.add_theme_constant_override("separation", 8)
 	layer.add_child(top)
-	view_btn = _button("Góc ngắm", func(): _set_aim_view(not aim_view))
+	view_btn = _button("Toàn bàn", func(): _set_aim_view(not aim_view))
 	top.add_child(view_btn)
 	mode_btn = _button("Thanh lực", func(): _set_stroke_mode(not stroke_mode))
 	top.add_child(mode_btn)
@@ -376,10 +387,33 @@ func _build_hud() -> void:
 	slider_box.add_child(_button("ĐÁNH", func(): _fire(power), 130))
 	_set_stroke_mode(stroke_mode)
 
+	help_label = Label.new()
+	help_label.text = "\n".join([
+		"ĐIỀU KHIỂN (PC)",
+		"Rê chuột ngang: ngắm   (giữ Shift: ngắm tinh)",
+		"Rê chuột dọc: nghiêng góc nhìn",
+		"Giữ S + kéo chuột lùi rồi đẩy tới: ĐÁNH (đẩy càng nhanh càng mạnh)",
+		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
+		"Giữ R + rê chuột dọc: nâng / hạ cơ",
+		"Giữ V + rê chuột: nhìn quanh bàn",
+		"Giữ chuột trái + rê dọc: phóng to / thu nhỏ",
+		"Tab: toàn bàn   ·   Esc: hiện chuột   ·   H: ẩn / hiện bảng này",
+	])
+	help_label.position = Vector2(16, 48)
+	help_label.add_theme_font_size_override("font_size", 17)
+	help_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	help_label.visible = not touch_ui
+	layer.add_child(help_label)
+	# PC plays with the mouse alone: the touch widgets stay for phones/tablets
+	if not touch_ui:
+		stroke_pad.visible = false
+		spin_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		elev_slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 
 func _set_stroke_mode(on: bool) -> void:
 	stroke_mode = on
-	stroke_pad.visible = on
+	stroke_pad.visible = on and touch_ui
 	slider_box.visible = not on
 	mode_btn.text = "Thanh lực" if on else "Kéo cơ"
 
@@ -387,7 +421,7 @@ func _set_stroke_mode(on: bool) -> void:
 func _set_aim_view(on: bool) -> void:
 	aim_view = on
 	if view_btn:
-		view_btn.text = "Toàn bàn" if on else "Góc ngắm"
+		view_btn.text = "Toàn bàn" if on else "Góc cơ"
 
 
 # ---- aim state --------------------------------------------------------------
@@ -458,7 +492,7 @@ func _process(delta: float) -> void:
 	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
 	hud.text = "%d fps   |   %s   |   nâng %.1f°%s   |   xoáy ngang %+.2f, dọc %+.2f%s" % [
 		Engine.get_frames_per_second(),
-		"ĐANG CHẠY" if state == State.PLAYBACK else ("NGẮM" if aim_view else "NGẮM: kéo trên bàn  ·  V: góc ngắm"),
+		"ĐANG CHẠY" if state == State.PLAYBACK else _mode_hint(),
 		_theta_deg(), floor_note, spin_a, spin_b,
 		("" if stroke_mode else "   |   lực %.1f m/s" % power),
 	]
@@ -526,14 +560,29 @@ func _update_aim_line() -> void:
 
 
 # ---- camera -----------------------------------------------------------------
+func _mode_hint() -> String:
+	if _stroking:
+		return "ĐÁNH: kéo lùi rồi đẩy tới"
+	if Input.is_key_pressed(KEY_E):
+		return "XOÁY"
+	if Input.is_key_pressed(KEY_R):
+		return "NÂNG CƠ"
+	if Input.is_key_pressed(KEY_V):
+		return "NHÌN QUANH"
+	return "NGẮM" if aim_view else "TOÀN BÀN (Tab để về góc cơ)"
+
+
 func _cam_goal() -> Transform3D:
 	if aim_view and not ball_nodes.is_empty():
-		# during playback the camera stays where the shot was taken from
+		# first person: the eye sits behind the cue ball along the aim line at
+		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
-		var d := Vector3(cos(phi), sin(phi), 0)
-		var eye := kroot.to_global(c - d * aim_back + Vector3(0, 0, AIM_UP * aim_back / 0.85))
-		var look := kroot.to_global(c + d * 0.6)
-		return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
+		var yaw := phi + look_yaw
+		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
+		var d := Vector3(cos(yaw), sin(yaw), 0)
+		var eye_k := c - d * aim_back * cos(pitch) + Vector3(0, 0, aim_back * sin(pitch) + ball_r)
+		var look_k := c + d * (0.12 + aim_back * 0.25) + Vector3(0, 0, ball_r * 0.5)
+		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
 	var off := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)) * cam_dist
 	return Transform3D.IDENTITY.translated(off).looking_at(Vector3.ZERO, Vector3.UP)
 
@@ -544,57 +593,114 @@ func _update_camera() -> void:
 
 # ---- input ------------------------------------------------------------------
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey:
+		_on_key(ev)
+		return
 	if ev is InputEventMouseButton:
+		if ev.pressed and not touch_ui and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED   # click the table to play again
+			return
 		if ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			if aim_view:
-				aim_back = max(0.35, aim_back * 0.92)
-			else:
-				cam_dist = max(1.0, cam_dist * 0.92)
+			_zoom(0.92)
 		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if aim_view:
-				aim_back = min(2.0, aim_back * 1.08)
-			else:
-				cam_dist = min(6.0, cam_dist * 1.08)
-		elif ev.button_index == MOUSE_BUTTON_RIGHT and aim_view and stroke_mode and state == State.AIM:
-			# PC: right-drag strokes the cue in aim view
-			_right_stroking = ev.pressed
-			if ev.pressed:
-				stroke_pad.begin_stroke(ev.position.y)
-			else:
-				stroke_pad.end_stroke()
-		elif ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and state == State.AIM and not aim_view:
+			_zoom(1.08)
+		elif ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not aim_view and state == State.AIM:
 			_aim_at(ev.position)
-	elif ev is InputEventMouseMotion:
-		if _right_stroking:
-			stroke_pad.move_stroke(ev.position.y)
-		elif ev.button_mask & MOUSE_BUTTON_MASK_RIGHT and not aim_view:
-			cam_yaw -= ev.relative.x * 0.006
-			cam_pitch = clamp(cam_pitch + ev.relative.y * 0.004, 0.15, 1.5)
-		elif ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
+		return
+	if ev is InputEventMouseMotion:
+		_on_motion(ev)
+
+
+func _on_key(ev: InputEventKey) -> void:
+	if ev.keycode == KEY_S and not touch_ui:
+		if ev.pressed and not ev.echo and state == State.AIM and aim_view:
+			_stroking = true
+			_stroke_acc = 0.0
+			stroke_pad.begin_stroke(0.0)
+		elif not ev.pressed and _stroking:
+			_stroking = false
+			stroke_pad.end_stroke()
+		return
+	if ev.keycode == KEY_V and not ev.pressed:
+		look_yaw = 0.0   # releasing V eases the view back behind the cue
+		look_pitch = 0.0
+		return
+	if not ev.pressed:
+		return
+	match ev.keycode:
+		KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		KEY_TAB:
+			_set_aim_view(not aim_view)
+		KEY_H:
+			help_label.visible = not help_label.visible
+		KEY_LEFT:
+			phi += deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
+			_aim_changed()
+		KEY_RIGHT:
+			phi -= deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
+			_aim_changed()
+		KEY_UP:
+			elev_slider.value = min(ELEV_MAX, elev_slider.value + 1.0)
+		KEY_DOWN:
+			elev_slider.value = max(0.0, elev_slider.value - 1.0)
+		KEY_SPACE:
+			if not stroke_mode:
+				_fire(power)
+
+
+func _on_motion(ev: InputEventMouseMotion) -> void:
+	var r := ev.relative
+	if touch_ui:
+		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
+		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
-				var k := 0.0004 if Input.is_key_pressed(KEY_SHIFT) else 0.0025
-				phi -= ev.relative.x * k
+				phi -= r.x * 0.0025
+				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 				_aim_changed()
 			else:
 				_aim_at(ev.position)
-	elif ev is InputEventKey and ev.pressed:
-		var fine := 10.0 if ev.shift_pressed else 1.0
-		match ev.keycode:
-			KEY_LEFT:
-				phi += deg_to_rad(0.05) * fine
-				_aim_changed()
-			KEY_RIGHT:
-				phi -= deg_to_rad(0.05) * fine
-				_aim_changed()
-			KEY_UP:
-				elev_slider.value = min(ELEV_MAX, elev_slider.value + 1.0)
-			KEY_DOWN:
-				elev_slider.value = max(0.0, elev_slider.value - 1.0)
-			KEY_V:
-				_set_aim_view(not aim_view)
-			KEY_SPACE:
-				if not stroke_mode:
-					_fire(power)
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if _stroking:
+		# mouse toward you (+y) draws the cue back, away from you strikes
+		_stroke_acc += r.y
+		stroke_pad.move_stroke(_stroke_acc)
+		if state != State.AIM:
+			_stroking = false
+		return
+	if Input.is_key_pressed(KEY_E):
+		if state == State.AIM:
+			spin_widget.set_spin(spin_a + r.x * 0.004, spin_b - r.y * 0.004)
+		return
+	if Input.is_key_pressed(KEY_R):
+		if state == State.AIM:
+			elev_slider.value = clamp(elev_slider.value - r.y * 0.15, 0.0, ELEV_MAX)
+		return
+	if Input.is_key_pressed(KEY_V):
+		look_yaw -= r.x * 0.004
+		look_pitch = clamp(look_pitch + r.y * 0.003, -0.3, 1.2)
+		return
+	if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_zoom(1.0 + r.y * 0.004)
+		return
+	if not aim_view:
+		cam_yaw -= r.x * 0.004
+		cam_pitch = clamp(cam_pitch + r.y * 0.003, 0.15, 1.5)
+		return
+	if state == State.AIM:
+		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
+		phi -= r.x * k
+		_aim_changed()
+	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
+
+
+func _zoom(f: float) -> void:
+	if aim_view:
+		aim_back = clamp(aim_back * f, 0.3, 2.5)
+	else:
+		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
 
 
 func _aim_at(screen: Vector2) -> void:
@@ -610,3 +716,35 @@ func _aim_at(screen: Vector2) -> void:
 		return
 	phi = atan2(k.y - c.y, k.x - c.x)
 	_aim_changed()
+
+
+# ---- self-test: drive the PC stroke with synthetic input ----------------------
+func _selftest() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await get_tree().process_frame
+	var phi0 := phi
+	_inject_motion(Vector2(40, 0))          # aim moves with mouse X
+	await get_tree().process_frame
+	var aimed := phi != phi0
+	var key := InputEventKey.new()
+	key.keycode = KEY_S
+	key.pressed = true
+	Input.parse_input_event(key)
+	await get_tree().process_frame
+	for i in 15:                            # draw back 300 px over 0.3 s
+		_inject_motion(Vector2(0, 20))
+		await get_tree().create_timer(0.02).timeout
+	var pulled := pull
+	for i in 4:                             # push through: 340 px in ~40 ms
+		await get_tree().create_timer(0.01).timeout
+		_inject_motion(Vector2(0, -85))
+	await get_tree().process_frame
+	var fired := state == State.PLAYBACK
+	print("SELFTEST aim=%s pull=%.3fm fired=%s speed=%.2f" % [aimed, pulled, fired, stroke_pad._last_speed])
+	get_tree().quit(0 if (aimed and fired and pulled > 0.15) else 1)
+
+
+func _inject_motion(rel: Vector2) -> void:
+	var m := InputEventMouseMotion.new()
+	m.relative = rel
+	Input.parse_input_event(m)

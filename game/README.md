@@ -51,17 +51,24 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 
 ## Điều khiển
 
-| Việc | Chuột (PC) | Cảm ứng |
-|---|---|---|
-| Ngắm (toàn bàn) | kéo chuột trái trên bàn | kéo một ngón trên bàn |
-| Góc ngắm sau bi cái | phím **V** hoặc nút *Góc ngắm* | nút *Góc ngắm* |
-| Xoay hướng ngắm tinh (góc ngắm) | kéo trái/phải (giữ Shift: tinh hơn), ←/→ | kéo ngang |
-| Điểm đánh (xoáy) | kéo chấm đỏ trên ô bi cái (góc trái dưới), nhấp đúp = về tâm | như chuột |
-| Nâng cơ | thanh dọc cạnh ô bi cái, ↑/↓ | thanh dọc |
-| **Kéo cơ để đánh** | trong góc ngắm: giữ **chuột phải** kéo xuống rồi đẩy lên; hoặc dùng ô *KÉO CƠ* bên phải | ô *KÉO CƠ*: vuốt xuống để lùi cơ, đẩy lên qua điểm bắt đầu để đánh |
-| Chế độ dễ | nút *Thanh lực* → thanh lực + nút ĐÁNH (Space) | như chuột |
-| Camera toàn bàn | kéo chuột phải xoay, cuộn để thu phóng | — |
+**PC — góc nhìn thứ nhất, con trỏ chuột ẩn** (Esc để hiện chuột bấm nút, nhấp vào bàn để chơi tiếp):
 
+| Thao tác | Việc |
+|---|---|
+| Rê chuột ngang | ngắm (giữ Shift: ngắm tinh), ←/→ chỉnh 0,05° |
+| Rê chuột dọc | nghiêng góc nhìn |
+| **Giữ S** + kéo chuột lùi rồi đẩy tới | **đánh** — cơ đi theo tay, đẩy càng nhanh càng mạnh |
+| **Giữ E** + rê chuột | chọn điểm đánh trên bi cái (xoáy), thả ra thì giữ nguyên |
+| **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
+| **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
+| Giữ chuột trái + rê dọc, hoặc cuộn | phóng to / thu nhỏ |
+| Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
+| H | ẩn / hiện bảng hướng dẫn |
+
+**Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
+ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Nút *Thanh lực* chuyển sang chế độ dễ.
+
+Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (giả lập giữ S, kéo lùi, đẩy tới).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
 giới hạn 0,25–10 m/s. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.
