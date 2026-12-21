@@ -178,6 +178,38 @@ def frustum(name, hx0, hy0, z0, hx1, hy1, z1, mat):
     return ob
 
 
+def hexa(name, bot, top, mat):
+    """Solid from a bottom quad and a top quad (each 4 (x, y, z), CCW from above)."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    b = [bm.verts.new(p) for p in bot]
+    t = [bm.verts.new(p) for p in top]
+    bm.faces.new(list(reversed(b)))
+    bm.faces.new(t)
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((b[i], b[j], t[j], t[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    ob.data.materials.append(mat)
+    return ob
+
+
+def bevel(ob, width, segments=2, angle=50):
+    """Small rounded edges that catch the light (angle-limited, applied)."""
+    m = ob.modifiers.new("bevel", "BEVEL")
+    m.width = width
+    m.segments = segments
+    m.limit_method = "ANGLE"
+    m.angle_limit = math.radians(angle)
+    m.harden_normals = True
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier=m.name)
+
+
 def boolean(target, cutter, op):
     m = target.modifiers.new("bool", "BOOLEAN")
     m.operation = op
@@ -291,10 +323,28 @@ def main():
     boolean(cups_ob, clip, "DIFFERENCE")
     remove(clip)
 
-    # --- pedestal and floor plate ------------------------------------------
-    ped = frustum("Pedestal", 0.30, 0.78, BODY_BOTTOM, 0.17, 0.40, FLOOR_Z + 0.05, m_ped)
-    plate = slab("Plate", rounded_rect(0.42, 0.92, 0.06), FLOOR_Z, FLOOR_Z + 0.05, m_ped)
-    pedestal = join([ped, plate], "Pedestal")
+    # --- V pedestal: two slanted blades meeting low on a bevelled plate -----
+    W = 0.21                       # half width of the blades across the table
+    T = 0.075                      # blade thickness (horizontal)
+    zt = BODY_BOTTOM - 0.002       # blade tops, under the body
+    zb = FLOOR_Z + 0.07            # blade feet, on the plate
+    yt, yb = 0.66, 0.10            # blade centre at the top / bottom (along the length)
+    parts = []
+    for sy in (-1, 1):
+        y0t, y1t = sorted((sy * (yt - T / 2), sy * (yt + T / 2)))
+        y0b, y1b = sorted((sy * (yb - T / 2), sy * (yb + T / 2)))
+        parts.append(hexa("blade", [(-W, y0b, zb), (W, y0b, zb), (W, y1b, zb), (-W, y1b, zb)],
+                          [(-W, y0t, zt), (W, y0t, zt), (W, y1t, zt), (-W, y1t, zt)], m_ped))
+    # the knuckle where the blades meet, and a deck under the body
+    parts.append(slab("knuckle", rect(-W, -yb - T / 2, W, yb + T / 2), zb, zb + 0.09, m_ped))
+    parts.append(slab("deck", rounded_rect(W + 0.03, yt + 0.09, 0.03), zt - 0.025, zt, m_ped))
+    plate = slab("Plate", rounded_rect(0.34, 0.62, 0.05), FLOOR_Z + 0.012, FLOOR_Z + 0.07, m_ped)
+    bevel(plate, 0.012, 3, 40)
+    parts.append(plate)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(slab("foot", circle(sx * 0.27, sy * 0.54, 0.03, 20), FLOOR_Z, FLOOR_Z + 0.012, m_pocket))
+    pedestal = join(parts, "Pedestal")
 
     # --- diamonds inlaid in the rail caps -----------------------------------
     dias = []
@@ -318,7 +368,11 @@ def main():
 
     for o in (cutter, region, inner, hollow):
         remove(o)
-    for o in (cap, castings, body, cups_ob, pedestal):
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.004)):
+        bevel(o, w)
+    # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
+    # rails/castings streaks the light; their bevels carry hardened normals
+    for o in (body, cups_ob, pedestal):
         smooth(o)
 
     bpy.ops.object.select_all(action="SELECT")

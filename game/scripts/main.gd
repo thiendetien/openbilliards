@@ -30,6 +30,7 @@ const V_MIN := 0.5
 const V_MAX := 9.0
 const ELEV_MAX := 80.0
 const AIM_UP := 0.20
+const CLOTH_COLOR := Color(0.105, 0.108, 0.115)   # charcoal tournament cloth
 
 var sim: PoolSim
 var kroot: Node3D
@@ -95,7 +96,7 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	var model := _load_table_model()
-	TableBuilder.build(kroot, table, Color(0.035, 0.20, 0.36), model == null)
+	TableBuilder.build(kroot, table, CLOTH_COLOR, model == null)
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)

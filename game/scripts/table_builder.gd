@@ -73,49 +73,126 @@ static func _mat(color: Color, rough := 0.85) -> StandardMaterial3D:
 	return m
 
 
-# --- extrude a cushion profile along one kernel segment -------------------
-# profile: Array of Vector2(d, z), d = distance BEHIND the nose line.
-static func _cushion_mesh(st: SurfaceTool, p1: Vector2, p2: Vector2, profile: Array) -> void:
+# --- cushion profile ----------------------------------------------------------
+# Profile points are Vector2(d, z): d = distance BEHIND the nose line, z up.
+# The list runs clockwise in (d, z) (nose up and over the rounded top, down
+# the back, along the bed), so an edge's outward normal is (-ez, ed).
+
+## Rounded rubber profile: undercut below the nose, the nose exactly at the
+## kernel's height, then a quarter-round up to the top which rises gently to
+## the rail. Returns [points, smooth flags].
+static func cushion_profile(nose_h: float, top: float, depth: float) -> Array:
+	var pts: Array[Vector2] = [Vector2(0.012, 0.0), Vector2(0.0, nose_h)]
+	var smooth: Array[bool] = [false, true]
+	var rr: float = top - nose_h               # radius of the rounded nose-top
+	for i in range(1, 7):
+		var ang := PI - PI * 0.5 * i / 6.0     # 180° → 90° around (rr, nose_h)
+		pts.append(Vector2(rr + rr * cos(ang), nose_h + rr * sin(ang)))
+		smooth.append(true)
+	pts.append(Vector2(depth * 0.55, top + 0.0012))
+	smooth.append(true)
+	pts.append(Vector2(depth, top + 0.0018))   # back top edge (sharp)
+	smooth.append(false)
+	pts.append(Vector2(depth, 0.0))
+	smooth.append(false)
+	return [pts, smooth]
+
+
+static func _edge_normals(pts: Array) -> Array:
+	var en: Array[Vector2] = []
+	var n := pts.size()
+	for i in n:
+		var e: Vector2 = pts[(i + 1) % n] - pts[i]
+		en.append(Vector2(-e.y, e.x).normalized())
+	return en
+
+
+static func _vertex_normals(pts: Array, en: Array) -> Array:
+	var vn: Array[Vector2] = []
+	var n := pts.size()
+	for i in n:
+		vn.append((en[(i - 1 + n) % n] + en[i]).normalized())
+	return vn
+
+
+## Extrude the profile along one kernel segment (nose on the segment line).
+static func _cushion_mesh(st: SurfaceTool, p1: Vector2, p2: Vector2, prof: Array) -> void:
+	var pts: Array = prof[0]
+	var smooth: Array = prof[1]
 	var d := p2 - p1
+	var dir := d.normalized()
 	var out := -Vector2(-d.y, d.x).normalized()   # away from the playing area
+	var en := _edge_normals(pts)
+	var vn := _vertex_normals(pts, en)
+	var n := pts.size()
 	var a: Array[Vector3] = []
 	var b: Array[Vector3] = []
-	for pr in profile:
+	for pr in pts:
 		var o: Vector2 = out * pr.x
 		a.append(Vector3(p1.x + o.x, p1.y + o.y, pr.y))
 		b.append(Vector3(p2.x + o.x, p2.y + o.y, pr.y))
-	var n := profile.size()
+	var to3 := func(v: Vector2) -> Vector3: return Vector3(out.x * v.x, out.y * v.x, v.y)
 	for i in n:
 		var j := (i + 1) % n
-		st.add_vertex(a[i]); st.add_vertex(b[i]); st.add_vertex(b[j])
-		st.add_vertex(a[i]); st.add_vertex(b[j]); st.add_vertex(a[j])
-	# end caps (the profile is convex enough for a fan)
+		var ni: Vector3 = to3.call(vn[i] if smooth[i] else en[i])
+		var nj: Vector3 = to3.call(vn[j] if smooth[j] else en[i])
+		st.set_normal(ni); st.add_vertex(a[i])
+		st.set_normal(ni); st.add_vertex(b[i])
+		st.set_normal(nj); st.add_vertex(b[j])
+		st.set_normal(ni); st.add_vertex(a[i])
+		st.set_normal(nj); st.add_vertex(b[j])
+		st.set_normal(nj); st.add_vertex(a[j])
+	# end caps (fans from the bottom-front point)
+	var n1 := Vector3(-dir.x, -dir.y, 0)
+	var n2 := Vector3(dir.x, dir.y, 0)
 	for i in range(1, n - 1):
-		st.add_vertex(a[0]); st.add_vertex(a[i + 1]); st.add_vertex(a[i])
-		st.add_vertex(b[0]); st.add_vertex(b[i]); st.add_vertex(b[i + 1])
+		st.set_normal(n1); st.add_vertex(a[0])
+		st.set_normal(n1); st.add_vertex(a[i + 1])
+		st.set_normal(n1); st.add_vertex(a[i])
+		st.set_normal(n2); st.add_vertex(b[0])
+		st.set_normal(n2); st.add_vertex(b[i])
+		st.set_normal(n2); st.add_vertex(b[i + 1])
 
 
 ## Sweep the cushion profile around an arc: the nose follows the circle, the
 ## rubber lies toward the centre (depth clamped inside the radius — the solid
 ## behind it belongs to the neighbouring segment extrusions).
-static func _sweep_arc(st: SurfaceTool, c: Vector2, r: float, a0: float, sweep: float, profile: Array, steps := 14) -> void:
+static func _sweep_arc(st: SurfaceTool, c: Vector2, r: float, a0: float, sweep: float, prof: Array, steps := 14) -> void:
+	var pts: Array = prof[0]
+	var smooth: Array = prof[1]
+	var en := _edge_normals(pts)
+	var vn := _vertex_normals(pts, en)
+	var m: int = pts.size()
 	var rings: Array = []
+	var dirs: Array = []
 	for i in steps + 1:
-		var a := a0 + sweep * i / steps
-		var n := Vector2(cos(a), sin(a))
+		var ang := a0 + sweep * i / steps
+		var radial := Vector2(cos(ang), sin(ang))
 		var ring: Array[Vector3] = []
-		for pr in profile:
-			var d: float = min(pr.x, r * 0.97)
-			var p := c + n * (r - d)
-			ring.append(Vector3(p.x, p.y, pr.y))
+		for pr in pts:
+			var dd: float = min(pr.x, r * 0.97)
+			var pp := c + radial * (r - dd)
+			ring.append(Vector3(pp.x, pp.y, pr.y))
 		rings.append(ring)
-	var m: int = profile.size()
+		dirs.append(-radial)                       # "behind the nose" = toward the centre
 	for i in steps:
 		var A: Array = rings[i]
 		var B: Array = rings[i + 1]
+		var oa: Vector2 = dirs[i]
+		var ob: Vector2 = dirs[i + 1]
 		for k in m - 1:
-			st.add_vertex(A[k]); st.add_vertex(B[k]); st.add_vertex(B[k + 1])
-			st.add_vertex(A[k]); st.add_vertex(B[k + 1]); st.add_vertex(A[k + 1])
+			var nk: Vector2 = vn[k] if smooth[k] else en[k]
+			var nk1: Vector2 = vn[k + 1] if smooth[k + 1] else en[k]
+			var na := Vector3(oa.x * nk.x, oa.y * nk.x, nk.y)
+			var nb := Vector3(ob.x * nk.x, ob.y * nk.x, nk.y)
+			var na1 := Vector3(oa.x * nk1.x, oa.y * nk1.x, nk1.y)
+			var nb1 := Vector3(ob.x * nk1.x, ob.y * nk1.x, nk1.y)
+			st.set_normal(na); st.add_vertex(A[k])
+			st.set_normal(nb); st.add_vertex(B[k])
+			st.set_normal(nb1); st.add_vertex(B[k + 1])
+			st.set_normal(na); st.add_vertex(A[k])
+			st.set_normal(nb1); st.add_vertex(B[k + 1])
+			st.set_normal(na1); st.add_vertex(A[k + 1])
 
 
 static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Array:
@@ -207,20 +284,12 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	_commit(bst, parent, cloth)
 
 	# 2) cushions: the kernel's nose segments, with an undercut rubber profile
-	var profile := [
-		Vector2(0.011, 0.0),                       # bottom, under the nose
-		Vector2(0.0, nose_h),                      # NOSE (the kernel's line)
-		Vector2(0.007, cushion_top),               # rounded top edge
-		Vector2(CUSHION_DEPTH + 0.004, cushion_top),
-		Vector2(CUSHION_DEPTH + 0.004, 0.0),
-	]
+	var profile := cushion_profile(nose_h, cushion_top, CUSHION_DEPTH + 0.004)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
 	for seg in table["linear"]:
 		_cushion_mesh(st, Vector2(seg["p1"]["x"], seg["p1"]["y"]),
 			Vector2(seg["p2"]["x"], seg["p2"]["y"]), profile)
-	st.generate_normals()
 	var cm := MeshInstance3D.new()
 	cm.mesh = st.commit()
 	cm.material_override = cushion_cloth
@@ -231,25 +300,42 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	# nose, not a post). The span comes from the segment endpoints lying on the
 	# arc; an arc without exactly two falls back to a short round cap.
 	var ends: Array[Vector2] = []
+	var outs: Array[Vector2] = []    # each endpoint's "behind the nose" direction
 	for seg in table["linear"]:
-		ends.append(Vector2(seg["p1"]["x"], seg["p1"]["y"]))
-		ends.append(Vector2(seg["p2"]["x"], seg["p2"]["y"]))
+		var e1 := Vector2(seg["p1"]["x"], seg["p1"]["y"])
+		var e2 := Vector2(seg["p2"]["x"], seg["p2"]["y"])
+		var dd := e2 - e1
+		var o := -Vector2(-dd.y, dd.x).normalized()
+		ends.append(e1); outs.append(o)
+		ends.append(e2); outs.append(o)
+	var pts: Array = profile[0]
+	var back_d: float = pts[pts.size() - 2].x
+	var back_z: float = pts[pts.size() - 2].y
 	var jst := SurfaceTool.new()
 	jst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for arc in table.get("circular", []):
 		var c := Vector2(arc["center"]["x"], arc["center"]["y"])
 		var r: float = arc["radius"]
 		var tang: Array[float] = []
-		for e in ends:
-			if abs(e.distance_to(c) - r) < 2e-4:
-				tang.append((e - c).angle())
+		var backs: Array[Vector2] = []
+		for k in ends.size():
+			if abs(ends[k].distance_to(c) - r) < 2e-4:
+				tang.append((ends[k] - c).angle())
+				backs.append(ends[k] + outs[k] * back_d)
 		var a0 := 0.0
 		var sweep := TAU
 		if tang.size() == 2:
 			a0 = tang[0]
 			sweep = wrapf(tang[1] - tang[0], -PI, PI)   # the minor (convex) arc
+			# close the top between the two cushions' back corners and the arc
+			# (the swept nose only reaches the arc centre; without this a wedge
+			# gap opens behind every jaw)
+			var up := Vector3(0, 0, 1)
+			var tri := [Vector3(c.x, c.y, back_z), Vector3(backs[0].x, backs[0].y, back_z), Vector3(backs[1].x, backs[1].y, back_z)]
+			for order in [[0, 1, 2], [0, 2, 1]]:   # both windings: front-facing from above either way
+				for k in order:
+					jst.set_normal(up); jst.add_vertex(tri[k])
 		_sweep_arc(jst, c, r, a0, sweep, profile)
-	jst.generate_normals()
 	var jm := MeshInstance3D.new()
 	jm.mesh = jst.commit()
 	jm.material_override = cushion_cloth
