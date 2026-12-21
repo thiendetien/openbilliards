@@ -88,7 +88,7 @@ func _ready() -> void:
 	cam_pitch = float(args.get("pitch", str(cam_pitch)))
 	cam_dist = float(args.get("dist", str(cam_dist)))
 	sim = PoolSim.new()
-	sim.new_rack(int(args.get("seed", "1")))
+	_new_rack(int(args.get("seed", "1")))
 	ball_r = sim.ball_radius()
 	ball_ids = sim.ball_ids()
 
@@ -133,18 +133,42 @@ func _ready() -> void:
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
+# A local third-party reference table (tools/blender/import_ref_table.py;
+# git-ignored). When present the game plays on the kernel's matching 8-ft
+# table and shows that model; --noref forces our own 9-ft table.
+const REF_MODEL := "res://assets/table/local/table_ref8.glb"
+const REF_TABLE_ID := "pool_pro_8ft"
+
+
+func _use_ref() -> bool:
+	return not args.has("noref") and not args.has("nomodel") and ResourceLoader.exists(REF_MODEL)
+
+
+func _new_rack(seed: int) -> void:
+	if _use_ref():
+		var err: String = sim.new_rack_on(REF_TABLE_ID, seed)
+		if err == "":
+			return
+		push_warning("8-ft table: " + err)
+	sim.new_rack(seed)
 
 
 ## The decorative table shell built in Blender (tools/blender/build_table_modern.py)
 ## around the kernel geometry. glTF is Y-up, which already matches the world
 ## mapping of `kroot`, so it sits at the scene root untransformed.
 func _load_table_model() -> Node3D:
-	if args.has("nomodel") or not ResourceLoader.exists(TABLE_MODEL):
+	var path := REF_MODEL if _use_ref() else TABLE_MODEL
+	if args.has("nomodel") or not ResourceLoader.exists(path):
 		return null
-	var scene: PackedScene = load(TABLE_MODEL)
+	var scene: PackedScene = load(path)
 	var inst := scene.instantiate() as Node3D
 	add_child(inst)
 	_restyle(inst)
+	if path == REF_MODEL:
+		# the game draws the cloth and the cushions from the kernel geometry
+		var cloth := inst.find_child("__DarkGreen_", true, false)
+		if cloth:
+			cloth.visible = false
 	for n in String(args.get("hide", "")).split(",", false):   # debug: --hide=Body,Pockets
 		var h := inst.find_child(n, true, false)
 		if h:
@@ -487,7 +511,7 @@ func _aim_changed() -> void:
 func _rerack() -> void:
 	if state != State.AIM:
 		return
-	sim.new_rack(randi())
+	_new_rack(randi())
 	_apply_samples(sim.rest_samples())
 	phi = PI * 0.5
 	_aim_changed()

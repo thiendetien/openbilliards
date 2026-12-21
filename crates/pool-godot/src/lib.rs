@@ -102,6 +102,25 @@ impl PoolSim {
         self.shot_seed = seed as u64;
     }
 
+    /// Fresh 9-ball rack on a catalog table (e.g. "pool_pro_8ft"), composed by
+    /// the kernel's own equipment resolve (rack, table geometry, options).
+    /// Returns "" or the kernel's error.
+    #[func]
+    fn new_rack_on(&mut self, table_id: GString, seed: i64) -> GString {
+        let spec = pool_core::EquipmentSpec { table_id: table_id.to_string(), ..Default::default() };
+        match pool_core::EquipmentCatalog::get().resolve(&spec) {
+            Ok(r) => {
+                self.system = Some(r.nine_ball_rack(seed as u64));
+                self.options = r.options;
+                self.record = None;
+                self.sampler = None;
+                self.shot_seed = seed as u64;
+                GString::new()
+            }
+            Err(e) => GString::from(e.to_string().as_str()),
+        }
+    }
+
     #[func]
     fn ball_count(&self) -> i64 {
         self.system.as_ref().map_or(0, |s| s.balls.len() as i64)
