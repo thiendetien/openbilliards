@@ -34,6 +34,7 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var ball_nodes: Array[Node3D] = []
+var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
 var ball_r := 0.028575
 var table_len := 2.54
@@ -235,7 +236,8 @@ func _build_env() -> void:
 		spot.spot_angle_attenuation = 0.7
 		spot.spot_attenuation = 0.5
 		spot.light_energy = 1.25
-		spot.shadow_bias = 0.05
+		spot.shadow_bias = 0.008       # small: the shadow must touch the ball
+		spot.shadow_normal_bias = 0.6
 		spot.light_color = Color(1.0, 0.96, 0.88)
 		spot.shadow_enabled = true
 		spot.shadow_blur = 1.5
@@ -265,6 +267,35 @@ func _build_balls(tex: Dictionary) -> void:
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
+	# contact shadow: a soft dark disc on the cloth under each ball. The renderer
+	# has no ambient occlusion on mobile, and without this a ball reads as
+	# floating however exact its height is.
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.82))
+	g.add_point(0.35, Color(0, 0, 0, 0.45))
+	g.set_color(g.get_point_count() - 1, Color(0, 0, 0, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 64
+	gt.height = 64
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_texture = gt
+	sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(ball_r * 2.6, ball_r * 2.6)
+	for i in ball_nodes.size():
+		var sh := MeshInstance3D.new()
+		sh.mesh = pm
+		sh.material_override = sm
+		sh.rotation = Vector3(PI * 0.5, 0, 0)   # plane normal Y → kernel Z
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		kroot.add_child(sh)
+		ball_shadows.append(sh)
 
 
 func _build_aim_line() -> void:
@@ -402,7 +433,7 @@ func _build_hud() -> void:
 	help_label.position = Vector2(16, 48)
 	help_label.add_theme_font_size_override("font_size", 17)
 	help_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	help_label.visible = not touch_ui
+	help_label.visible = false   # H shows it; the status line carries the hint
 	layer.add_child(help_label)
 	# PC plays with the mouse alone: the touch widgets stay for phones/tablets
 	if not touch_ui:
@@ -533,11 +564,21 @@ func _apply_samples(s: PackedFloat64Array) -> void:
 	for i in ball_nodes.size():
 		var o := i * 8
 		var n := ball_nodes[i]
+		var sh := ball_shadows[i] if i < ball_shadows.size() else null
 		if s[o + 7] == 4.0:   # pocketed
 			n.visible = false
+			if sh:
+				sh.visible = false
 			continue
 		n.visible = true
 		n.position = Vector3(s[o], s[o + 1], s[o + 2])
+		if sh:
+			# airborne balls: the contact shadow grows and fades with height
+			var lift: float = max(0.0, s[o + 2] - ball_r)
+			sh.visible = lift < 0.25
+			sh.position = Vector3(s[o], s[o + 1], 0.0006)
+			sh.scale = Vector3.ONE * (1.0 + lift * 6.0)
+			sh.transparency = clamp(lift * 4.0, 0.0, 0.9)
 		n.quaternion = Quaternion(s[o + 4], s[o + 5], s[o + 6], s[o + 3]).normalized()
 
 
@@ -569,7 +610,9 @@ func _mode_hint() -> String:
 		return "NÂNG CƠ"
 	if Input.is_key_pressed(KEY_V):
 		return "NHÌN QUANH"
-	return "NGẮM" if aim_view else "TOÀN BÀN (Tab để về góc cơ)"
+	if not aim_view:
+		return "TOÀN BÀN (Tab để về góc cơ)"
+	return "NGẮM  ·  giữ S để đánh  ·  H: hướng dẫn" if not touch_ui else "NGẮM"
 
 
 func _cam_goal() -> Transform3D:
