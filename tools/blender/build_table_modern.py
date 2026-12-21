@@ -308,7 +308,9 @@ def main():
 
     # --- pocket cutters: union of the pocket circle and both facing strips --
     mouths = [mouth_parts(t, cx, cy, r * 1.05) for cx, cy, r in pockets]
-    cutter = join([union_slab("cut", [hull_offset(pt, 0.004) for pt in m], -1.0, 1.0) for m in mouths], "Cutters")
+    # only the pocket circle is grown (the liner rim shows inside it); the
+    # facing strips are cut exactly, the game's cushion fills them edge to edge
+    cutter = join([union_slab("cut", [hull_offset(m[0], 0.004)] + [hull(pt) for pt in m[1:]], -1.0, 1.0) for m in mouths], "Cutters")
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
     cap = slab("Cap", rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
@@ -362,8 +364,10 @@ def main():
     # stand proud of the cap as a rim, a floor closes the bottom
     cups = []
     for m in mouths:
-        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in m], -0.17, rail_top + 0.0006, m_pocket)
-        inner_c = union_slab("cupin", [hull(pt) for pt in m], -0.155, 1.0)
+        # the pocket circle only: behind the facings the game's cushion rubber
+        # now fills the opening, and a liner rim there showed as a black streak
+        outer_c = union_slab("cup", [hull_offset(m[0], 0.007)], -0.17, rail_top + 0.0006, m_pocket)
+        inner_c = union_slab("cupin", [hull(m[0])], -0.155, 1.0)
         boolean(outer_c, inner_c, "DIFFERENCE")
         remove(inner_c)
         cups.append(outer_c)
