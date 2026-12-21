@@ -123,8 +123,39 @@ def mouth_parts(t, cx, cy, r):
             continue                      # a facing of another pocket
         nx, ny = -(y2 - y1) / ln, (x2 - x1) / ln          # into the play area
         back = CUSHION_DEPTH + 0.004
-        parts.append([(x1, y1), (x2, y2), (x2 - nx * back, y2 - ny * back), (x1 - nx * back, y1 - ny * back)])
+        quad = [(x1, y1), (x2, y2), (x2 - nx * back, y2 - ny * back), (x1 - nx * back, y1 - ny * back)]
+        # the game clamps the cushion at the rail's back line: open the cap only
+        # inside the cushion rectangle, so the cap covers what lies beyond
+        clipped = clip_rect(quad, t["width"] / 2 + CUSHION_DEPTH + 0.004, t["length"] / 2 + CUSHION_DEPTH + 0.004)
+        if len(clipped) >= 3:
+            parts.append(clipped)
     return parts
+
+
+def clip_rect(poly, hx, hy):
+    """Sutherland-Hodgman: convex polygon clipped to |x| <= hx, |y| <= hy."""
+    def clip(pts, inside, cut):
+        out = []
+        for i in range(len(pts)):
+            a, b = pts[i - 1], pts[i]
+            ia, ib = inside(a), inside(b)
+            if ib:
+                if not ia:
+                    out.append(cut(a, b))
+                out.append(b)
+            elif ia:
+                out.append(cut(a, b))
+        return out
+    def cx(v):
+        return lambda a, b: (v, a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]))
+    def cy(v):
+        return lambda a, b: (a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]), v)
+    for inside, cut in ((lambda p: p[0] <= hx, cx(hx)), (lambda p: p[0] >= -hx, cx(-hx)),
+                        (lambda p: p[1] <= hy, cy(hy)), (lambda p: p[1] >= -hy, cy(-hy))):
+        poly = clip(poly, inside, cut)
+        if not poly:
+            break
+    return poly
 
 
 def union_slab(name, polys, z0, z1, mat=None):

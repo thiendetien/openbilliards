@@ -283,63 +283,23 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.04, 0.0)
 	_commit(bst, parent, cloth)
 
-	# 2) cushions: the kernel's nose segments, with an undercut rubber profile
+	# 2) cushions: one continuous rubber strip per rail, swept along the
+	# kernel's nose polyline facing -> jaw arc -> rail -> jaw arc -> facing (the
+	# arcs are tangent, so the polyline is smooth). Everything behind the nose
+	# is clamped to the rail's back line, so no block pokes out at a pocket.
 	var profile := cushion_profile(nose_h, cushion_top, CUSHION_DEPTH + 0.004)
+	var pts: Array = profile[0]
+	var back_d: float = pts[pts.size() - 2].x
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for seg in table["linear"]:
-		_cushion_mesh(st, Vector2(seg["p1"]["x"], seg["p1"]["y"]),
-			Vector2(seg["p2"]["x"], seg["p2"]["y"]), profile)
+	var top_z: float = cushion_top + 0.0006
+	for chain in _rail_chains(table):
+		_sweep_chain(st, chain, profile, back_d)
+		_cap_chain(st, chain, back_d, top_z, (cushion_top - nose_h) * 0.9)
 	var cm := MeshInstance3D.new()
 	cm.mesh = st.commit()
 	cm.material_override = cushion_cloth
 	parent.add_child(cm)
-
-	# jaw tips: the cushion profile swept around each kernel arc, over the
-	# convex span between the two cushion segments it joins (a rounded rubber
-	# nose, not a post). The span comes from the segment endpoints lying on the
-	# arc; an arc without exactly two falls back to a short round cap.
-	var ends: Array[Vector2] = []
-	var outs: Array[Vector2] = []    # each endpoint's "behind the nose" direction
-	for seg in table["linear"]:
-		var e1 := Vector2(seg["p1"]["x"], seg["p1"]["y"])
-		var e2 := Vector2(seg["p2"]["x"], seg["p2"]["y"])
-		var dd := e2 - e1
-		var o := -Vector2(-dd.y, dd.x).normalized()
-		ends.append(e1); outs.append(o)
-		ends.append(e2); outs.append(o)
-	var pts: Array = profile[0]
-	var back_d: float = pts[pts.size() - 2].x
-	var back_z: float = pts[pts.size() - 2].y
-	var jst := SurfaceTool.new()
-	jst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for arc in table.get("circular", []):
-		var c := Vector2(arc["center"]["x"], arc["center"]["y"])
-		var r: float = arc["radius"]
-		var tang: Array[float] = []
-		var backs: Array[Vector2] = []
-		for k in ends.size():
-			if abs(ends[k].distance_to(c) - r) < 2e-4:
-				tang.append((ends[k] - c).angle())
-				backs.append(ends[k] + outs[k] * back_d)
-		var a0 := 0.0
-		var sweep := TAU
-		if tang.size() == 2:
-			a0 = tang[0]
-			sweep = wrapf(tang[1] - tang[0], -PI, PI)   # the minor (convex) arc
-			# close the top between the two cushions' back corners and the arc
-			# (the swept nose only reaches the arc centre; without this a wedge
-			# gap opens behind every jaw)
-			var up := Vector3(0, 0, 1)
-			var tri := [Vector3(c.x, c.y, back_z), Vector3(backs[0].x, backs[0].y, back_z), Vector3(backs[1].x, backs[1].y, back_z)]
-			for order in [[0, 1, 2], [0, 2, 1]]:   # both windings: front-facing from above either way
-				for k in order:
-					jst.set_normal(up); jst.add_vertex(tri[k])
-		_sweep_arc(jst, c, r, a0, sweep, profile)
-	var jm := MeshInstance3D.new()
-	jm.mesh = jst.commit()
-	jm.material_override = cushion_cloth
-	parent.add_child(jm)
 
 	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present
 		# 3) wood rails: four pieces around the cushions, pocket mouths cut out
@@ -429,3 +389,148 @@ static func _diamond(parent: Node3D, pos: Vector3, mat: Material) -> void:
 	d.position = pos
 	d.rotation = Vector3(0, 0, PI * 0.25)
 	parent.add_child(d)
+
+
+# ---- continuous cushions ---------------------------------------------------------
+## One triangle wound so its FRONT faces along the intended normal (Godot: front
+## faces are clockwise as seen by the viewer). Folds in a sweep then light
+## correctly instead of showing their dark back face.
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+	if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
+		var tv := b; b = c; c = tv
+		var tn := nb; nb = nc; nc = tn
+	st.set_normal(na); st.add_vertex(a)
+	st.set_normal(nb); st.add_vertex(b)
+	st.set_normal(nc); st.add_vertex(c)
+
+
+## For every main rail segment: the nose polyline from one pocket facing's free
+## end, around the jaw arc, along the rail, around the other jaw, to the other
+## facing's free end. Returns [{pts, p1, out_main}].
+static func _rail_chains(table: Dictionary) -> Array:
+	var segs: Array = []
+	for sg in table["linear"]:
+		segs.append([Vector2(sg["p1"]["x"], sg["p1"]["y"]), Vector2(sg["p2"]["x"], sg["p2"]["y"])])
+	var arcs: Array = []
+	for ac in table.get("circular", []):
+		arcs.append([Vector2(ac["center"]["x"], ac["center"]["y"]), float(ac["radius"])])
+	var on_arc := func(p: Vector2, arc: Array) -> bool: return abs(p.distance_to(arc[0]) - arc[1]) < 2e-4
+	var chains: Array = []
+	for si in segs.size():
+		var p1: Vector2 = segs[si][0]
+		var p2: Vector2 = segs[si][1]
+		if p1.distance_to(p2) < 0.2:
+			continue   # a pocket facing: it joins its rail's chain
+		# extension through the arc touching `e` and the facing on its far side;
+		# returns the points from the facing's free end up to (excluding) e
+		var extend := func(e: Vector2) -> Array:
+			for arc in arcs:
+				if not on_arc.call(e, arc):
+					continue
+				for sj in segs.size():
+					if sj == si:
+						continue
+					for k in 2:
+						var q: Vector2 = segs[sj][k]
+						if q.distance_to(e) > 1e-6 and on_arc.call(q, arc):
+							var free: Vector2 = segs[sj][1 - k]
+							var c: Vector2 = arc[0]
+							var a0 := (q - c).angle()
+							var sw := wrapf((e - c).angle() - a0, -PI, PI)
+							var out: Array = [free]
+							for i in 13:
+								out.append(c + Vector2.from_angle(a0 + sw * i / 13.0) * arc[1])
+							return out
+			return []
+		var head: Array = extend.call(p1)
+		var tail: Array = extend.call(p2)
+		tail.reverse()
+		var chain: Array = head + [p1, p2] + tail
+		chains.append({"pts": chain, "p1": p1, "out_main": Vector2((p2 - p1).y, -(p2 - p1).x).normalized()})
+	return chains
+
+
+static func _sweep_chain(st: SurfaceTool, chain: Dictionary, prof: Array, back_d: float) -> void:
+	var raw: Array = chain["pts"]
+	var P: Array[Vector2] = []
+	for q in raw:
+		if P.is_empty() or P[P.size() - 1].distance_to(q) > 1e-6:
+			P.append(q)
+	var n := P.size()
+	if n < 2:
+		return
+	var pts: Array = prof[0]
+	var smooth: Array = prof[1]
+	var en := _edge_normals(pts)
+	var vn := _vertex_normals(pts, en)
+	var m := pts.size()
+	var p1: Vector2 = chain["p1"]
+	var om: Vector2 = chain["out_main"]
+	var rings: Array = []
+	var outs: Array = []
+	var tans: Array = []
+	for i in n:
+		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+		var o := Vector2(t.y, -t.x)            # away from the playing area
+		var ring: Array[Vector3] = []
+		for pr in pts:
+			var v: Vector2 = P[i] + o * pr.x
+			var over := (v - p1).dot(om) - back_d
+			if over > 0.0:
+				v -= om * over                     # never behind the rail's back line
+			ring.append(Vector3(v.x, v.y, pr.y))
+		rings.append(ring)
+		outs.append(o)
+		tans.append(t)
+	for i in n - 1:
+		var A: Array = rings[i]
+		var B: Array = rings[i + 1]
+		var oa: Vector2 = outs[i]
+		var ob: Vector2 = outs[i + 1]
+		for k in m - 1:
+			var nk: Vector2 = vn[k] if smooth[k] else en[k]
+			var nk1: Vector2 = vn[k + 1] if smooth[k + 1] else en[k]
+			var na := Vector3(oa.x * nk.x, oa.y * nk.x, nk.y)
+			var nb := Vector3(ob.x * nk.x, ob.y * nk.x, nk.y)
+			var na1 := Vector3(oa.x * nk1.x, oa.y * nk1.x, nk1.y)
+			var nb1 := Vector3(ob.x * nk1.x, ob.y * nk1.x, nk1.y)
+			_tri(st, A[k], B[k], B[k + 1], na, nb, nb1)
+			_tri(st, A[k], B[k + 1], A[k + 1], na, nb1, na1)
+	# end caps where the facings meet the pocket
+	for e in [[0, -1.0], [n - 1, 1.0]]:
+		var ring: Array = rings[e[0]]
+		var t: Vector2 = tans[e[0]]
+		var nc: Vector3 = Vector3(t.x, t.y, 0) * float(e[1])
+		for k in range(1, m - 1):
+			_tri(st, ring[0], ring[k], ring[k + 1], nc, nc, nc)
+
+
+## Flat top over the whole rubber strip (nose offset inward to the back line):
+## closes the folds the sweep leaves behind tight jaw arcs.
+static func _cap_chain(st: SurfaceTool, chain: Dictionary, back_d: float, z: float, inset: float) -> void:
+	var raw: Array = chain["pts"]
+	var P: Array[Vector2] = []
+	for q in raw:
+		if P.is_empty() or P[P.size() - 1].distance_to(q) > 1e-6:
+			P.append(q)
+	var n := P.size()
+	if n < 2:
+		return
+	var p1: Vector2 = chain["p1"]
+	var om: Vector2 = chain["out_main"]
+	# quads from the inset nose curve straight back to the back line (a strip,
+	# not one polygon: the jaw arcs make the outline self-intersect)
+	var up := Vector3(0, 0, 1)
+	var front: Array[Vector2] = []
+	var back: Array[Vector2] = []
+	for i in n:
+		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+		var f: Vector2 = P[i] + Vector2(t.y, -t.x) * inset
+		front.append(f)
+		back.append(f - om * ((f - p1).dot(om) - back_d))
+	for i in n - 1:
+		var q: Array[Vector3] = []
+		for v in [front[i], front[i + 1], back[i + 1], back[i]]:
+			q.append(Vector3(v.x, v.y, z))
+		_tri(st, q[0], q[1], q[2], up, up, up)
+		_tri(st, q[0], q[2], q[3], up, up, up)

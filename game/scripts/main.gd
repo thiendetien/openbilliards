@@ -134,14 +134,14 @@ func _ready() -> void:
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 # A local third-party reference table (tools/blender/import_ref_table.py;
-# git-ignored). When present the game plays on the kernel's matching 8-ft
-# table and shows that model; --noref forces our own 9-ft table.
+# git-ignored). With --ref the game plays on the kernel's matching 8-ft
+# table and shows that model; by default our own 9-ft table.
 const REF_MODEL := "res://assets/table/local/table_ref8.glb"
 const REF_TABLE_ID := "pool_pro_8ft"
 
 
 func _use_ref() -> bool:
-	return not args.has("noref") and not args.has("nomodel") and ResourceLoader.exists(REF_MODEL)
+	return args.has("ref") and not args.has("nomodel") and ResourceLoader.exists(REF_MODEL)
 
 
 func _new_rack(seed: int) -> void:
