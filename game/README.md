@@ -57,18 +57,20 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 |---|---|
 | Rê chuột ngang | ngắm (giữ Shift: ngắm tinh), ←/→ chỉnh 0,05° |
 | Rê chuột dọc | nghiêng góc nhìn |
-| **Giữ S** + kéo chuột lùi rồi đẩy tới | **đánh** — cơ đi theo tay, đẩy càng nhanh càng mạnh |
+| **Giữ chuột trái** (hoặc S) — kiểu *Đẩy cơ* | kéo chuột về phía mình để lùi cơ, rồi đẩy ra: tốc độ tay = lực |
+| **Giữ chuột trái** — kiểu *Kéo-thả* (phím **T** đổi kiểu) | kéo về càng xa càng mạnh, thả nút chuột là đánh |
+| **[** / **]** | giảm / tăng độ nhạy lực |
 | **Giữ E** + rê chuột | chọn điểm đánh trên bi cái (xoáy), thả ra thì giữ nguyên |
 | **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
 | **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
-| Giữ chuột trái + rê dọc, hoặc cuộn | phóng to / thu nhỏ |
+| Lăn chuột | phóng to / thu nhỏ |
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
 | H | ẩn / hiện bảng hướng dẫn |
 
 **Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
 ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Nút *Thanh lực* chuyển sang chế độ dễ.
 
-Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (giả lập giữ S, kéo lùi, đẩy tới).
+Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
 giới hạn 0,25–10 m/s. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.

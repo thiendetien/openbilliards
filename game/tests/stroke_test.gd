@@ -26,7 +26,7 @@ func _init() -> void:
 		for i in range(1, steps + 1):
 			OS.delay_usec(dt_us)
 			pad.move_stroke(back - (back + 10) * i / float(steps))
-		var expect: float = (back + 10) * StrokePad.PX_TO_M / (steps * dt_us / 1e6)
+		var expect: float = (back + 10) * StrokePad.PX_TO_M / (steps * dt_us / 1e6) * pad.sensitivity
 		var good: bool = got > 0.0 and abs(got - expect) / expect < 0.15
 		ok = ok and good
 		print("%s backswing %dpx, push %d ms: %.2f m/s (hand %.2f)" % ["OK  " if good else "FAIL", back, steps * dt_us / 1000, got, expect])

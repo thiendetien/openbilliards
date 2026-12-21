@@ -55,6 +55,9 @@ var look_pitch := 0.0
 var touch_ui := false
 var help_label: Label
 var _stroke_acc := 0.0
+var shoot_style := "stroke"   # "stroke": pull back + push (sim) · "drag": pull back + release (easy)
+var _hint := ""
+var _hint_until := 0.0
 var _stroking := false
 var stroke_mode := true      # true: stroke pad, false: power slider + button
 var pull := 0.0
@@ -432,11 +435,14 @@ func _build_hud() -> void:
 		"ĐIỀU KHIỂN (PC)",
 		"Rê chuột ngang: ngắm   (giữ Shift: ngắm tinh)",
 		"Rê chuột dọc: nghiêng góc nhìn",
-		"Giữ S + kéo chuột lùi rồi đẩy tới: ĐÁNH (đẩy càng nhanh càng mạnh)",
+		"GIỮ CHUỘT TRÁI để đánh (T đổi kiểu):",
+		"   • Đẩy cơ: kéo chuột về phía bạn (lùi cơ) rồi đẩy ra — đẩy càng nhanh càng mạnh",
+		"   • Kéo-thả: kéo chuột về càng xa càng mạnh, thả nút chuột là đánh",
+		"   [ / ]: độ nhạy lực   ·   (giữ S thay cho chuột trái cũng được)",
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
-		"Giữ chuột trái + rê dọc: phóng to / thu nhỏ",
+		"Lăn chuột: phóng to / thu nhỏ",
 		"Tab: toàn bàn   ·   Esc: hiện chuột   ·   H: ẩn / hiện bảng này",
 	])
 	help_label.position = Vector2(16, 48)
@@ -611,8 +617,12 @@ func _update_aim_line() -> void:
 
 # ---- camera -----------------------------------------------------------------
 func _mode_hint() -> String:
+	if Time.get_ticks_msec() / 1000.0 < _hint_until:
+		return _hint
 	if _stroking:
-		return "ĐÁNH: kéo lùi rồi đẩy tới"
+		if shoot_style == "drag":
+			return "KÉO-THẢ: lực %.1f m/s — thả chuột để đánh" % _drag_speed()
+		return "ĐẨY CƠ: lùi %.0f cm · tay %.1f m/s" % [pull * 100.0, stroke_pad.live_speed()]
 	if Input.is_key_pressed(KEY_E):
 		return "XOÁY"
 	if Input.is_key_pressed(KEY_R):
@@ -621,7 +631,10 @@ func _mode_hint() -> String:
 		return "NHÌN QUANH"
 	if not aim_view:
 		return "TOÀN BÀN (Tab để về góc cơ)"
-	return "NGẮM  ·  giữ S để đánh  ·  H: hướng dẫn" if not touch_ui else "NGẮM"
+	if touch_ui:
+		return "NGẮM"
+	return "NGẮM  ·  giữ chuột trái để đánh (%s, T đổi)  ·  độ nhạy %.1f  ·  H: hướng dẫn" % [
+		"đẩy cơ" if shoot_style == "stroke" else "kéo-thả", stroke_pad.sensitivity]
 
 
 func _cam_goal() -> Transform3D:
@@ -660,8 +673,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_zoom(0.92)
 		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(1.08)
-		elif ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not aim_view and state == State.AIM:
-			_aim_at(ev.position)
+		elif ev.button_index == MOUSE_BUTTON_LEFT and not touch_ui:
+			if not aim_view:
+				if ev.pressed and state == State.AIM:
+					_aim_at(ev.position)
+			elif ev.pressed:
+				_begin_stroke()
+			else:
+				_end_stroke()
 		return
 	if ev is InputEventMouseMotion:
 		_on_motion(ev)
@@ -669,13 +688,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _on_key(ev: InputEventKey) -> void:
 	if ev.keycode == KEY_S and not touch_ui:
-		if ev.pressed and not ev.echo and state == State.AIM and aim_view:
-			_stroking = true
-			_stroke_acc = 0.0
-			stroke_pad.begin_stroke(0.0)
-		elif not ev.pressed and _stroking:
-			_stroking = false
-			stroke_pad.end_stroke()
+		if ev.pressed and not ev.echo and aim_view:
+			_begin_stroke()
+		elif not ev.pressed:
+			_end_stroke()
 		return
 	if ev.keycode == KEY_V and not ev.pressed:
 		look_yaw = 0.0   # releasing V eases the view back behind the cue
@@ -690,6 +706,15 @@ func _on_key(ev: InputEventKey) -> void:
 			_set_aim_view(not aim_view)
 		KEY_H:
 			help_label.visible = not help_label.visible
+		KEY_T:
+			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
+			_flash("Kiểu đánh: " + ("KÉO-THẢ (kéo về rồi thả chuột)" if shoot_style == "drag" else "ĐẨY CƠ (kéo về rồi đẩy ra)"))
+		KEY_BRACKETLEFT:
+			stroke_pad.sensitivity = max(0.5, stroke_pad.sensitivity - 0.1)
+			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
+		KEY_BRACKETRIGHT:
+			stroke_pad.sensitivity = min(3.0, stroke_pad.sensitivity + 0.1)
+			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
 		KEY_LEFT:
 			phi += deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
 			_aim_changed()
@@ -720,9 +745,22 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if _stroking:
-		# mouse toward you (+y) draws the cue back, away from you strikes
-		_stroke_acc += r.y
-		stroke_pad.move_stroke(_stroke_acc)
+		# mouse toward you (+y) draws the cue back
+		# never bank travel beyond the full backswing: pushing forward must move
+		# the cue at once, however far the mouse went back
+		_stroke_acc = min(_stroke_acc + r.y, StrokePad.PULL_MAX / StrokePad.PX_TO_M)
+		if shoot_style == "drag":
+			_stroke_acc = max(_stroke_acc, 0.0)
+			pull = clamp(_stroke_acc * StrokePad.PX_TO_M, 0.0, StrokePad.PULL_MAX)
+		else:
+			if _stroke_acc < -12.0 and pull <= 0.0:
+				# pushing forward with the tip already on the ball: nowhere to go
+				_flash("Kéo chuột VỀ PHÍA BẠN trước để lùi cơ, rồi mới đẩy ra")
+				_stroke_acc = 0.0
+				stroke_pad.begin_stroke(0.0)
+			stroke_pad.move_stroke(_stroke_acc)
+			if not stroke_pad.is_active():
+				_stroking = false   # struck
 		if state != State.AIM:
 			_stroking = false
 		return
@@ -738,9 +776,6 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		look_yaw -= r.x * 0.004
 		look_pitch = clamp(look_pitch + r.y * 0.003, -0.3, 1.2)
 		return
-	if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		_zoom(1.0 + r.y * 0.004)
-		return
 	if not aim_view:
 		cam_yaw -= r.x * 0.004
 		cam_pitch = clamp(cam_pitch + r.y * 0.003, 0.15, 1.5)
@@ -750,6 +785,38 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		phi -= r.x * k
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
+
+
+func _begin_stroke() -> void:
+	if stroke_pad == null or state != State.AIM or _stroking:   # (input can arrive before the HUD exists)
+		return
+	_stroking = true
+	_stroke_acc = 0.0
+	if shoot_style == "stroke":
+		stroke_pad.begin_stroke(0.0)
+
+
+func _end_stroke() -> void:
+	if stroke_pad == null or not _stroking:
+		return
+	_stroking = false
+	if shoot_style == "drag":
+		if pull > 0.01 and state == State.AIM:
+			_fire(_drag_speed())
+		pull = 0.0
+	else:
+		stroke_pad.end_stroke()
+
+
+## Drag-and-release power: longer pull = harder, eased so soft shots are easy.
+func _drag_speed() -> float:
+	var f: float = clamp(pull / StrokePad.PULL_MAX, 0.0, 1.0)
+	return lerp(V_MIN, V_MAX, pow(f, 1.4)) * clamp(stroke_pad.sensitivity / 1.4, 0.5, 1.6)
+
+
+func _flash(text: String, secs := 2.5) -> void:
+	_hint = text
+	_hint_until = Time.get_ticks_msec() / 1000.0 + secs
 
 
 func _zoom(f: float) -> void:
@@ -777,26 +844,34 @@ func _aim_at(screen: Vector2) -> void:
 # ---- self-test: drive the PC stroke with synthetic input ----------------------
 func _selftest() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if args.has("drag"):
+		shoot_style = "drag"
 	await get_tree().process_frame
 	var phi0 := phi
 	_inject_motion(Vector2(40, 0))          # aim moves with mouse X
 	await get_tree().process_frame
 	var aimed := phi != phi0
-	var key := InputEventKey.new()
-	key.keycode = KEY_S
-	key.pressed = true
-	Input.parse_input_event(key)
+	var btn := InputEventMouseButton.new()   # hold the LEFT button
+	btn.button_index = MOUSE_BUTTON_LEFT
+	btn.pressed = true
+	Input.parse_input_event(btn)
 	await get_tree().process_frame
 	for i in 15:                            # draw back 300 px over 0.3 s
 		_inject_motion(Vector2(0, 20))
 		await get_tree().create_timer(0.02).timeout
 	var pulled := pull
-	for i in 4:                             # push through: 340 px in ~40 ms
-		await get_tree().create_timer(0.01).timeout
-		_inject_motion(Vector2(0, -85))
+	if shoot_style == "drag":                # drag-and-release: let go of the button
+		var up := InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		up.pressed = false
+		Input.parse_input_event(up)
+	else:
+		for i in 4:                         # push through: 340 px in ~40 ms
+			await get_tree().create_timer(0.01).timeout
+			_inject_motion(Vector2(0, -85))
 	await get_tree().process_frame
 	var fired := state == State.PLAYBACK
-	print("SELFTEST aim=%s pull=%.3fm fired=%s speed=%.2f" % [aimed, pulled, fired, stroke_pad._last_speed])
+	print("SELFTEST %s aim=%s pull=%.3fm fired=%s" % [shoot_style, aimed, pulled, fired])
 	get_tree().quit(0 if (aimed and fired and pulled > 0.15) else 1)
 
 

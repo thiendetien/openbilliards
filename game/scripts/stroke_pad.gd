@@ -13,14 +13,14 @@ extends Control
 signal pull_changed(pull_m: float)
 signal struck(speed_ms: float)
 
-const PX_TO_M := 0.00065        # pad pixels → cue travel [m]
+const PX_TO_M := 0.0009         # pad/mouse pixels → cue travel [m]
 const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later)
 const PULL_MAX := 0.30          # longest backswing [m]
 const V_MIN := 0.25
 const V_MAX := 10.0
 const WINDOW_S := 0.06
 
-var sensitivity := 1.0          # player setting
+var sensitivity := 1.4          # player setting ([ and ] on PC)
 var _active := false
 var _start_y := 0.0
 var _pull := 0.0
@@ -85,6 +85,23 @@ func move_stroke(y: float) -> void:
 		struck.emit(_last_speed)
 	else:
 		_set_pull(clamp(pull, 0.0, PULL_MAX))
+
+
+## Current forward hand speed [m/s] (0 when not pushing) — the HUD shows it
+## live so the player learns what a stroke is worth.
+func live_speed() -> float:
+	if not _active or _samples.size() < 2:
+		return 0.0
+	var a: Array = _samples[0]
+	var b: Array = _samples[_samples.size() - 1]
+	var dt: float = b[0] - a[0]
+	if dt <= 1e-3:
+		return 0.0
+	return max(0.0, (a[1] - b[1]) / dt * SPEED_GAIN * sensitivity)
+
+
+func is_active() -> bool:
+	return _active
 
 
 func _set_pull(p: float) -> void:
