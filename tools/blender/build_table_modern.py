@@ -25,7 +25,7 @@ import math
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")
+GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")   # pool_pro_9ft (4.5 in pockets)
 OUT = os.path.join(ROOT, "game", "assets", "table", "table_modern.glb")
 
 # must match game/scripts/table_builder.gd

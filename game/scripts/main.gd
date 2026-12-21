@@ -144,7 +144,18 @@ func _use_ref() -> bool:
 	return args.has("ref") and not args.has("nomodel") and ResourceLoader.exists(REF_MODEL)
 
 
+## The default table: the kernel catalog's tournament 9-ft (4.5 in corner,
+## 5 in side pockets). The kernel's legacy default (wpa_generic_9ft) has
+## oversized home-table pockets.
+const TABLE_ID := "pool_pro_9ft"
+
+
 func _new_rack(seed: int) -> void:
+	if not _use_ref():
+		var e: String = sim.new_rack_on(TABLE_ID, seed)
+		if e == "":
+			return
+		push_warning(TABLE_ID + ": " + e)
 	if _use_ref():
 		var err: String = sim.new_rack_on(REF_TABLE_ID, seed)
 		if err == "":
