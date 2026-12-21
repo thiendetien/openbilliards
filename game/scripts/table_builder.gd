@@ -17,7 +17,7 @@ extends RefCounted
 const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
 const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
-const BED_HEIGHT := 0.79        # floor to cloth [m]
+const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
 static func cloth_material(color: Color) -> StandardMaterial3D:

@@ -33,12 +33,12 @@ CUSHION_DEPTH = 0.048
 CUSHION_TOP_EXTRA = 0.006
 
 # design numbers (decor only)
-RAIL_W = 0.135          # rail cap width behind the cushion
-CORNER_R = 0.075        # outer corner fillet
+RAIL_W = 0.094          # rail cap width behind the cushion (measured on the reference 8-ft model)
+CORNER_R = 0.055        # outer corner fillet (measured)
 CAP_T = 0.035           # rail cap thickness
 BODY_INSET = 0.012      # body sides sit just inside the cap edge
-BODY_BOTTOM = -0.19
-FLOOR_Z = -0.79         # bed is at z = 0
+BODY_BOTTOM = -0.185     # apron bottom below the cloth (measured)
+FLOOR_Z = -0.72         # bed is at z = 0 (cloth height measured on the reference: 0.717 m)
 CAST_CORNER = 0.115     # casting reaches this far into the rail from the cushion-back corner
 CAST_SIDE = 0.095       # half-length of the side castings
 
@@ -210,6 +210,15 @@ def bevel(ob, width, segments=2, angle=50):
     bpy.ops.object.modifier_apply(modifier=m.name)
 
 
+def one_material(ob, mat):
+    """Boolean operands without a material leave material-less faces (white in
+    the game): give the whole object a single material."""
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    for poly in ob.data.polygons:
+        poly.material_index = 0
+
+
 def boolean(target, cutter, op):
     m = target.modifiers.new("bool", "BOOLEAN")
     m.operation = op
@@ -302,7 +311,18 @@ def main():
                 BODY_BOTTOM, rail_top - CAP_T, m_body)
     hollow = slab("hollow", rect(-ix - 0.001, -iy - 0.001, ix + 0.001, iy + 0.001), -0.04, 1.0)
     print("body faces", len(body.data.polygons))
-    boolean(body, cutter, "DIFFERENCE")
+    # the pocket openings must not break through the body's outer wall (with a
+    # slim rail the side pockets reach almost to the edge): cut with the
+    # cutters clipped to a 6 mm shell inside the outline (the side pockets of the
+    # kernel reach to about 9 mm from the edge)
+    body_cut = cutter.copy()
+    body_cut.data = cutter.data.copy()
+    bpy.context.collection.objects.link(body_cut)
+    inner_shell = BODY_INSET + 0.004   # a 4 mm wall inside the body face, which sits BODY_INSET in from the cap edge
+    inside = slab("inside", rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
+    boolean(body_cut, inside, "INTERSECT")
+    boolean(body, body_cut, "DIFFERENCE")
+    remove(body_cut)
     print("body faces after pockets", len(body.data.polygons))
     boolean(body, hollow, "DIFFERENCE")
     print("body faces after hollow", len(body.data.polygons))
@@ -317,33 +337,43 @@ def main():
         remove(inner_c)
         cups.append(outer_c)
     cups_ob = join(cups, "Pockets")
+    boolean(cups_ob, inside, "INTERSECT")   # liners stay inside the body shell too
+    remove(inside)
+    # side pockets reach the thin outer wall: a black plate just in front of the
+    # wall's inner face (plain slab, no boolean — a 1 mm boolean ring came out
+    # empty). Outside the pocket it is buried in the body, so no clipping needed.
+    plates = []
+    wall_x = ox - inner_shell
+    for cx, cy, r in pockets:
+        if abs(cy) > 0.3:
+            continue
+        sx = math.copysign(1, cx)
+        x0, x1 = sorted((sx * (wall_x - 0.0015), sx * (wall_x - 0.0005)))
+        plates.append(slab("plate", rect(x0, cy - r * 1.3, x1, cy + r * 1.3), -0.17, rail_top - CAP_T + 0.003))
+    cups_ob = join([cups_ob] + plates, "Pockets")
+    one_material(cups_ob, m_pocket)
     # inside the play area the cloth bed covers the liners; anything above the
     # bed bottom there would poke through the cloth
     clip = slab("clip", rect(-ix, -iy, ix, iy), -0.035, 1.0)
     boolean(cups_ob, clip, "DIFFERENCE")
     remove(clip)
 
-    # --- V pedestal: two slanted blades meeting low on a bevelled plate -----
-    W = 0.21                       # half width of the blades across the table
-    T = 0.075                      # blade thickness (horizontal)
-    zt = BODY_BOTTOM - 0.002       # blade tops, under the body
-    zb = FLOOR_Z + 0.07            # blade feet, on the plate
-    yt, yb = 0.66, 0.10            # blade centre at the top / bottom (along the length)
-    parts = []
-    for sy in (-1, 1):
-        y0t, y1t = sorted((sy * (yt - T / 2), sy * (yt + T / 2)))
-        y0b, y1b = sorted((sy * (yb - T / 2), sy * (yb + T / 2)))
-        parts.append(hexa("blade", [(-W, y0b, zb), (W, y0b, zb), (W, y1b, zb), (-W, y1b, zb)],
-                          [(-W, y0t, zt), (W, y0t, zt), (W, y1t, zt), (-W, y1t, zt)], m_ped))
-    # the knuckle where the blades meet, and a deck under the body
-    parts.append(slab("knuckle", rect(-W, -yb - T / 2, W, yb + T / 2), zb, zb + 0.09, m_ped))
-    parts.append(slab("deck", rounded_rect(W + 0.03, yt + 0.09, 0.03), zt - 0.025, zt, m_ped))
-    plate = slab("Plate", rounded_rect(0.34, 0.62, 0.05), FLOOR_Z + 0.012, FLOOR_Z + 0.07, m_ped)
-    bevel(plate, 0.012, 3, 40)
-    parts.append(plate)
+    # --- pedestal (proportions measured on the reference model): one twisted
+    # frustum — seen from the long side a trapezoid (1.15 m at the floor, 0.48 m
+    # under the body), seen from the end a V (0.30 m at the floor, the full
+    # width under the body) — on a thin plate a little larger than its foot.
+    zt = BODY_BOTTOM - 0.002
+    zb = FLOOR_Z + 0.03
+    trunk = hexa("trunk",
+                 [(-0.15, -0.575, zb), (0.15, -0.575, zb), (0.15, 0.575, zb), (-0.15, 0.575, zb)],
+                 [(-(ix + RAIL_W - 0.04), -0.24, zt), (ix + RAIL_W - 0.04, -0.24, zt),
+                  (ix + RAIL_W - 0.04, 0.24, zt), (-(ix + RAIL_W - 0.04), 0.24, zt)], m_ped)
+    plate = slab("Plate", rounded_rect(0.17, 0.595, 0.03), FLOOR_Z + 0.006, zb, m_ped)
+    bevel(plate, 0.008, 3, 40)
+    parts = [trunk, plate]
     for sx in (-1, 1):
         for sy in (-1, 1):
-            parts.append(slab("foot", circle(sx * 0.27, sy * 0.54, 0.03, 20), FLOOR_Z, FLOOR_Z + 0.012, m_pocket))
+            parts.append(slab("foot", circle(sx * 0.12, sy * 0.53, 0.025, 20), FLOOR_Z, FLOOR_Z + 0.006, m_pocket))
     pedestal = join(parts, "Pedestal")
 
     # --- diamonds inlaid in the rail caps -----------------------------------
@@ -368,7 +398,9 @@ def main():
 
     for o in (cutter, region, inner, hollow):
         remove(o)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.004)):
+    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body)):
+        one_material(o, mt)
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015)):
         bevel(o, w)
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
