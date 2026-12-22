@@ -62,9 +62,14 @@ func _init() -> void:
 	var eye: Vector3 = main._cam_goal().origin
 	var before := _view()
 	phi = main.phi
-	_move(Vector2(-250, 40))
+	_move(Vector2(-250, 0))
 	_ok("the mouse turns the head while the balls run", _view().angle_to(before) > 0.5)
 	_ok("the eye and the shot stay", main._cam_goal().origin.is_equal_approx(eye) and main.phi == phi)
+	_move(Vector2(0, 150))
+	_ok("mouse down raises the view", main._cam_goal().origin.y > eye.y + 0.2 and _view().z < before.z - 0.2)
+	_move(Vector2(0, -2000))
+	_ok("mouse up lowers it, never into the cloth", main._cam_goal().origin.y < eye.y and main._cam_goal().origin.y > main.ball_r)
+	_move(Vector2(0, 150))
 	await _shot("look_round")
 	main.t = main.sim.show_until() + 1.0
 	while main.state == main.State.PLAYBACK or main.state == main.State.WAIT:

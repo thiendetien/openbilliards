@@ -68,7 +68,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
 | **1 / 2 / 3** | cơ đánh / cơ phá / cơ nhảy |
 | **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
-| Rê chuột khi bi đang chạy | quay đầu nhìn quanh bàn |
+| Rê chuột khi bi đang chạy | ngang: quay đầu nhìn quanh, dọc: nâng hạ góc nhìn |
 | Được đặt bi tự do | rê chuột để dời bi cái, giữ chuột phải (hoặc V) để xoay góc nhìn, bấm chuột trái để đặt |
 | Lăn chuột | phóng to / thu nhỏ |
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |

@@ -20,7 +20,7 @@ const KEYS := [
 	["Nhìn và luyện tập", [
 		["Tab", "toàn bàn"],
 		["V", "giữ và rê: nhìn quanh"],
-		["Bi đang chạy", "rê chuột: nhìn quanh"],
+		["Bi đang chạy", "rê ngang: nhìn quanh, dọc: nâng hạ góc nhìn"],
 		["Chuột phải", "giữ khi đặt bi cái: xoay góc nhìn"],
 		["Lăn chuột", "phóng to, thu nhỏ"],
 		["X", "xem lại cú vừa rồi"],

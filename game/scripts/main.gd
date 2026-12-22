@@ -15,7 +15,7 @@
 #   hold E + mouse: tip position on the cue ball (spin) — stays when released
 #   hold R + mouse Y: cue elevation (floored by the kernel's rail/ball clearance)
 #   hold V + mouse: look around the table from the cue ball; release to return
-#   while the balls run: the mouse turns the head
+#   while the balls run: mouse X turns the head, mouse Y raises and lowers the view
 #   ball in hand: mouse moves the ball, hold the right button (or V) to walk round it
 #   hold left button + mouse Y: zoom · Tab: overhead view · H: help
 # Controls — touch: one-finger drag aims (Y tilts the view), cue-ball face and
@@ -976,11 +976,11 @@ func _cam_goal() -> Transform3D:
 	if aim_view and not watching and state != State.REPLAY and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
-		# run the eye stays put and the head turns instead.
+		# run the view still rises and sinks there, but sideways the head turns.
 		var addressing := state == State.AIM or state == State.PLACE
 		var c := ball_nodes[0].position if addressing else _shot_center
 		var yaw := phi + (look_yaw if addressing else 0.0)
-		var pitch: float = clamp(view_pitch + (look_pitch if addressing else 0.0), 0.04, 1.45)
+		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
 		var back := aim_back
 		if state == State.PLACE:   # stand back a little: room to see where the ball goes
 			pitch = maxf(pitch, 0.38)
@@ -990,9 +990,7 @@ func _cam_goal() -> Transform3D:
 		var look_k := c + d * (0.12 + back * 0.25) + Vector3(0, 0, ball_r * 0.5)
 		if not addressing:
 			var ahead := look_k - eye_k
-			var dip := clampf(atan2(-ahead.z, Vector2(ahead.x, ahead.y).length()) + look_pitch, -0.6, 1.4)
-			var turn := phi + look_yaw
-			look_k = eye_k + Vector3(cos(turn) * cos(dip), sin(turn) * cos(dip), -sin(dip))
+			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
 	var target := Vector3.ZERO
 	var pitch := cam_pitch
@@ -1132,7 +1130,7 @@ func _look_ahead() -> void:
 
 func _turn_head(r: Vector2) -> void:
 	look_yaw -= r.x * 0.003
-	look_pitch = clamp(look_pitch + r.y * 0.0025, -1.0, 1.2)
+	look_pitch = clamp(look_pitch + r.y * 0.003, 0.04 - view_pitch, 1.45 - view_pitch)
 
 
 func _on_motion(ev: InputEventMouseMotion) -> void:
