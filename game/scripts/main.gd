@@ -96,7 +96,6 @@ var touch_ui := false
 var help_label: Control
 var _stroke_acc := 0.0
 ## turns a ball mesh so one of its number spots (mesh +X) faces up
-var NUMBER_UP := Quaternion(Vector3.RIGHT, 0.55) * Quaternion(Vector3.UP, -PI * 0.5)
 var CUE_DOTS := Quaternion(Vector3.BACK, 0.6) * Quaternion(Vector3.RIGHT, 0.45) * Quaternion(Vector3.UP, -PI * 0.25)
 var _through := 0.0             # follow-through: cue past the contact point [m]
 var _room := 0.0                # and how much of that fits before the cloth or a rail
@@ -391,9 +390,8 @@ func _build_balls(tex: Dictionary) -> void:
 		m.shader = preload("res://shaders/ball.gdshader")
 		m.set_shader_parameter("paint", tex[id])
 		m.set_shader_parameter("lamp_y", kroot.to_global(lamp.position).y)
-		m.set_shader_parameter("lamp_half", ArenaLamp.HALF)
-		m.set_shader_parameter("lamp_bar", ArenaLamp.BAR)
-		m.set_shader_parameter("lamp_corner", ArenaLamp.CORNER)
+		m.set_shader_parameter("radius", ball_r)
+		m.set_shader_parameter("paints", BallTextures.paints(ball_ids))
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
@@ -401,23 +399,26 @@ func _build_balls(tex: Dictionary) -> void:
 	# has no ambient occlusion on mobile, and without this a ball reads as
 	# floating however exact its height is.
 	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0.82))
-	g.add_point(0.35, Color(0, 0, 0, 0.45))
+	# how much of the light above a ball hides from the cloth beside it, to 3.2 radii
+	var hidden := func(x: float) -> float: return pow(1.0 + x * x * 3.2 * 3.2, -1.3)
+	g.set_color(0, Color(0, 0, 0, 0.93))
+	for x: float in [0.06, 0.12, 0.2, 0.3, 0.42, 0.56, 0.75]:
+		g.add_point(x, Color(0, 0, 0, 0.93 * (hidden.call(x) - hidden.call(1.0) * x)))
 	g.set_color(g.get_point_count() - 1, Color(0, 0, 0, 0))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.5, 0.5)
 	gt.fill_to = Vector2(0.5, 0.0)
-	gt.width = 64
-	gt.height = 64
+	gt.width = 128
+	gt.height = 128
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.albedo_texture = gt
 	sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(ball_r * 2.6, ball_r * 2.6)
+	pm.size = Vector2(ball_r * 6.4, ball_r * 6.4)
 	for i in ball_nodes.size():
 		var sh := MeshInstance3D.new()
 		sh.mesh = pm
@@ -768,6 +769,7 @@ func _process(delta: float) -> void:
 	elif state == State.REPLAY:
 		replay.advance(delta)
 	_watch_speed(delta)
+	_mirror_balls()
 	_pose_cue(delta)
 	# seen from above, the lamp would hide the table
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
@@ -866,6 +868,8 @@ func _pose_cue(delta: float) -> void:
 
 
 var _shot_center := Vector3.ZERO
+var _mirrored := PackedVector4Array()
+var _mirrored_cloth := Color.BLACK
 
 # Behind the cue a longer lens from further back: distances and angles read true,
 # the balls ahead do not shrink away.
@@ -882,6 +886,24 @@ func _save_screenshot(path: String) -> void:
 	get_viewport().get_texture().get_image().save_png(path)
 	print("screenshot saved: ", path)
 	get_tree().quit()
+
+
+## Tell every ball where the others are: they mirror each other.
+func _mirror_balls() -> void:
+	var at := PackedVector4Array()
+	for n in ball_nodes:
+		var p := n.global_position
+		at.append(Vector4(p.x, p.y, p.z, 1.0 if n.visible else 0.0))
+	var tint: Color = ClothPicker.COLORS[cloth_index][2]
+	if at == _mirrored and tint == _mirrored_cloth:
+		return
+	_mirrored = at
+	_mirrored_cloth = tint
+	for n in ball_nodes:
+		var m := n.material_override as ShaderMaterial
+		m.set_shader_parameter("balls", at)
+		m.set_shader_parameter("count", at.size())
+		m.set_shader_parameter("cloth_tint", tint)
 
 
 func _apply_samples(s: PackedFloat64Array) -> void:
@@ -926,10 +948,16 @@ func _reset_orientation() -> void:
 	for i in ball_nodes.size():
 		if i == 0:  # cue ball: dots showing to the player, not edge-on
 			ball_base.append(CUE_DOTS)
-		elif ball_ids[i] < 9:   # racked with the numbers up, tipped toward the breaker
-			ball_base.append(NUMBER_UP)
-		else:       # roll stripes about the number so the black shows
-			ball_base.append(NUMBER_UP * Quaternion(Vector3.RIGHT, 1.0))
+		else:       # the others lie as they fell, any way up
+			ball_base.append(_any_way_up())
+
+
+## Every orientation equally likely.
+func _any_way_up() -> Quaternion:
+	var u := randf()
+	var a := randf() * TAU
+	var b := randf() * TAU
+	return Quaternion(sqrt(1.0 - u) * sin(a), sqrt(1.0 - u) * cos(a), sqrt(u) * sin(b), sqrt(u) * cos(b))
 
 
 func _cue_pos() -> Vector2:
