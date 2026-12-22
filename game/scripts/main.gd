@@ -88,7 +88,7 @@ var spin_a := 0.0
 var spin_b := 0.0            # the height asked for
 var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
-var aim_back := 1.13          # eye distance from the cue ball [m]
+var aim_back := 1.13          # how far behind the cue ball the eye seems to be [m]
 var view_pitch := 0.313        # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
@@ -871,12 +871,10 @@ var _shot_center := Vector3.ZERO
 var _mirrored := PackedVector4Array()
 var _mirrored_cloth := Color.BLACK
 
-# Behind the cue a longer lens from further back: distances and angles read true,
-# the balls ahead do not shrink away.
-const AIM_FOV := 32.0        # from AIM_FAR behind the ball, widening to
-const AIM_FOV_NEAR := 45.0   # this at AIM_NEAR, or nothing round the ball is left in view
-const AIM_FAR := 1.13
-const AIM_NEAR := 0.65
+# Behind the cue a long lens from well back. Coming closer than EYE_BACK is done by
+# the lens alone: an eye right behind the cue ball would shrink the balls far off.
+const AIM_FOV := 32.0
+const EYE_BACK := 1.13
 const TABLE_FOV := 42.0
 
 
@@ -1023,7 +1021,7 @@ func _at_the_cue() -> bool:
 
 
 func _aim_fov() -> float:
-	return clampf(remap(aim_back, AIM_NEAR, AIM_FAR, AIM_FOV_NEAR, AIM_FOV), 28.0, 50.0)
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * minf(aim_back / EYE_BACK, 1.0)))
 
 
 func _cam_goal() -> Transform3D:
@@ -1041,10 +1039,12 @@ func _cam_goal() -> Transform3D:
 		var c := ball_nodes[0].position if addressing else _shot_center
 		var yaw := phi + (look_yaw if addressing else 0.0)
 		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
-		var back := aim_back
+		var back := maxf(aim_back, EYE_BACK)
 		if state == State.PLACE:   # stand back a little: room to see where the ball goes
 			pitch = maxf(pitch, 0.38)
-			back = maxf(aim_back, 1.0)
+		var butt := deg_to_rad(_theta_deg())
+		if butt < 0.3:                         # keep the eye above the butt of the cue
+			pitch = maxf(pitch, butt + 0.045)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
 		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.5)
@@ -1301,7 +1301,7 @@ func _flash(text: String, secs := 2.5) -> void:
 
 func _zoom(f: float) -> void:
 	if aim_view:
-		aim_back = clamp(aim_back * f, 0.3, 2.5)
+		aim_back = clamp(aim_back * f, 0.45, 2.5)
 	else:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
 
