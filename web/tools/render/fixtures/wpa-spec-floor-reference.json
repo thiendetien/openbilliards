@@ -1,0 +1,8 @@
+{
+  "schema": "wpa-spec-floor-reference/1",
+  "id": "wpa_spec_9ft",
+  "descriptor_sha256": "d964093c91d1fc9b6212b09e4acfef0bb8ef83b41fb4fbb4e108abafe2db30a6",
+  "serialization": "JSON.stringify of railGeomFor(wpa_spec_9ft); the reader also checks the exact undefined/non-finite domain and exact before/prepared/fresh/render identity",
+  "definition": "Fixed expected descriptor of the nominal WPA mouths with their fitted leather collar. Compact buffers and transparent AO do not alter it.",
+  "repin_policy": "Change only with a dated explanation of the geometry change and exact provider, non-target and surface-coverage results in the pull request; never derive the expectation from the input under test at run time."
+}

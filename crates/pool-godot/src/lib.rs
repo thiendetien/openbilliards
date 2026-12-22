@@ -9,7 +9,8 @@
 //!
 //! Flat sample layout (same as the wasm sampler): 8 f64 per ball,
 //! `[x, y, z, qw, qx, qy, qz, motion_code]`, motion codes
-//! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5.
+//! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5,
+//! and Falling=6: potted, still on its way down the pocket (pocket_fall.rs).
 
 mod ai;
 #[cfg(test)]
@@ -18,6 +19,7 @@ mod cues;
 mod layout;
 #[cfg(test)]
 mod physics_test;
+mod pocket_fall;
 mod preview;
 mod rack;
 mod sound;
@@ -84,6 +86,8 @@ pub struct PoolSim {
     cue: cues::Cue,
     record: Option<ShotRecord>,
     sampler: Option<Sampler>,
+    /// The potted balls of that shot on their way down.
+    falls: Vec<pocket_fall::Fall>,
     scratch: Vec<BallSample>,
     /// The last committed shot, kept for the replay.
     played: Option<ShotRecord>,
@@ -133,6 +137,7 @@ impl IRefCounted for PoolSim {
             cue: cues::Cue::Play,
             record: None,
             sampler: None,
+            falls: Vec::new(),
             scratch: Vec::new(),
             played: None,
             past: Vec::new(),
@@ -303,8 +308,7 @@ impl PoolSim {
         let shot = ShotParams { v0, phi, theta, a, b, seed: self.shot_seed };
         match simulate(system, &self.cue.stroke(shot), &self.cue.options(&self.options)) {
             Ok(record) => {
-                self.sampler = Some(record.sampler());
-                self.record = Some(record);
+                self.show(Some(record));
                 GString::new()
             }
             Err(e) => GString::from(e.to_string().as_str()),
@@ -317,7 +321,14 @@ impl PoolSim {
         self.record.as_ref().map_or(0.0, |r| r.duration())
     }
 
-    /// Sample the last shot at time t [s] (flat layout).
+    /// When the last shot has nothing more to show [s]: at rest, and the potted
+    /// balls down.
+    #[func]
+    fn show_until(&self) -> f64 {
+        self.falls.iter().map(pocket_fall::Fall::end).fold(self.duration(), f64::max)
+    }
+
+    /// Sample the last shot at time t [s] (flat layout), up to show_until.
     #[func]
     fn sample(&mut self, t: f64) -> PackedFloat64Array {
         let Some(sampler) = &self.sampler else {
@@ -326,6 +337,12 @@ impl PoolSim {
         sampler.sample_at(t, &mut self.scratch);
         let mut out = Vec::with_capacity(self.scratch.len() * FLOATS_PER_BALL);
         for s in &self.scratch {
+            if s.motion == MotionState::Pocketed {
+                if let Some((p, q)) = self.falls.iter().find(|f| f.ball == s.id).and_then(|f| f.at(t)) {
+                    out.extend_from_slice(&[p.x, p.y, p.z, q.w, q.x, q.y, q.z, 6.0]);
+                    continue;
+                }
+            }
             out.extend_from_slice(&[
                 s.pos.x, s.pos.y, s.pos.z, s.orient.w, s.orient.x, s.orient.y, s.orient.z,
                 motion_code(s.motion),
@@ -342,8 +359,7 @@ impl PoolSim {
             self.past.push(r.initial.clone());
             self.played = self.record.take();
         }
-        self.record = None;
-        self.sampler = None;
+        self.show(None);
     }
 
     /// Put the table back as it was before the last shot of this rack. false = no such shot.
@@ -363,15 +379,13 @@ impl PoolSim {
     /// sound_cues, until replay_end. false = nothing to replay.
     #[func]
     fn replay_begin(&mut self) -> bool {
-        self.record = self.played.clone();
-        self.sampler = self.record.as_ref().map(ShotRecord::sampler);
+        self.show(self.played.clone());
         self.record.is_some()
     }
 
     #[func]
     fn replay_end(&mut self) {
-        self.record = None;
-        self.sampler = None;
+        self.show(None);
     }
 
     /// The first ball the cue ball met in the last shot (before commit_shot), -1 for none.
@@ -493,9 +507,15 @@ impl PoolSim {
 }
 
 impl PoolSim {
+    /// The shot that duration, sample and the rest speak of.
+    fn show(&mut self, record: Option<ShotRecord>) {
+        self.sampler = record.as_ref().map(ShotRecord::sampler);
+        self.falls = record.iter().zip(&self.sampler).flat_map(|(r, s)| pocket_fall::falls(r, s)).collect();
+        self.record = record;
+    }
+
     fn forget_shots(&mut self) {
-        self.record = None;
-        self.sampler = None;
+        self.show(None);
         self.played = None;
         self.past.clear();
     }
@@ -577,6 +597,46 @@ mod tests {
             println!("ball {ball}: kernel {:.2} m, by hand {:.2} m", apart(&kernel, ball), apart(&hand, ball));
         }
         assert!((0..10).all(|b| apart(&hand, b) > 0.15), "every ball ends somewhere else");
+    }
+
+    /// Potted balls go down the hole without a jump and without leaving it.
+    #[test]
+    fn potted_balls_drop() {
+        let kit = equip("pool_pro_9ft").unwrap();
+        let mut seen = 0;
+        for hole in 0..6 {
+            for (v0, off) in [(0.75, 0.0), (0.8, 0.02), (1.5, -0.015), (3.0, 0.01), (6.0, 0.0), (9.0, 0.005)] {
+                let mut sys = kit.nine_ball_rack(1);
+                sys.balls.truncate(1);
+                let (p, r) = (sys.table.pockets[hole].clone(), sys.balls[0].params.r);
+                let from = (0.35 * p.center.x, 0.35 * p.center.y);
+                let phi = (p.center.y + off - from.1).atan2(p.center.x + off - from.0);
+                sys.balls[0].state.pos = Vec3::new(from.0, from.1, r);
+                let s = ShotParams { v0, phi, theta: 0.02, a: 0.0, b: 0.0, seed: 1 };
+                let rec = simulate(&sys, &s, &kit.options).unwrap();
+                let sampler = rec.sampler();
+                for f in pocket_fall::falls(&rec, &sampler) {
+                    seen += 1;
+                    let start = rec.events.iter().find(|e| matches!(e.kind, EventKind::BallPocket { .. })).unwrap().t;
+                    let took = f.end() - start;
+                    println!("hole {hole} v0 {v0}: down in {took:.3} s");
+                    assert!((0.1..0.5).contains(&took));
+                    let mut buf = Vec::new();
+                    sampler.sample_at(start - 1e-6, &mut buf);
+                    let (mut last, mut t) = (buf[0].pos, start);
+                    while let Some((q, _)) = f.at(t) {
+                        let step = ((q.x - last.x).powi(2) + (q.y - last.y).powi(2) + (q.z - last.z).powi(2)).sqrt();
+                        assert!(step < 0.018, "jump of {step}");
+                        assert!((q.x - p.center.x).hypot(q.y - p.center.y) < p.radius + 0.012, "stays in the hole");
+                        assert!(q.z < r + 0.03, "does not hop out: {}", q.z);
+                        last = q;
+                        t += 0.001;
+                    }
+                    assert!(last.z < -0.15, "goes down, not {}", last.z);
+                }
+            }
+        }
+        assert!(seen > 15, "only {seen} potted");
     }
 
     #[test]

@@ -52,8 +52,8 @@ void fragment() {
 	// glossy coat: a true reflection of the lamp frame hung over the table:
 	// follow the mirrored ray up to the lamp's plane and test the frame there
 	vec3 r = reflect(-v, n);
+	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (r.y > 0.05) {
-		vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		vec2 hit = w.xz + r.xz * (lamp_y - w.y) / r.y;
 		vec2 d = abs(hit) - (lamp_half - lamp_corner);
 		float edge = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - lamp_corner;
@@ -64,6 +64,8 @@ void fragment() {
 	}
 	float fres = pow(1.0 - ndv, 4.0);
 	col += vec3(0.20, 0.19, 0.18) * fres * smoothstep(-0.3, 0.5, r.y);
+
+	col *= smoothstep(-0.16, 0.01, w.y);   // no light down in the pockets (the cloth is y = 0)
 
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }

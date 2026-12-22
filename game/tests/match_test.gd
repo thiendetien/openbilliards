@@ -39,7 +39,7 @@ func _init() -> void:
 					bad += 1
 					break
 				stats["shots"] += 1
-				main.t = main.sim.duration() + 1.0
+				main.t = main.sim.show_until() + 1.0
 				await process_frame
 				while main.state == main.State.PLAYBACK:
 					await process_frame

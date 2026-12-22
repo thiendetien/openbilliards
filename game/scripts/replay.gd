@@ -91,7 +91,7 @@ func open(then := Callable()) -> void:
 	main.ball_base.assign(main.shot_base)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true
-	_bar.max_value = main.sim.duration() + TAIL
+	_bar.max_value = main.sim.show_until() + TAIL
 	_pocket = Vector2.INF
 	var cues: PackedFloat64Array = main.sim.sound_cues()
 	for i in range(0, cues.size(), 5):
@@ -162,7 +162,7 @@ func advance(delta: float) -> void:
 	var step := delta * _speed
 	_t += step
 	_show()
-	var s: PackedFloat64Array = main.sim.sample(clampf(_t, 0.0, main.sim.duration()))
+	var s: PackedFloat64Array = main.sim.sample(maxf(_t, 0.0))
 	main.sound.advance(_t, main._rolling_speed(s, step))
 	var go := Vector2(s[0] - _last[0], s[1] - _last[1])
 	if go.length() > 0.05 * step:
@@ -176,7 +176,7 @@ func advance(delta: float) -> void:
 
 func _show() -> void:
 	_bar.set_value_no_signal(_t)
-	main._apply_samples(main.sim.sample(clampf(_t, 0.0, main.sim.duration())))
+	main._apply_samples(main.sim.sample(maxf(_t, 0.0)))
 
 
 ## Cue travel along its axis now: + drawn back, - followed through. INF: put away.

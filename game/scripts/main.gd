@@ -744,12 +744,11 @@ func _process(delta: float) -> void:
 		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
 	elif state == State.PLAYBACK:
 		t += delta
-		var dur: float = sim.duration()
-		var s: PackedFloat64Array = sim.sample(min(t, dur))
+		var s: PackedFloat64Array = sim.sample(t)
 		_apply_samples(s)
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
-		if t >= dur + 0.25:
+		if t >= sim.show_until() + 0.25:
 			_settle()
 		if args.has("screenshot") and t > float(args.get("shot_at", "1.2")):
 			_save_screenshot(args["screenshot"])
@@ -876,7 +875,9 @@ func _apply_samples(s: PackedFloat64Array) -> void:
 			continue
 		n.visible = true
 		n.position = Vector3(s[o], s[o + 1], s[o + 2])
-		if sh:
+		if s[o + 7] == 6.0:   # dropping down the pocket: no cloth under it
+			sh.visible = false
+		elif sh:
 			# airborne balls: the contact shadow grows and fades with height
 			var lift: float = max(0.0, s[o + 2] - ball_r)
 			sh.visible = lift < 0.25

@@ -32,7 +32,7 @@ func find_shot(id: String, s: Dictionary) -> Dictionary:
 				var at: PackedFloat64Array = main.sim.address(phi, 0.0, b, 0.0)
 				if main.sim.shoot(v, phi, deg_to_rad(at[1]), 0.0, at[0]) != "":
 					continue
-				var e: PackedFloat64Array = main.sim.sample(main.sim.duration())
+				var e: PackedFloat64Array = main.sim.sample(main.sim.show_until() + 0.1)
 				var i: int = main.ball_ids.find(1) * 8
 				if e[7] == 4.0 or e[i + 7] != 4.0:
 					continue
