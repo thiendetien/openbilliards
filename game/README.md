@@ -90,7 +90,7 @@ Test đo lực: `godot --headless --path game --script res://tests/stroke_test.g
 
 ## Hỗ trợ ngắm
 
-Ba thứ bật tắt riêng trong Cài đặt: **tia ngắm** (tới chỗ chạm), **bi ma** (vị trí bi cái lúc chạm)
+Ba thứ bật tắt riêng trong Cài đặt: **tia ngắm** (tới chỗ chạm, mặc định tắt), **bi ma** (vị trí bi cái lúc chạm)
 và **đường bi chạy** (vàng: bi mục tiêu, xanh: bi cái; *Ngắn* 30 cm, *Dài* tới lần chạm kế tiếp).
 Tất cả là kết quả lõi chạy thử (`PoolSim.preview`), nên có cả xoáy và lệch do ma sát. Lực thật chỉ
 biết lúc đánh, nên đường chạy tính với cú vừa (2,5 m/s), riêng kiểu *Thanh lực* lấy đúng lực đã chọn.

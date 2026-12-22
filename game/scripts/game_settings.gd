@@ -11,7 +11,7 @@ const DEFAULTS := {
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.4,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider
-	"aim/line": true,              # the aiming aids, see aim_guide.gd
+	"aim/line": false,             # the aiming aids, see aim_guide.gd
 	"aim/ghost": false,
 	"aim/track": "off",            # off | short | long
 	"video/graphics": "auto",      # auto | low | medium | high
