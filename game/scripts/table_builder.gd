@@ -20,7 +20,12 @@ const CUSHION_TOP_EXTRA := 0.006
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
-static func cloth_material(color: Color) -> StandardMaterial3D:
+static var _cloth: StandardMaterial3D          # bed
+static var _cushion_cloth: StandardMaterial3D
+
+
+## The weave is a grey texture; the colour is the albedo tint, so it can change live.
+static func cloth_material() -> StandardMaterial3D:
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
 	noise.frequency = 0.9
@@ -30,8 +35,8 @@ static func cloth_material(color: Color) -> StandardMaterial3D:
 	tex.seamless = true
 	tex.noise = noise
 	var ramp := Gradient.new()
-	ramp.set_color(0, color.darkened(0.06))
-	ramp.set_color(1, color.lightened(0.05))
+	ramp.set_color(0, Color(0.90, 0.90, 0.90))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0))
 	tex.color_ramp = ramp
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
@@ -39,6 +44,11 @@ static func cloth_material(color: Color) -> StandardMaterial3D:
 	m.roughness = 0.97
 	m.metallic_specular = 0.2
 	return m
+
+
+static func set_cloth_color(color: Color) -> void:
+	_cloth.albedo_color = color
+	_cushion_cloth.albedo_color = color.darkened(0.08)
 
 
 static func wood_material() -> StandardMaterial3D:
@@ -247,12 +257,13 @@ static func _commit(st: SurfaceTool, parent: Node3D, mat: Material) -> MeshInsta
 	return mi
 
 
-static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035, 0.20, 0.36), decor := true) -> void:
+static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor := true) -> void:
 	var w: float = table["width"]
 	var l: float = table["length"]
-	var cloth := cloth_material(cloth_color)
-	var cushion_cloth := cloth_material(cloth_color.darkened(0.08))
-	cushion_cloth.cull_mode = BaseMaterial3D.CULL_DISABLED   # swept jaw faces wind either way
+	_cloth = cloth_material()
+	_cushion_cloth = cloth_material()
+	set_cloth_color(cloth_color)
+	_cushion_cloth.cull_mode = BaseMaterial3D.CULL_DISABLED   # swept jaw faces wind either way
 	var wood := wood_material()
 
 	var nose_h := 0.0
@@ -281,7 +292,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 	var bx := inner_w * 0.5 + 0.004
 	var by := inner_l * 0.5 + 0.004
 	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.04, 0.0)
-	_commit(bst, parent, cloth)
+	_commit(bst, parent, _cloth)
 
 	# 2) cushions: one continuous rubber strip per rail, swept along the
 	# kernel's nose polyline facing -> jaw arc -> rail -> jaw arc -> facing (the
@@ -298,7 +309,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color := Color(0.035,
 		_cap_chain(st, chain, back_d, top_z, (cushion_top - nose_h) * 0.9)
 	var cm := MeshInstance3D.new()
 	cm.mesh = st.commit()
-	cm.material_override = cushion_cloth
+	cm.material_override = _cushion_cloth
 	parent.add_child(cm)
 
 	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present

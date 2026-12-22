@@ -30,11 +30,12 @@ const V_MIN := 0.5
 const V_MAX := 9.0
 const ELEV_MAX := 80.0
 const AIM_UP := 0.20
-const CLOTH_COLOR := Color(0.105, 0.108, 0.115)   # charcoal tournament cloth
 
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
+var cloth_index := 0           # into ClothPicker.COLORS
+var cloth_picker: ClothPicker
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
@@ -109,7 +110,9 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	var model := _load_table_model()
-	TableBuilder.build(kroot, table, CLOTH_COLOR, model == null)
+	# --cloth=id (debug) wins over the remembered choice
+	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
+	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], model == null)
 	if not (OS.has_feature("mobile") or args.has("touch")):
 		get_viewport().scaling_3d_scale = 1.5   # PC: supersample, smooth ball edges
 	_build_env()
@@ -377,7 +380,11 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
-	hud.position = Vector2(16, 12)
+	hud.anchor_right = 1.0          # wraps before it runs under the buttons
+	hud.offset_left = 16
+	hud.offset_top = 12
+	hud.offset_right = -530
+	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.add_theme_font_size_override("font_size", 18)
 	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	layer.add_child(hud)
@@ -386,7 +393,7 @@ func _build_hud() -> void:
 	var top := HBoxContainer.new()
 	top.anchor_left = 1.0
 	top.anchor_right = 1.0
-	top.offset_left = -420
+	top.offset_left = -520
 	top.offset_right = -16
 	top.offset_top = 12
 	top.offset_bottom = 68
@@ -397,7 +404,19 @@ func _build_hud() -> void:
 	top.add_child(view_btn)
 	mode_btn = _button("Thanh lực", func(): _set_stroke_mode(not stroke_mode))
 	top.add_child(mode_btn)
+	top.add_child(_button("Màu nỉ", func(): cloth_picker.visible = not cloth_picker.visible, 100))
 	top.add_child(_button("Xếp lại", _rerack, 100))
+	cloth_picker = ClothPicker.new()
+	cloth_picker.anchor_left = 1.0
+	cloth_picker.anchor_right = 1.0
+	cloth_picker.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	cloth_picker.offset_left = -16
+	cloth_picker.offset_right = -16
+	cloth_picker.offset_top = 78
+	cloth_picker.visible = args.has("clothpanel")   # debug: screenshot the panel
+	layer.add_child(cloth_picker)
+	cloth_picker.select(cloth_index)
+	cloth_picker.picked.connect(_set_cloth)
 
 	# bottom-left: cue-ball face + elevation
 	var spin_box := HBoxContainer.new()
@@ -485,9 +504,10 @@ func _build_hud() -> void:
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
+		"C: đổi màu nỉ (hoặc Esc rồi bấm nút Màu nỉ)",
 		"Tab: toàn bàn   ·   Esc: hiện chuột   ·   H: ẩn / hiện bảng này",
 	])
-	help_label.position = Vector2(16, 48)
+	help_label.position = Vector2(16, 72)
 	help_label.add_theme_font_size_override("font_size", 17)
 	help_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	help_label.visible = false   # H shows it; the status line carries the hint
@@ -497,6 +517,14 @@ func _build_hud() -> void:
 		stroke_pad.visible = false
 		spin_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		elev_slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _set_cloth(index: int) -> void:
+	cloth_index = index
+	TableBuilder.set_cloth_color(ClothPicker.COLORS[index][2])
+	cloth_picker.select(index)
+	ClothPicker.save_choice(index)
+	_flash("Màu nỉ: " + ClothPicker.COLORS[index][1])
 
 
 func _set_stroke_mode(on: bool) -> void:
@@ -768,6 +796,8 @@ func _on_key(ev: InputEventKey) -> void:
 			_set_aim_view(not aim_view)
 		KEY_H:
 			help_label.visible = not help_label.visible
+		KEY_C:
+			_set_cloth((cloth_index + 1) % ClothPicker.COLORS.size())
 		KEY_T:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
 			_flash("Kiểu đánh: " + ("KÉO-THẢ (kéo về rồi thả chuột)" if shoot_style == "drag" else "ĐẨY CƠ (kéo về rồi đẩy ra)"))
