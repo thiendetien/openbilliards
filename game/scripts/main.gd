@@ -15,6 +15,8 @@
 #   hold E + mouse: tip position on the cue ball (spin) — stays when released
 #   hold R + mouse Y: cue elevation (floored by the kernel's rail/ball clearance)
 #   hold V + mouse: look around the table from the cue ball; release to return
+#   while the balls run: the mouse turns the head
+#   ball in hand: mouse moves the ball, hold the right button (or V) to walk round it
 #   hold left button + mouse Y: zoom · Tab: overhead view · H: help
 # Controls — touch: one-finger drag aims (Y tilts the view), cue-ball face and
 #   elevation slider bottom-left, stroke pad on the right edge.
@@ -727,6 +729,7 @@ func _fire(speed: float) -> void:
 	_shot_b = fb
 	_room = CueStick.room_ahead(_shot_center, ball_r, fphi, theta, fa, fb, table_half)
 	t = 0.0
+	_look_ahead()
 	state = State.PLAYBACK
 	hand = Hand.NONE
 	sound.begin(sim.sound_cues())
@@ -736,7 +739,7 @@ func _fire(speed: float) -> void:
 	follow_t = 0.0
 	pull = 0.0
 	_through = 0.0
-	_follow_until = Time.get_ticks_msec() / 1000.0 + 0.5
+	_follow_until = Time.get_ticks_msec() / 1000.0 + 0.3
 	last_shot_text = "Cú vừa đánh: %.2f m/s" % speed
 	_flash(last_shot_text, 4.0)
 
@@ -938,7 +941,7 @@ func _mode_hint() -> String:
 		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
 		if touch_ui:
 			return "Đặt bi cái (%s): kéo bi, rồi bấm Đặt xong" % where
-		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt" % where
+		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
 	if state == State.EDIT:
 		return "Kéo bi để xếp"
 	if ai.step != AiPlayer.Step.IDLE:
@@ -966,15 +969,26 @@ func _cam_goal() -> Transform3D:
 			return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
-	if aim_view and not watching and state != State.REPLAY and state != State.PLACE and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
+	if aim_view and not watching and state != State.REPLAY and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
-		# `view_pitch` above the cloth; V-look adds a temporary orbit
-		var c := ball_nodes[0].position if state == State.AIM else _shot_center
-		var yaw := phi + look_yaw
-		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
+		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
+		# run the eye stays put and the head turns instead.
+		var addressing := state == State.AIM or state == State.PLACE
+		var c := ball_nodes[0].position if addressing else _shot_center
+		var yaw := phi + (look_yaw if addressing else 0.0)
+		var pitch: float = clamp(view_pitch + (look_pitch if addressing else 0.0), 0.04, 1.45)
+		var back := aim_back
+		if state == State.PLACE:   # stand back a little: room to see where the ball goes
+			pitch = maxf(pitch, 0.38)
+			back = maxf(aim_back, 1.0)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
-		var eye_k := c - d * aim_back * cos(pitch) + Vector3(0, 0, aim_back * sin(pitch) + ball_r)
-		var look_k := c + d * (0.12 + aim_back * 0.25) + Vector3(0, 0, ball_r * 0.5)
+		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
+		var look_k := c + d * (0.12 + back * 0.25) + Vector3(0, 0, ball_r * 0.5)
+		if not addressing:
+			var ahead := look_k - eye_k
+			var dip := clampf(atan2(-ahead.z, Vector2(ahead.x, ahead.y).length()) + look_pitch, -0.6, 1.4)
+			var turn := phi + look_yaw
+			look_k = eye_k + Vector3(cos(turn) * cos(dip), sin(turn) * cos(dip), -sin(dip))
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
 	var target := Vector3.ZERO
 	var pitch := cam_pitch
@@ -1038,8 +1052,8 @@ func _on_key(ev: InputEventKey) -> void:
 			_end_stroke()
 		return
 	if ev.keycode == KEY_V and not ev.pressed:
-		look_yaw = 0.0   # releasing V eases the view back behind the cue
-		look_pitch = 0.0
+		if state == State.AIM:
+			_look_ahead()   # releasing V eases the view back behind the cue
 		return
 	if not ev.pressed:
 		return
@@ -1107,9 +1121,22 @@ func _on_key(ev: InputEventKey) -> void:
 			show_stats = not show_stats
 
 
+func _look_ahead() -> void:
+	look_yaw = 0.0
+	look_pitch = 0.0
+
+
+func _turn_head(r: Vector2) -> void:
+	look_yaw -= r.x * 0.003
+	look_pitch = clamp(look_pitch + r.y * 0.0025, -1.0, 1.2)
+
+
 func _on_motion(ev: InputEventMouseMotion) -> void:
 	var r := ev.relative
+	var balls_run := aim_view and not watching and (state == State.PLAYBACK or state == State.WAIT)
 	if touch_ui:
+		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and balls_run:
+			_turn_head(r)
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
@@ -1124,6 +1151,9 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 	if follow_t >= 0.0 and Time.get_ticks_msec() / 1000.0 < _follow_until and not touch_ui:
 		# the hand keeps going after contact: the cue follows it through
 		_through = clamp(_through - r.y * StrokePad.PX_TO_M * stroke_pad.sensitivity, 0.0, 0.25)
+		return
+	if balls_run:
+		_turn_head(r)
 		return
 	if _stroking:
 		# mouse toward you (+y) draws the cue back
@@ -1350,6 +1380,7 @@ func ai_strike(shot: PackedFloat64Array) -> void:
 
 func _begin_aim() -> void:
 	state = State.AIM
+	_look_ahead()
 	_pick_up_cue()
 	aim_guide.visible = true
 	_aim_changed()
@@ -1545,6 +1576,7 @@ func _toggle_edit() -> void:
 # ---- ball in hand -------------------------------------------------------------
 func _begin_place() -> void:
 	state = State.PLACE
+	_look_ahead()
 	_pick_up_cue()
 	aim_guide.visible = false
 	_place_want = _cue_pos()
@@ -1564,22 +1596,37 @@ func _place_input(ev: InputEvent) -> bool:
 	if ev is InputEventMouseMotion:
 		if touch_ui:
 			if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
-				_place_at(_on_cloth(ev.position))
+				if aim_view:   # the view goes with the ball: move it by the drag
+					_push_ball(ev.relative * 1.5)
+				else:
+					_place_at(_on_cloth(ev.position))
 			return true
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return false
-		var right := Vector2(cos(cam_yaw), sin(cam_yaw))
-		_place_at(_place_want + (right * ev.relative.x + right.orthogonal() * ev.relative.y) * 0.0016)
+		if Input.is_key_pressed(KEY_V) or ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:   # walk round the ball
+			if aim_view:
+				phi -= ev.relative.x * 0.004
+				view_pitch = clamp(view_pitch + ev.relative.y * 0.003, 0.38, 1.45)
+			else:
+				cam_yaw -= ev.relative.x * 0.004
+			return true
+		_push_ball(ev.relative)
 		return true
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if touch_ui:
-			if ev.pressed:
+			if ev.pressed and not aim_view:
 				_place_at(_on_cloth(ev.position))
 			return true
 		if ev.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_toggle_place()
 			return true
 	return false
+
+
+## Moves the ball as the screen shows it: right is right, up is away.
+func _push_ball(by: Vector2) -> void:
+	var right := Vector2.from_angle(phi - PI * 0.5 if aim_view else cam_yaw)
+	_place_at(_place_want + (right * by.x + right.orthogonal() * by.y) * (0.0012 if aim_view else 0.0016))
 
 
 ## The ball follows the hand and stops at rails, other balls and the head string.
