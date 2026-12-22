@@ -17,6 +17,7 @@ const KINDS := [
 	["thud", 1, [0], [], 1.4, 1.2],
 	["break", 4, [0], [], 6.5, 1.1],
 ]
+const ROLL_LEVEL := 0.033      # the cloth stays well under the hits
 const VOICES := 20
 const BUS := "Table"
 
@@ -103,7 +104,7 @@ func advance(t: float, rolling: float) -> void:
 	while _at < _cues.size() and _cues[_at] <= t:
 		_play(int(_cues[_at + 1]), _cues[_at + 2], Vector3(_cues[_at + 3], _cues[_at + 4], 0.03))
 		_at += 5
-	var want: float = 0.10 * clampf(rolling / 6.0, 0.0, 1.0)
+	var want: float = ROLL_LEVEL * clampf(rolling / 6.0, 0.0, 1.0)
 	_roll.volume_db = linear_to_db(maxf(lerpf(db_to_linear(_roll.volume_db), want, 0.25), 0.0001))
 
 
