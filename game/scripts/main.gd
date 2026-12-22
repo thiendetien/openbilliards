@@ -650,6 +650,9 @@ func _pick_up_cue() -> void:
 		_take_cue(_usual_cue())
 		if not args.has("spin"):
 			spin_widget.set_spin(0.0, 0.0)   # every shot starts from the middle of the ball
+		if not args.has("elev"):             # and with the cue as level as it goes
+			elev_slider.value = 0.0
+			elev_deg = 0.0
 
 
 ## Work out where the rails and balls let the cue go and redraw the aim guides.
@@ -1016,8 +1019,14 @@ func _at_the_cue() -> bool:
 	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
+## How much the lens is drawn in: 1 at the usual distance, less when zoomed in. The
+## aim slows by the same amount, so a hand movement stays as long on the screen.
+func _lens() -> float:
+	return minf(aim_back / EYE_BACK, 1.0)
+
+
 func _aim_fov() -> float:
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * minf(aim_back / EYE_BACK, 1.0)))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _lens()))
 
 
 func _cam_goal() -> Transform3D:
@@ -1201,7 +1210,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
-				phi -= r.x * 0.0025 * aim_sens
+				phi -= r.x * 0.0025 * aim_sens * _lens()
 				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 				_aim_changed()
 			else:
@@ -1251,7 +1260,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if state == State.AIM:
 		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
-		phi -= r.x * k * aim_sens
+		phi -= r.x * k * aim_sens * _lens()
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 
