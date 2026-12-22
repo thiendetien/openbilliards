@@ -155,17 +155,27 @@ func _set_pull(p: float) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(UiKit.plate(), Rect2(Vector2.ZERO, size))
+	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.80), 10), Rect2(Vector2.ZERO, size))
 	var x := size.x * 0.5
 	var top := 58.0
-	var foot := size.y - 44.0
-	draw_line(Vector2(x, top), Vector2(x, foot), UiKit.WELL, 10.0)
-	draw_circle(Vector2(x, top - 16), 15, UiKit.IVORY, true, -1, true)   # the cue ball, and the cue drawn back from it
-	var tip := top + 4.0 + _pull / PULL_MAX * (foot - top) * 0.75
-	draw_line(Vector2(x, tip), Vector2(x, foot), UiKit.GOLD if _active else UiKit.DIM, 8.0)
-	draw_line(Vector2(x, tip), Vector2(x, tip + 7), Color("4a90d0"), 8.0)
+	var foot := size.y - 48.0
+	draw_style_box(UiKit.box(Color(UiKit.WELL, 0.8), 14, Color.TRANSPARENT, 0), Rect2(x - 20, 18, 40, foot - 12))
+	for k in 5:   # marks every quarter of the backswing
+		var y := top + 6.0 + k * 0.25 * (foot - top) * 0.62
+		draw_line(Vector2(x - 32, y), Vector2(x - 24, y), UiKit.DIM, 2.0)
+		draw_line(Vector2(x + 24, y), Vector2(x + 32, y), UiKit.DIM, 2.0)
+	draw_circle(Vector2(x, top - 17), 16, UiKit.IVORY, true, -1, true)   # the cue ball, and the cue drawn back from it
+	var tip := top + 5.0 + _pull / PULL_MAX * (foot - top) * 0.62
+	var parts := [[0.0, 6.0, Color("4a90d0")], [6.0, 16.0, UiKit.IVORY], [16.0, 190.0, Color("dfbd8c")], [190.0, 198.0, UiKit.GOLD], [198.0, 600.0, Color("3a2016")]]
+	for p in parts:
+		var a := minf(tip + p[0], foot)
+		var b := minf(tip + p[1], foot)
+		if b > a:
+			var wa := 4.5 + (a - tip) * 0.018
+			var wb := 4.5 + (b - tip) * 0.018
+			draw_colored_polygon(PackedVector2Array([Vector2(x - wa, a), Vector2(x + wa, a), Vector2(x + wb, b), Vector2(x - wb, b)]), p[2])
 	var text := "%.1f m/s" % _last_speed if _last_speed > 0.0 else "Kéo cơ"
-	draw_string(UiKit.HEAD, Vector2(0, size.y - 14), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, UiKit.IVORY)
+	draw_string(UiKit.HEAD, Vector2(0, size.y - 15), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, UiKit.GOLD if _active else UiKit.IVORY)
 
 
 ## Put the cue down without a strike, whatever the hand is doing.

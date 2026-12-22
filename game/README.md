@@ -83,8 +83,8 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
 
-**Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
-ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Thanh có vạch ở đáy: ngắm tinh.
+**Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Kéo chậm: ngắm tinh. Icon dưới trái: menu, toàn bàn,
+xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
 Hai ngón: chụm để phóng to / thu nhỏ, rê để nhìn quanh. Xem thử trên PC: thêm `-- --touch`. Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).

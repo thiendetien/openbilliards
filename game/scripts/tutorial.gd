@@ -24,7 +24,7 @@ func _ready() -> void:
 	_card.add_theme_stylebox_override("panel", UiKit.plate(24))
 	_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_card.offset_top = 84 if main.touch_ui else 12
+	_card.offset_top = 12
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.visible = false
 	var v := UiKit.vbox(2)
@@ -99,12 +99,12 @@ func _words() -> String:
 	match attempt:
 		0:
 			return "%s cho cây cơ chỉ thẳng vào bi vàng." % ("Kéo ngón tay sang ngang" if touch else "Rê chuột sang ngang") \
-				+ (" Thanh dưới đáy màn hình để ngắm thật tinh." if touch else " Giữ Shift để ngắm thật tinh.")
+				+ (" Kéo thật chậm để ngắm tinh." if touch else " Giữ Shift để ngắm thật tinh.")
 		1:
 			return "Ngắm chuẩn rồi. " + _stroke_words()
 		2:
 			if main.spin_b > LOW_TIP:
-				return ("Kéo chấm xanh trên hình bi cái (góc trái dưới)" if touch else "Giữ phím E và rê chuột") \
+				return ("Chạm Điểm đánh ở góc phải dưới, kéo chấm xanh" if touch else "Giữ phím E và rê chuột") \
 					+ " xuống dưới, để đầu cơ chạm phần thấp của bi."
 			return "Được rồi, giờ đánh dứt khoát. Chạm bi vàng xong bi cái sẽ lùi về."
 		_:

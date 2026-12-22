@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # tutorial_test.gd — plays the tutorial through (with a mistake on the way), then
-# checks two-finger zoom and the fine-aim wheel.
+# checks two-finger zoom, fine aiming and the tools.
 #   godot --path game --script res://tests/tutorial_test.gd   (needs a window)
 extends SceneTree
 
@@ -40,10 +40,17 @@ func _init() -> void:
 	check("the tutorial runs", main.practice == t and t.attempt == 0)
 	check("the aim starts off the ball", absf(main.phi - atan2(0.891, 0.454)) > 0.05)
 
-	# fine wheel and two fingers
-	var phi0: float = main.phi
-	main.aim_dial.turned.emit(10.0)
-	check("the wheel turns the cue a little", absf(main.phi - phi0) > 0.0005 and absf(main.phi - phi0) < 0.01)
+	# the finger's speed sets how fine it aims
+	main._finger_speed = 0.0
+	main._finger_at = 0.0
+	var slow: float = main._finger_gain(1.0)
+	main._finger_speed = 2000.0
+	main._finger_at = Time.get_ticks_usec() / 1e6
+	check("a slow finger aims finer", slow < 0.2 and main._finger_gain(20.0) > 0.9)
+	main.face_btn.pressed.emit()
+	check("a tool opens its sheet", main.spin_widget.visible and not main.elev_sheet.visible)
+	main.elev_btn.pressed.emit()
+	check("and only one at a time", main.elev_sheet.visible and not main.spin_widget.visible)
 	var back: float = main.aim_back
 	for f in [[0, Vector2(500, 300)], [1, Vector2(700, 300)]]:
 		var down := InputEventScreenTouch.new()
@@ -56,6 +63,7 @@ func _init() -> void:
 	move.position = Vector2(800, 300)
 	move.relative = Vector2(100, 0)
 	main._on_fingers(move)
+	check("touching the table puts the sheet away", not main.elev_sheet.visible)
 	check("spreading two fingers zooms in", main.aim_back < back)
 	for i in 2:
 		var up := InputEventScreenTouch.new()

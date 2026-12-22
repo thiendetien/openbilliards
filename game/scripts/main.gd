@@ -61,7 +61,7 @@ var in_cup := false   # this match belongs to the cup under way (cup.gd)
 var stats: Stats   # null when the match does not count
 var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
 var _shot_theta := 0.0
-var replay_btn: Button
+var replay_btn: IconButton
 var _past := []                # practice: how each shot of this rack was set up, for "Đánh lại"
 var ui: GameUi
 var menu: GameMenu
@@ -71,9 +71,9 @@ var hand := Hand.NONE          # the shooter may still move the cue ball
 var _place_want := Vector2.ZERO
 var ball_base: Array[Quaternion] = []   # how each ball lay when the current shot began
 var show_stats := false        # F3: fps and shot numbers
-var push_btn: Button
-var hand_btn: Button
-var cue_btn: Button
+var push_btn: IconButton
+var hand_btn: IconButton
+var cue_btn: IconButton
 var t := 0.0
 var phi := PI * 0.5          # aim azimuth, kernel frame (+y = toward rack)
 var power := 4.0             # cue speed m/s (slider mode)
@@ -115,7 +115,7 @@ var follow_t := -1.0         # >= 0 while the strike follow-through animates
 var cam: Camera3D
 var cam_yaw := PI * 0.5      # overhead: the table lies across the screen, head end left
 var cam_pitch := 0.72
-var cam_dist := 3.45
+var cam_dist := OVERVIEW
 var aim_guide: AimGuide
 var cue: CueStick
 var hud: Label
@@ -124,14 +124,17 @@ var elev_slider: VSlider
 var elev_label: Label
 var stroke_pad: StrokePad
 var slider_box: PanelContainer
-var aim_dial: AimDial
 var drills: Practice
 var tutorial: Tutorial
+var _finger_at := 0.0
+var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
 var _fingers := {}           # touch: finger → where it is on the table
-var rerack_btn: Button
-var edit_btn: Button
-var undo_btn: Button
-var view_btn: Button
+var undo_btn: IconButton
+var view_btn: IconButton
+var elev_btn: IconButton
+var face_btn: IconButton
+var elev_sheet: Control
+var placed_btn: Button
 var args := {}
 var shot_count := 0
 
@@ -220,7 +223,6 @@ func _ready() -> void:
 		_save_screenshot(args["screenshot"])
 
 
-const TALL := 62              # touch buttons: a finger wide on a phone
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
@@ -415,6 +417,7 @@ func _build_balls(tex: Dictionary) -> void:
 # ---- HUD ------------------------------------------------------------------
 func _build_hud() -> void:
 	touch_ui = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or args.has("touch")
+	UiKit.touch = touch_ui
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud_layer = layer
@@ -459,31 +462,24 @@ func _build_hud() -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(frame)
 
-	# top-right: view / re-rack (practice) / menu. For fingers only: on a PC the mouse
-	# is busy aiming and every button has a key (see _keys_now).
-	var top := HBoxContainer.new()
-	top.visible = touch_ui
-	top.anchor_left = 1.0
-	top.anchor_right = 1.0
-	top.offset_left = -740
-	top.offset_right = -16
-	top.offset_top = 12
-	top.offset_bottom = 12 + TALL
-	top.alignment = BoxContainer.ALIGNMENT_END
-	top.add_theme_constant_override("separation", 8)
-	top.theme = UiKit.theme()
-	frame.add_child(top)
-	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 118, TALL)
-	top.add_child(view_btn)
-	replay_btn = UiKit.button("Xem lại", func(): replay.open(), 105, TALL)
-	top.add_child(replay_btn)
-	undo_btn = UiKit.button("Đánh lại", func(): undo(), 108, TALL)
-	top.add_child(undo_btn)
-	edit_btn = UiKit.button("Xếp bi", func(): _toggle_edit(), 100, TALL)
-	top.add_child(edit_btn)
-	rerack_btn = UiKit.button("Xếp lại", func(): _rerack(), 100, TALL)
-	top.add_child(rerack_btn)
-	top.add_child(UiKit.button("Menu", _pause, 96, TALL))
+	# For fingers only: on a PC the mouse is busy aiming and every button has a key
+	# (see _keys_now). Left thumb: the table. Right thumb: the shot. What is rarely
+	# wanted (stacking balls, a new rack) is in the menu.
+	var left := _tools(frame, false)
+	left.add_child(IconButton.new("menu", "Menu", _pause))
+	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
+	left.add_child(view_btn)
+	replay_btn = IconButton.new("replay", "Xem lại", func(): replay.open())
+	left.add_child(replay_btn)
+	undo_btn = IconButton.new("undo", "Đánh lại", func(): undo())
+	left.add_child(undo_btn)
+	var right := _tools(frame, true)
+	cue_btn = IconButton.new("stick", "", _next_cue)
+	right.add_child(cue_btn)
+	elev_btn = IconButton.new("elev", "", func(): _open_sheet(elev_sheet))
+	right.add_child(elev_btn)
+	face_btn = IconButton.new("face", "Điểm đánh", func(): _open_sheet(spin_widget))
+	right.add_child(face_btn)
 
 	# bottom-left: cue-ball face + elevation
 	var spin_box := UiKit.hbox(14)
@@ -522,24 +518,43 @@ func _build_hud() -> void:
 	elev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tilt_col.add_child(elev_label)
 
-	# above the cue-ball face: what the rules allow right now
-	var calls := VBoxContainer.new()
+	elev_sheet = tilt
+	if touch_ui:   # a big sheet each, called up by its tool
+		spin_box.anchor_left = 1.0
+		spin_box.anchor_right = 1.0
+		spin_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		spin_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		spin_box.offset_left = -156
+		spin_box.offset_right = -156
+		spin_box.offset_top = -118
+		spin_box.offset_bottom = -118
+		spin_widget.custom_minimum_size = Vector2(300, 300)
+		elev_slider.custom_minimum_size = Vector2(90, 250)
+		_open_sheet(null)
+
+	# above the left tools: what the rules allow right now
+	var calls := UiKit.hbox(10)
 	calls.visible = touch_ui
+	calls.theme = UiKit.theme()
 	calls.anchor_top = 1.0
 	calls.anchor_bottom = 1.0
+	calls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	calls.offset_left = 16
-	calls.offset_top = -430
-	calls.offset_bottom = -210
-	calls.alignment = BoxContainer.ALIGNMENT_END
-	calls.theme = UiKit.theme()
+	calls.offset_top = -114
+	calls.offset_bottom = -114
 	frame.add_child(calls)
-	hand_btn = UiKit.button("Đặt lại bi cái", func(): _toggle_place(), 190, TALL)
+	hand_btn = IconButton.new("place", "Đặt bi", func(): _toggle_place())
 	calls.add_child(hand_btn)
-	push_btn = UiKit.button("Gọi đẩy bi", func(): _toggle_push(), 190, TALL)
+	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
-	cue_btn = UiKit.button("", _next_cue, 190, TALL)
-	calls.add_child(cue_btn)
+	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 240)
+	placed_btn.theme = UiKit.theme()
+	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	placed_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	placed_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	placed_btn.offset_bottom = -16
+	frame.add_child(placed_btn)
 
 	# right edge: stroke pad
 	stroke_pad = StrokePad.new()
@@ -549,22 +564,14 @@ func _build_hud() -> void:
 	stroke_pad.anchor_bottom = 1.0
 	stroke_pad.offset_left = -136
 	stroke_pad.offset_right = -16
-	stroke_pad.offset_top = -440
-	stroke_pad.offset_bottom = -16
-	stroke_pad.pull_changed.connect(func(p): pull = p)
+	stroke_pad.offset_top = -550
+	stroke_pad.offset_bottom = -114
+	stroke_pad.pull_changed.connect(func(p):
+		pull = p
+		if p > 0.0:
+			_open_sheet(null))
 	stroke_pad.struck.connect(_fire)
 	frame.add_child(stroke_pad)
-
-	# bottom-centre: fine aiming by finger
-	aim_dial = AimDial.new()
-	aim_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	aim_dial.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	aim_dial.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	aim_dial.offset_bottom = -16
-	aim_dial.turned.connect(func(px: float):
-		phi -= px * 0.00022 * aim_sens * _lens()
-		_aim_changed())
-	frame.add_child(aim_dial)
 
 	# bottom-centre: power slider + shoot (slider mode)
 	slider_box = PanelContainer.new()
@@ -573,7 +580,7 @@ func _build_hud() -> void:
 	slider_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	slider_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	slider_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider_box.offset_bottom = -86 if touch_ui else -16
+	slider_box.offset_bottom = -110 if touch_ui else -16
 	frame.add_child(slider_box)
 	var power_row := UiKit.hbox(16)
 	slider_box.add_child(power_row)
@@ -606,6 +613,30 @@ func _build_hud() -> void:
 		elev_slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## A row of tools in a bottom corner.
+func _tools(frame: Control, at_right: bool) -> HBoxContainer:
+	var row := UiKit.hbox(10)
+	row.visible = touch_ui
+	row.theme = UiKit.theme()
+	row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if at_right else Control.PRESET_BOTTOM_LEFT)
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN if at_right else Control.GROW_DIRECTION_END
+	row.offset_left = -16 if at_right else 16
+	row.offset_right = row.offset_left
+	row.offset_top = -16
+	row.offset_bottom = -16
+	frame.add_child(row)
+	return row
+
+
+## Touch: show one of the two sheets, or none; the open one again closes it.
+func _open_sheet(which: Control) -> void:
+	if not touch_ui:
+		return
+	for s: Control in [spin_widget, elev_sheet]:
+		s.visible = s == which and not s.visible
+
+
 func _set_cloth(index: int) -> void:
 	cloth_index = index
 	TableBuilder.set_cloth_color(ClothPicker.COLORS[index][2])
@@ -630,7 +661,12 @@ func _apply_settings() -> void:
 func _set_aim_view(on: bool) -> void:
 	aim_view = on
 	if view_btn:
-		view_btn.text = "Toàn bàn" if on else "Góc cơ"
+		view_btn.caption = "Toàn bàn" if on else "Góc cơ"
+		view_btn.icon_id = "table" if on else "cue"
+	if touch_ui and not on:   # as large as it goes, steep enough to tap a ball
+		cam_yaw = PI * 0.5
+		cam_pitch = 1.12
+		cam_dist = OVERVIEW * (0.86 if _narrow() > 1.1 else 0.94)   # (a phone has the tools beside it)
 
 
 # ---- aim state --------------------------------------------------------------
@@ -791,16 +827,21 @@ func _process(delta: float) -> void:
 	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
 	var free: bool = flow == null and practice.drill.is_empty()
-	rerack_btn.visible = flow == null and state != State.EDIT
-	rerack_btn.text = "Xếp lại" if free else "Làm lại"
-	edit_btn.visible = free and state != State.EDIT
-	undo_btn.visible = free and state != State.EDIT and not _past.is_empty()
-	replay_btn.visible = can_replay()
-	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
-	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
-	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
-	cue_btn.text = CUE_NAMES[cue_id]
-	aim_dial.visible = touch_ui and aim_view and state == State.AIM and not watching
+	# greyed rather than gone, so the tools never change places under the thumb
+	undo_btn.visible = free
+	undo_btn.disabled = _past.is_empty() or state == State.EDIT
+	replay_btn.disabled = not can_replay()
+	view_btn.disabled = state == State.EDIT
+	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
+	placed_btn.visible = touch_ui and state == State.PLACE
+	var mine := not watching and state in [State.AIM, State.PLACE]
+	for b: IconButton in [cue_btn, elev_btn, face_btn]:
+		b.disabled = not mine
+	cue_btn.caption = CUE_NAMES[cue_id]
+	elev_btn.caption = "Nâng %.0f°" % _theta_deg()
+	elev_btn.value = Vector2(_theta_deg(), 0.0)
+	face_btn.value = Vector2(spin_a, tip_b)
+	stroke_pad.modulate.a = 1.0 if mine and state == State.AIM else 0.35
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -903,6 +944,7 @@ var _mirrored_cloth := Color.BLACK
 const AIM_FOV := 30.0
 const EYE_BACK := 0.98
 const TABLE_FOV := 42.0
+const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
 
 
 func _save_screenshot(path: String) -> void:
@@ -1008,7 +1050,7 @@ func _mode_hint() -> String:
 	if state == State.PLACE:
 		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
 		if touch_ui:
-			return "Đặt bi cái (%s): kéo bi, rồi bấm Đặt xong" % where
+			return "Đặt bi cái (%s): kéo để dời bi" % where
 		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
 	if state == State.EDIT:
 		return "Kéo bi để xếp"
@@ -1055,7 +1097,7 @@ func _lens() -> float:
 
 
 func _aim_fov() -> float:
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _lens()))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _lens() * sqrt(_narrow())))
 
 
 func _cam_goal() -> Transform3D:
@@ -1148,6 +1190,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _on_fingers(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
+			_open_sheet(null)      # touching the table puts the sheets away
 			_fingers[ev.index] = ev.position
 		else:
 			_fingers.erase(ev.index)
@@ -1262,6 +1305,15 @@ func _turn_head(r: Vector2) -> void:
 	look_pitch = clamp(look_pitch + r.y * 0.003, 0.04 - view_pitch, 1.45 - view_pitch)
 
 
+## A slow finger aims finely, a quick one swings the cue round: no separate control.
+func _finger_gain(px: float) -> float:
+	var now := Time.get_ticks_usec() / 1e6
+	var dt := clampf(now - _finger_at, 0.004, 0.05)
+	_finger_at = now
+	_finger_speed = lerpf(_finger_speed, absf(px) / dt, 0.35)
+	return lerpf(0.12, 1.0, smoothstep(40.0, 600.0, _finger_speed))
+
+
 func _on_motion(ev: InputEventMouseMotion) -> void:
 	var r := ev.relative
 	var balls_run := aim_view and not watching and (state == State.PLAYBACK or state == State.WAIT)
@@ -1273,7 +1325,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
-				phi -= r.x * 0.0025 * aim_sens * _lens()
+				phi -= r.x * 0.0025 * _finger_gain(r.x) * aim_sens * _lens()
 				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 				_aim_changed()
 			else:
@@ -1426,6 +1478,8 @@ func go_home() -> void:
 	flow = null
 	_leave_practice()
 	state = State.MENU
+	cam_pitch = 0.72
+	cam_dist = OVERVIEW
 	hud_layer.visible = false
 	help_label.visible = false
 	aim_guide.visible = false

@@ -22,6 +22,7 @@ const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 
 static var _theme: Theme
+static var touch := false        # fingers: nothing to press is under 56 high (45 pt on an iPad)
 static var fake_inset := Vector2.ZERO   # to look at a notch on a PC
 
 
@@ -110,6 +111,11 @@ static func theme() -> Theme:
 	_button(t, "Big", box(Color.TRANSPARENT, 4, Color.TRANSPARENT, 22), box(RAISED, 4, Color.TRANSPARENT, 22),
 		box(LINE, 4, Color.TRANSPARENT, 22), IVORY, GOLD, GOLD)
 
+	# an icon over the table (icon_button.gd)
+	_kind(t, "Tool", 18)
+	_button(t, "Tool", box(Color(PANEL, 0.80), 10), box(Color(PANEL, 0.80), 10), box(CHALK, 10), IVORY, IVORY, INK)
+	t.set_stylebox("disabled", "Tool", box(Color(PANEL, 0.45), 10))
+
 	# one line of a list
 	_kind(t, "Row", 22)
 	var line := box(Color.TRANSPARENT, 0)
@@ -179,6 +185,8 @@ static func _knob(color: Color) -> ImageTexture:
 
 static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> Button:
 	var b := Button.new()
+	if touch:
+		h = maxi(h, 56)
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
 	b.focus_mode = Control.FOCUS_NONE

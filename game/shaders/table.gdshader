@@ -78,7 +78,7 @@ void fragment() {
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
-		col = mix(col, vec3(1.0), min(fres * 2.5, 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, vec3(1.0), min(fres * (what == 1 ? 0.9 : 2.5), 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }
