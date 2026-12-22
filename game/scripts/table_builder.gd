@@ -62,6 +62,13 @@ static func _twill() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## The cue's shadow on the cloth; Vector3.INF = there is no cue.
+static func set_cue(tip: Vector3, butt: Vector3) -> void:
+	for m in [_cloth, _cushion_cloth]:
+		m.set_shader_parameter("cue_tip", tip if tip != Vector3.INF else Vector3(0, 100, 0))
+		m.set_shader_parameter("cue_butt", butt if tip != Vector3.INF else Vector3(0, 100, 1))
+
+
 static func set_cloth_color(color: Color) -> void:
 	_cloth.set_shader_parameter("tint", color)
 	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))

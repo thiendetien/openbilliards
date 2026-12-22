@@ -771,6 +771,9 @@ func _process(delta: float) -> void:
 	_watch_speed(delta)
 	_mirror_balls()
 	_pose_cue(delta)
+	var ends := cue.ends()
+	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
+	_pace()
 	# seen from above, the lamp would hide the table
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	var goal := _cam_goal()
@@ -811,6 +814,19 @@ func _say(text: String) -> void:
 	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
 	hud.text = text
 	hud.custom_minimum_size.x = 296.0 if wide else 0.0
+
+
+## Do not make the graphics card work for nothing.
+func _pace() -> void:
+	if _tested:
+		return
+	var most := int(GameSettings.read("video/max_fps"))   # 0: as fast as the screen
+	if not get_window().has_focus():
+		most = 15
+	elif state == State.MENU or menu.is_open():
+		most = 60 if most == 0 else mini(most, 60)
+	if Engine.max_fps != most:
+		Engine.max_fps = most
 
 
 ## "Tự động" graphics: a device that cannot keep up drops one level.
@@ -869,6 +885,7 @@ func _pose_cue(delta: float) -> void:
 
 var _shot_center := Vector3.ZERO
 var _mirrored := PackedVector4Array()
+var _tested := OS.get_cmdline_args().has("--script")   # tests run flat out
 var _mirrored_cloth := Color.BLACK
 
 # Behind the cue a long lens from well back. Coming closer than EYE_BACK is done by
@@ -897,6 +914,7 @@ func _mirror_balls() -> void:
 		return
 	_mirrored = at
 	_mirrored_cloth = tint
+	cue.set_cloth(tint)
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("balls", at)

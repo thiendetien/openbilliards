@@ -64,7 +64,9 @@ func _ready() -> void:
 	light.light_color = LIGHT_COLOR
 	light.light_energy = 6.5
 	light.light_specular = 0.3
-	light.shadow_enabled = true
+	# No shadow map: a soft one took over two thirds of a frame. The balls, the cushions
+	# and the cue darken the cloth themselves (main.gd, table_builder.gd, cloth.gdshader).
+	light.shadow_enabled = false
 	light.position.z = -0.01
 	add_child(light)
 

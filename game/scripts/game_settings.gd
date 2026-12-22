@@ -17,6 +17,7 @@ const DEFAULTS := {
 	"video/graphics": "auto",      # auto | low | medium | high
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/fps": false,
+	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",
 	"match/race": 5,
@@ -65,16 +66,15 @@ static func level() -> String:
 	if g != "auto":
 		return g
 	var a: String = read("video/auto_level")
-	return a if a in LEVELS else ("medium" if mobile() else "high")
+	return a if a in LEVELS else "medium"
 
 
 static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) -> void:
 	var n := LEVELS.find(level())
-	# a phone's pixels are tiny: it can render below native; a PC supersamples
-	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if mobile() else [0.75, 1.0, 1.5])[n]
+	# a phone's pixels are tiny: it can render below native
+	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if mobile() else [0.75, 1.0, 1.25])[n]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	env.glow_enabled = n > 0
-	lamp.light.shadow_enabled = n > 0
 
 
 ## "auto" is too heavy here: one level down, remembered. False at the bottom.
