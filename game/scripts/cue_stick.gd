@@ -23,13 +23,17 @@ const DESIGNS := [
 	["gold", "Hắc kim", CARBON, Color(0.02, 0.02, 0.022), Color(0.16, 0.11, 0.05), BRASS],
 ]
 
+# the jump cue is the same cue without its forearm and butt sleeve: 1.02 m
+const JUMP_LEAVES_OUT := [4, 5, 8, 9]
+
 var _parts: Array[StandardMaterial3D] = []
+var _design := ""
+var _kind := "play"             # play, break or jump, as in cues.rs
 
 
 func _ready() -> void:
 	# built along local +Z, tip at z = 0, butt toward +Z
 	# [length m, radius at tip end, radius at butt end, roughness, metallic]
-	var z := 0.0
 	for s in [
 		[0.012, 0.0062, 0.0062, 0.9, 0.0],     # tip
 		[0.021, 0.0065, 0.0065, 0.3, 0.0],     # ferrule
@@ -62,9 +66,7 @@ func _ready() -> void:
 		# cylinder axis Y → local Z; rotating −90° about X sends +Y to −Z,
 		# so the mesh's top (tip-end radius) faces z = 0 when centred at +h/2
 		mi.rotation = Vector3(-PI * 0.5, 0, 0)
-		mi.position = Vector3(0, 0, z + s[0] * 0.5)
 		add_child(mi)
-		z += s[0]
 	dress(DESIGNS[0][0])
 
 
@@ -80,14 +82,33 @@ static func name_of(id: String) -> String:
 
 
 func dress(id: String) -> void:
-	var d: Array = DESIGNS[_index_of(id)]
-	var wood: Color = d[3]
+	_design = id
+	_build()
+
+
+func take(kind: String) -> void:
+	if kind != _kind:
+		_kind = kind
+		_build()
+
+
+func _build() -> void:
+	var d: Array = DESIGNS[_index_of(_design)]
+	var wood: Color = d[3] if _kind != "break" else Color(0.05, 0.052, 0.06)
 	var ring: Color = d[5]
 	var colors := [
-		Color(0.12, 0.30, 0.60), Color(0.93, 0.92, 0.88), d[2], ring, wood, ring, d[4], ring, wood, ring,
+		Color(0.12, 0.30, 0.60) if _kind == "play" else Color(0.62, 0.42, 0.24),   # leather, or hard phenolic
+		Color(0.93, 0.92, 0.88), d[2], ring, wood, ring, d[4], ring, wood, ring,
 		Color(0.02, 0.02, 0.02),
 	]
+	var z := 0.0
 	for i in _parts.size():
+		var mi := get_child(i) as MeshInstance3D
+		mi.visible = _kind != "jump" or not i in JUMP_LEAVES_OUT
+		if mi.visible:
+			var h: float = (mi.mesh as CylinderMesh).height
+			mi.position.z = z + h * 0.5
+			z += h
 		_parts[i].albedo_color = (colors[i] as Color).darkened(0.3)   # the lamps are strong: avoid burn-out
 
 

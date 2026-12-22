@@ -61,6 +61,7 @@ func _init() -> void:
 	main._play({"mode": "practice"})
 	var before: PackedFloat64Array = main.sim.rest_samples()
 	Engine.time_scale = 12.0
+	check("break cue for a fresh rack", main.cue_id == "break")
 	for v in [7.0, 2.0]:
 		main._fire(v)
 		while main.state == main.State.PLAYBACK:
@@ -68,6 +69,30 @@ func _init() -> void:
 	main.undo()
 	main.undo()
 	check("undo", main.sim.rest_samples() == before and main.state == main.State.AIM)
+
+	check("undo hands the break cue back", main.cue_id == "break")
+	main.swap_cue()
+	check("break with the playing cue", main.cue_id == "play")
+	main.swap_cue()
+	main._fire(6.0)
+	while main.state == main.State.PLAYBACK:
+		await process_frame
+	check("then the playing cue", main.cue_id == "play")
+
+	# over a ball with the jump cue, then the usual cue and angle come back
+	main.practice._lay({1: Vector2(0.0, -0.6)}, Vector2(0.0, -0.9))
+	main.phi = PI * 0.5
+	main._begin_aim()
+	main.elev_slider.value = 3.0
+	main.spin_widget.set_spin(0.0, 0.0)
+	main.swap_cue()
+	check("jump cue is raised", main.cue_id == "jump" and main.elev_deg == main.JUMP_ELEV)
+	main._fire(3.5)
+	var ball: PackedFloat64Array = main.sim.sample(0.4)
+	check("it jumps the ball", ball[1] > -0.5 and is_equal_approx(ball[main.ball_ids.find(1) * 8 + 1], -0.6))
+	while main.state == main.State.PLAYBACK:
+		await process_frame
+	check("back to the playing cue", main.cue_id == "play" and main.elev_deg == 3.0)
 
 	# against the rail the tip goes up the ball, and only a raised cue brings it down
 	main.practice._lay({1: Vector2(0.3, 0.5)}, Vector2(-0.6055, 0.5))

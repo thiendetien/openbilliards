@@ -29,6 +29,8 @@ enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI, EDIT, REPLAY }
 enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
+const CUE_NAMES := {"play": "Cơ đánh", "break": "Cơ phá", "jump": "Cơ nhảy"}
+const JUMP_ELEV := 40.0
 const V_MAX := 9.0
 const ELEV_MAX := 80.0
 const AIM_UP := 0.20
@@ -68,9 +70,15 @@ var ball_base: Array[Quaternion] = []   # how each ball lay when the current sho
 var show_stats := false        # F3: fps and shot numbers
 var push_btn: Button
 var hand_btn: Button
+var cue_btn: Button
 var t := 0.0
 var phi := PI * 0.5          # aim azimuth, kernel frame (+y = toward rack)
 var power := 4.0             # cue speed m/s (slider mode)
+var cue_id := "play"         # the cue in hand: play, break or jump (cues.rs)
+var _shot_cue := "play"
+var _racked := false         # practice: nobody has broken this rack yet
+var _new_shot := true        # the usual cue is picked up for every new shot
+var _play_elev := 0.0        # the elevation to go back to after the jump cue
 var elev_deg := 0.0          # requested elevation
 var min_elev := 0.0          # kernel clearance floor for the current aim
 var spin_a := 0.0
@@ -506,7 +514,7 @@ func _build_hud() -> void:
 	calls.anchor_top = 1.0
 	calls.anchor_bottom = 1.0
 	calls.offset_left = 16
-	calls.offset_top = -330
+	calls.offset_top = -390
 	calls.offset_bottom = -210
 	calls.alignment = BoxContainer.ALIGNMENT_END
 	calls.theme = UiKit.theme()
@@ -516,6 +524,8 @@ func _build_hud() -> void:
 	push_btn = UiKit.button("Đẩy bi (push-out)", func(): _toggle_push(), 190, 50)
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
+	cue_btn = UiKit.button("", swap_cue, 190, 50)
+	calls.add_child(cue_btn)
 
 	# right edge: stroke pad
 	stroke_pad = StrokePad.new()
@@ -576,6 +586,7 @@ func _build_hud() -> void:
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
 		"   Bi cái sát băng: cơ tự lên trên tâm bi, vùng xám là chỗ băng chặn — muốn đánh thấp hơn thì nâng cơ",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
+		"J: đổi cơ — cơ đánh / cơ nhảy, riêng cú phá là cơ phá / cơ đánh",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
 		"X: xem lại cú vừa rồi (quay chậm, bốn góc máy)",
@@ -627,6 +638,43 @@ func _theta_deg() -> float:
 	return max(elev_deg, min_elev)
 
 
+func _usual_cue() -> String:
+	return "break" if (flow.is_break() if flow else _racked) else "play"
+
+
+## The jump cue comes with the butt raised; the other cues get their angle back.
+func _take_cue(id: String) -> void:
+	if id == cue_id:
+		return
+	var was := cue_id
+	cue_id = id
+	sim.take_cue(id)
+	if id == "jump":
+		_play_elev = elev_slider.value
+		elev_slider.value = JUMP_ELEV
+	elif was == "jump":
+		elev_slider.value = _play_elev
+	_aim_changed()
+
+
+## Break shot: break cue or playing cue. Any other shot: playing cue or jump cue.
+func swap_cue() -> void:
+	if watching or _stroking or not state in [State.AIM, State.PLACE]:
+		return
+	if cue_id != "play":
+		_take_cue("play")
+	else:
+		_take_cue("break" if _usual_cue() == "break" else "jump")
+	_flash({"play": "Cơ đánh", "break": "Cơ phá: mạnh hơn, lệch nhiều hơn khi đánh xoáy",
+		"jump": "Cơ nhảy: ngắn, nhẹ, đã nâng sẵn %.0f°" % JUMP_ELEV}[cue_id])
+
+
+func _pick_up_cue() -> void:
+	if _new_shot:
+		_new_shot = false
+		_take_cue(_usual_cue())
+
+
 ## Work out where the rails and balls let the cue go and redraw the aim guides.
 func _aim_changed() -> void:
 	if (state != State.AIM and state != State.AI) or ball_nodes.is_empty():
@@ -654,6 +702,8 @@ func _rerack() -> void:
 func _fresh_rack() -> void:
 	_new_rack(randi())
 	_past.clear()
+	_racked = true
+	_new_shot = true
 	_reset_orientation()
 	_apply_samples(sim.rest_samples())
 	phi = PI * 0.5
@@ -674,10 +724,13 @@ func _fire(speed: float) -> void:
 		hud.text = "Cú đánh bị từ chối: " + err
 		return
 	if flow == null:
-		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg})
+		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked})
 	shot_base.assign(ball_base)
 	_shot_center = ball_nodes[0].position
 	_shot_theta = theta
+	_shot_cue = cue_id
+	_racked = false
+	_new_shot = true
 	_shot_phi = fphi
 	_shot_a = fa
 	_shot_b = fb
@@ -731,6 +784,8 @@ func _process(delta: float) -> void:
 	replay_btn.visible = can_replay()
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
+	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
+	cue_btn.text = CUE_NAMES[cue_id] + ("" if touch_ui else "  (J)")
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	if not show_stats:
 		hud.text = "" if state == State.PLAYBACK else _mode_hint()
@@ -775,6 +830,7 @@ func _pose_cue(delta: float) -> void:
 		return
 	var center := ball_nodes[0].position
 	var theta := deg_to_rad(_theta_deg())
+	cue.take(cue_id if state == State.AIM or state == State.AI else _shot_cue)
 	if state == State.AIM or (state == State.AI and ai.has_cue()):
 		cue.visible = true
 		cue.pose(center, ball_r, phi, theta, spin_a, tip_b, pull)
@@ -1014,6 +1070,8 @@ func _on_key(ev: InputEventKey) -> void:
 			elev_slider.value = min(ELEV_MAX, elev_slider.value + 1.0)
 		KEY_DOWN:
 			elev_slider.value = max(0.0, elev_slider.value - 1.0)
+		KEY_J:
+			swap_cue()
 		KEY_SPACE:
 			if shoot_style == "slider":
 				_fire(power)
@@ -1237,6 +1295,7 @@ func _begin_turn(h: Hand) -> void:
 	if watching:
 		state = State.AI
 		aim_guide.visible = false
+		_take_cue(_usual_cue())
 		ai.take_turn()
 		return
 	if was:   # back to the player's own cue
@@ -1278,6 +1337,7 @@ func ai_strike(shot: PackedFloat64Array) -> void:
 
 func _begin_aim() -> void:
 	state = State.AIM
+	_pick_up_cue()
 	aim_guide.visible = true
 	_aim_changed()
 
@@ -1445,6 +1505,9 @@ func undo() -> void:
 	ball_base.assign(was["base"])
 	_apply_samples(sim.rest_samples())
 	phi = was["phi"]
+	_racked = was["racked"]
+	_new_shot = false
+	_take_cue(was["cue"])
 	spin_widget.set_spin(was["a"], was["b"])
 	elev_slider.value = was["elev"]
 	hand = Hand.ANYWHERE
@@ -1456,6 +1519,8 @@ func _toggle_edit() -> void:
 	if state == State.EDIT:
 		editor.visible = false
 		_capture_mouse()
+		_racked = false
+		_new_shot = true
 		_begin_aim()
 	elif flow == null and practice.drill.is_empty() and (state == State.AIM or state == State.PLACE) and not _stroking:
 		state = State.EDIT
@@ -1467,6 +1532,7 @@ func _toggle_edit() -> void:
 # ---- ball in hand -------------------------------------------------------------
 func _begin_place() -> void:
 	state = State.PLACE
+	_pick_up_cue()
 	aim_guide.visible = false
 	_place_want = _cue_pos()
 

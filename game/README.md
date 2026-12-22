@@ -66,6 +66,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | **[** / **]** | giảm / tăng độ nhạy lực |
 | **Giữ E** + rê chuột | chọn điểm đánh trên bi cái (xoáy), thả ra thì giữ nguyên |
 | **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
+| **J** | đổi cơ: cơ đánh ↔ cơ nhảy; ở cú phá: cơ phá ↔ cơ đánh |
 | **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
 | Lăn chuột | phóng to / thu nhỏ |
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
@@ -142,6 +143,17 @@ xuống mặt đá rồi hất bay khỏi bàn; giờ bi thấp hơn mép băng 
 **tự lên cao trên mặt bi** như ngoài đời, hết chỗ lên (0,6 R) mới phải nâng đuôi cơ. Muốn đánh thấp hơn
 thì người chơi tự nâng cơ. Máy đánh theo cùng quy tắc. Bi cái cách băng dưới 5 cm, cú 6 m/s: trước đây 81 %
 bay khỏi bàn (cơ bị nâng tới 39° mà vẫn đánh giữa tâm), giờ 0 %.
+
+## Ba loại cơ
+
+| Cơ | Khi nào | Khác gì |
+|---|---|---|
+| Cơ đánh | mặc định | |
+| Cơ phá | tự lấy ra ở cú phá | cùng lực tay, bi đi nhanh hơn 7 % (tối đa vẫn 31 dặm/giờ), đánh lệch tâm thì bi lệch hướng gấp đôi |
+| Cơ nhảy | phím J hoặc nút | dài 1,02 m, nặng 260 g, tự nâng sẵn 40°; bi đi chậm hơn 16 % nên dễ canh cú nhảy qua bi |
+
+Đánh xong mỗi cú thì tự về cơ thường. Thông số lấy từ danh mục của lõi (`break_phenolic`, `jump_phenolic`),
+`cues.rs` quy đổi lực tay. Nhảy qua bi cách 30 cm ở 40°: lực tay 3–4,5 m/s; mạnh hơn dễ bay khỏi bàn.
 
 ## Test
 
