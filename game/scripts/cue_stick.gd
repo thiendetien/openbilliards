@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# cue_stick.gd — a procedural cue (tip, ferrule, maple shaft, joint, forearm,
-# wrap, butt) posed in KERNEL space (child of the kernel node, z-up).
+# cue_stick.gd — the three cues, made of turned pieces: the playing cue in the
+# player's design, the break cue and the short jump cue. Posed in KERNEL space
+# (child of the kernel node, z-up).
 #
 # pose(): the tip sits on the cue ball's surface at the tip offset (a, b)
 # (units of R, a = right english, b = follow) along the strike direction
@@ -23,51 +24,89 @@ const DESIGNS := [
 	["gold", "Hắc kim", CARBON, Color(0.02, 0.02, 0.022), Color(0.16, 0.11, 0.05), BRASS],
 ]
 
-# the jump cue is the same cue without its forearm and butt sleeve: 1.02 m
-const JUMP_LEAVES_OUT := [4, 5, 8, 9]
+const GRAPHITE := Color(0.16, 0.165, 0.18)
+const PHENOLIC := Color(0.62, 0.42, 0.24)
+const RED := Color(0.62, 0.03, 0.03)
+const ORANGE := Color(0.85, 0.30, 0.03)
+const BLACK := Color(0.03, 0.03, 0.032)
+const WHITE := Color(0.93, 0.92, 0.88)
 
-var _parts: Array[StandardMaterial3D] = []
+# Lengths and thickness match cues.rs. From the tip back:
+# [length m, radius at tip end, radius at butt end, roughness, metallic, colour]
+const BREAK_CUE := [
+	[0.014, 0.0065, 0.0066, 0.4, 0.0, PHENOLIC],
+	[0.020, 0.0067, 0.0067, 0.3, 0.0, BLACK],
+	[0.690, 0.0067, 0.0110, 0.35, 0.0, MAPLE],         # stiff: thicker all the way
+	[0.030, 0.0113, 0.0113, 0.3, 0.0, BLACK],
+	[0.006, 0.0114, 0.0114, 0.3, 0.0, RED],
+	[0.200, 0.0113, 0.0124, 0.25, 0.0, CARBON],
+	[0.006, 0.0125, 0.0125, 0.3, 0.0, RED],
+	[0.030, 0.0125, 0.0126, 0.25, 0.0, CARBON],
+	[0.006, 0.0127, 0.0127, 0.3, 0.0, RED],
+	[0.310, 0.0129, 0.0139, 0.95, 0.0, BLACK],         # rubber grip
+	[0.006, 0.0141, 0.0141, 0.3, 0.0, RED],
+	[0.140, 0.0140, 0.0145, 0.25, 0.0, CARBON],
+	[0.029, 0.0146, 0.0140, 0.9, 0.0, BLACK],
+]
+const JUMP_CUE := [
+	[0.014, 0.0065, 0.0066, 0.4, 0.0, PHENOLIC],
+	[0.012, 0.0067, 0.0067, 0.3, 0.0, WHITE],
+	[0.560, 0.0067, 0.0108, 0.35, 0.0, MAPLE],
+	[0.022, 0.0111, 0.0111, 0.25, 0.9, STEEL],
+	[0.008, 0.0112, 0.0112, 0.3, 0.0, ORANGE],
+	[0.110, 0.0112, 0.0120, 0.25, 0.0, GRAPHITE],
+	[0.008, 0.0122, 0.0122, 0.3, 0.0, ORANGE],
+	[0.200, 0.0121, 0.0134, 0.95, 0.0, BLACK],
+	[0.008, 0.0136, 0.0136, 0.3, 0.0, ORANGE],
+	[0.061, 0.0135, 0.0140, 0.25, 0.0, GRAPHITE],
+	[0.020, 0.0141, 0.0134, 0.9, 0.0, BLACK],
+]
+
+static var _inlays := {}        # design id: texture of its forearm
+
+var _cues := {}                 # play, break, jump (as in cues.rs): Node3D
 var _design := ""
-var _kind := "play"             # play, break or jump, as in cues.rs
+var _kind := "play"
 
 
 func _ready() -> void:
-	# built along local +Z, tip at z = 0, butt toward +Z
-	# [length m, radius at tip end, radius at butt end, roughness, metallic]
-	for s in [
-		[0.012, 0.0062, 0.0062, 0.9, 0.0],     # tip
-		[0.021, 0.0065, 0.0065, 0.3, 0.0],     # ferrule
-		[0.70, 0.0065, 0.0105, 0.35, 0.0],     # shaft
-		[0.022, 0.0108, 0.0108, 0.25, 0.9],    # joint
-		[0.324, 0.0108, 0.0125, 0.25, 0.0],    # forearm
-		[0.006, 0.0126, 0.0126, 0.25, 0.9],    # ring
-		[0.25, 0.0125, 0.0135, 0.8, 0.0],      # wrap
-		[0.006, 0.0136, 0.0136, 0.25, 0.9],    # ring
-		[0.128, 0.0135, 0.0145, 0.25, 0.0],    # butt sleeve
-		[0.006, 0.0146, 0.0146, 0.25, 0.9],    # ring
-		[0.012, 0.0145, 0.0140, 0.9, 0.0],     # bumper
-	]:
+	_cues["break"] = _turn(BREAK_CUE)
+	_cues["jump"] = _turn(JUMP_CUE)
+	dress(DESIGNS[0][0])
+
+
+## The pieces along local +Z, tip at z = 0.
+func _turn(pieces: Array) -> Node3D:
+	var node := Node3D.new()
+	var z := 0.0
+	for s in pieces:
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.height = s[0]
 		cm.top_radius = s[1]       # CylinderMesh top = +Y end → rotated to −Z… see rotation below
 		cm.bottom_radius = s[2]
-		cm.radial_segments = 20
+		cm.radial_segments = 24
 		cm.rings = 1
 		mi.mesh = cm
 		var m := StandardMaterial3D.new()
 		m.roughness = s[3]
 		m.metallic = s[4]
-		if s[0] > 0.1 and s[3] < 0.5:   # lacquered wood
+		if s[0] > 0.02 and s[3] < 0.5 and s[4] == 0.0:   # lacquer
 			m.clearcoat_enabled = true
 			m.clearcoat = 0.8
+		var paint: Color = Color.WHITE if s[5] is Texture2D else s[5]
+		if s[5] is Texture2D:
+			m.albedo_texture = s[5]
+		m.albedo_color = paint.darkened(0.3)   # the lamps are strong: avoid burn-out
 		mi.material_override = m
-		_parts.append(m)
 		# cylinder axis Y → local Z; rotating −90° about X sends +Y to −Z,
 		# so the mesh's top (tip-end radius) faces z = 0 when centred at +h/2
 		mi.rotation = Vector3(-PI * 0.5, 0, 0)
-		add_child(mi)
-	dress(DESIGNS[0][0])
+		mi.position.z = z + s[0] * 0.5
+		node.add_child(mi)
+		z += s[0]
+	add_child(node)
+	return node
 
 
 static func _index_of(id: String) -> int:
@@ -81,35 +120,64 @@ static func name_of(id: String) -> String:
 	return DESIGNS[_index_of(id)][1]
 
 
+## The playing cue in one of the DESIGNS.
 func dress(id: String) -> void:
+	if id == _design:
+		return
 	_design = id
-	_build()
+	if _cues.has("play"):
+		_cues["play"].queue_free()
+	var d: Array = DESIGNS[_index_of(id)]
+	var wood: Color = d[3]
+	var ring: Color = d[5]
+	if not _inlays.has(id):
+		_inlays[id] = _points(d[2], wood, ring)
+	_cues["play"] = _turn([
+		[0.012, 0.0062, 0.0062, 0.9, 0.0, Color(0.12, 0.30, 0.60)],   # chalked leather
+		[0.021, 0.0065, 0.0065, 0.3, 0.0, WHITE],
+		[0.700, 0.0065, 0.0105, 0.35, 0.0, d[2]],
+		[0.005, 0.0108, 0.0108, 0.25, 0.9, ring],
+		[0.012, 0.0108, 0.0108, 0.3, 0.0, BLACK],
+		[0.005, 0.0108, 0.0108, 0.25, 0.9, ring],
+		[0.324, 0.0108, 0.0125, 0.25, 0.0, _inlays[id]],
+		[0.006, 0.0126, 0.0126, 0.25, 0.9, ring],
+		[0.250, 0.0125, 0.0135, 0.8, 0.0, d[4]],                       # wrap
+		[0.006, 0.0136, 0.0136, 0.25, 0.9, ring],
+		[0.040, 0.0135, 0.0138, 0.25, 0.0, wood],
+		[0.004, 0.0139, 0.0139, 0.25, 0.9, ring],
+		[0.012, 0.0138, 0.0139, 0.3, 0.0, WHITE],
+		[0.004, 0.0140, 0.0140, 0.25, 0.9, ring],
+		[0.068, 0.0139, 0.0145, 0.25, 0.0, wood],
+		[0.006, 0.0146, 0.0146, 0.25, 0.9, ring],
+		[0.012, 0.0145, 0.0140, 0.9, 0.0, BLACK],
+	])
+	take(_kind)
 
 
 func take(kind: String) -> void:
-	if kind != _kind:
-		_kind = kind
-		_build()
+	_kind = kind
+	for k in _cues:
+		_cues[k].visible = k == kind
 
 
-func _build() -> void:
-	var d: Array = DESIGNS[_index_of(_design)]
-	var wood: Color = d[3] if _kind != "break" else Color(0.05, 0.052, 0.06)
-	var ring: Color = d[5]
-	var colors := [
-		Color(0.12, 0.30, 0.60) if _kind == "play" else Color(0.62, 0.42, 0.24),   # leather, or hard phenolic
-		Color(0.93, 0.92, 0.88), d[2], ring, wood, ring, d[4], ring, wood, ring,
-		Color(0.02, 0.02, 0.02),
-	]
-	var z := 0.0
-	for i in _parts.size():
-		var mi := get_child(i) as MeshInstance3D
-		mi.visible = _kind != "jump" or not i in JUMP_LEAVES_OUT
-		if mi.visible:
-			var h: float = (mi.mesh as CylinderMesh).height
-			mi.position.z = z + h * 0.5
-			z += h
-		_parts[i].albedo_color = (colors[i] as Color).darkened(0.3)   # the lamps are strong: avoid burn-out
+## The forearm: four long points of the butt wood let into the front wood, edged
+## with a veneer. A cylinder's side is the upper half of its texture, tip end first.
+static func _points(front: Color, wood: Color, veneer: Color) -> ImageTexture:
+	const W := 128
+	const H := 512
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	img.fill(wood)
+	for y in H / 2:
+		var along := y / (H * 0.5)
+		var half := clampf((along - 0.08) / 0.80, 0.0, 1.0) * W / 8.0   # half width of a point
+		for x in W:
+			var off := absf(fposmod(x + 0.5, W / 4.0) - W / 8.0)
+			if off > half:
+				img.set_pixel(x, y, front)
+			elif off > half - 2.0 and along < 0.88:
+				img.set_pixel(x, y, veneer)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 static func strike_dir(phi: float, theta: float) -> Vector3:

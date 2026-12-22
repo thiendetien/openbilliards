@@ -71,9 +71,9 @@ func _init() -> void:
 	check("undo", main.sim.rest_samples() == before and main.state == main.State.AIM)
 
 	check("undo hands the break cue back", main.cue_id == "break")
-	main.swap_cue()
+	main.choose_cue("play")
 	check("break with the playing cue", main.cue_id == "play")
-	main.swap_cue()
+	main.choose_cue("break")
 	main._fire(6.0)
 	while main.state == main.State.PLAYBACK:
 		await process_frame
@@ -85,7 +85,7 @@ func _init() -> void:
 	main._begin_aim()
 	main.elev_slider.value = 3.0
 	main.spin_widget.set_spin(0.0, 0.0)
-	main.swap_cue()
+	main.choose_cue("jump")
 	check("jump cue is raised", main.cue_id == "jump" and main.elev_deg == main.JUMP_ELEV)
 	main._fire(3.5)
 	var ball: PackedFloat64Array = main.sim.sample(0.4)
@@ -93,6 +93,14 @@ func _init() -> void:
 	while main.state == main.State.PLAYBACK:
 		await process_frame
 	check("back to the playing cue", main.cue_id == "play" and main.elev_deg == 3.0)
+
+	for k in 3:
+		var ev := InputEventKey.new()
+		ev.keycode = [KEY_1, KEY_2, KEY_3][k]
+		ev.pressed = true
+		main._on_key(ev)
+		check("key %d" % (k + 1), main.cue_id == ["play", "break", "jump"][k])
+	main.choose_cue("play")
 
 	# against the rail the tip goes up the ball, and only a raised cue brings it down
 	main.practice._lay({1: Vector2(0.3, 0.5)}, Vector2(-0.6055, 0.5))

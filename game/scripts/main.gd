@@ -524,7 +524,7 @@ func _build_hud() -> void:
 	push_btn = UiKit.button("Đẩy bi (push-out)", func(): _toggle_push(), 190, 50)
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
-	cue_btn = UiKit.button("", swap_cue, 190, 50)
+	cue_btn = UiKit.button("", _next_cue, 190, 50)
 	calls.add_child(cue_btn)
 
 	# right edge: stroke pad
@@ -586,7 +586,7 @@ func _build_hud() -> void:
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
 		"   Bi cái sát băng: cơ tự lên trên tâm bi, vùng xám là chỗ băng chặn — muốn đánh thấp hơn thì nâng cơ",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
-		"J: đổi cơ — cơ đánh / cơ nhảy, riêng cú phá là cơ phá / cơ đánh",
+		"1: cơ đánh   ·   2: cơ phá   ·   3: cơ nhảy",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
 		"X: xem lại cú vừa rồi (quay chậm, bốn góc máy)",
@@ -657,16 +657,19 @@ func _take_cue(id: String) -> void:
 	_aim_changed()
 
 
-## Break shot: break cue or playing cue. Any other shot: playing cue or jump cue.
-func swap_cue() -> void:
+## Any cue for any shot.
+func choose_cue(id: String) -> void:
 	if watching or _stroking or not state in [State.AIM, State.PLACE]:
 		return
-	if cue_id != "play":
-		_take_cue("play")
-	else:
-		_take_cue("break" if _usual_cue() == "break" else "jump")
+	_take_cue(id)
 	_flash({"play": "Cơ đánh", "break": "Cơ phá: mạnh hơn, lệch nhiều hơn khi đánh xoáy",
-		"jump": "Cơ nhảy: ngắn, nhẹ, đã nâng sẵn %.0f°" % JUMP_ELEV}[cue_id])
+		"jump": "Cơ nhảy: ngắn, nhẹ, đã nâng sẵn %.0f°" % JUMP_ELEV}[id])
+
+
+## The button: round the three cues.
+func _next_cue() -> void:
+	var ids := CUE_NAMES.keys()
+	choose_cue(ids[(ids.find(cue_id) + 1) % ids.size()])
 
 
 func _pick_up_cue() -> void:
@@ -785,7 +788,7 @@ func _process(delta: float) -> void:
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
-	cue_btn.text = CUE_NAMES[cue_id] + ("" if touch_ui else "  (J)")
+	cue_btn.text = CUE_NAMES[cue_id] + ("" if touch_ui else "  (1 2 3)")
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	if not show_stats:
 		hud.text = "" if state == State.PLAYBACK else _mode_hint()
@@ -1070,8 +1073,8 @@ func _on_key(ev: InputEventKey) -> void:
 			elev_slider.value = min(ELEV_MAX, elev_slider.value + 1.0)
 		KEY_DOWN:
 			elev_slider.value = max(0.0, elev_slider.value - 1.0)
-		KEY_J:
-			swap_cue()
+		KEY_1, KEY_2, KEY_3:
+			choose_cue(CUE_NAMES.keys()[ev.keycode - KEY_1])
 		KEY_SPACE:
 			if shoot_style == "slider":
 				_fire(power)
