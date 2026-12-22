@@ -128,6 +128,12 @@ fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimE
     // Its rolling resistance is the middle of two readings, 0.0086 at a crawl and
     // 0.012 at walking pace. Most rolls are decided at the faster one.
     kit.cloth.u_r = 0.012;
+    // The kernel drops a ball when its centre passes the pocket circle, as if the slate
+    // ended in a blade. A real edge is rounded: past the start of the curve nothing
+    // holds the ball.
+    for p in &mut kit.table.pockets {
+        p.radius += pocket_fall::LIP;
+    }
     // The nearly level cue still points down 1-4 deg, and at break speed that makes
     // the cue ball hop just above the noses and leave the table. Let the cloth
     // swallow the hops that low.

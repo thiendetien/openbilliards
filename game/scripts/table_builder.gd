@@ -19,6 +19,7 @@ const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
 const CUSHION_UNDERCUT := 0.006 # its foot stands this far back; less than any jaw radius, or it folds [m]
+const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
@@ -109,6 +110,25 @@ static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Arra
 	return pts
 
 
+## The cloth rolling over the rounded edge of a pocket, where the bed reaches it.
+static func _lip(st: SurfaceTool, c: Vector2, r: float, bed: Vector2) -> void:
+	const SIDES := 96
+	const STEPS := 5
+	var at := func(i: int, k: int) -> Array:   # point, normal
+		var out := Vector2.from_angle(TAU * i / SIDES)
+		var a := PI * 0.5 * k / STEPS
+		var p := c + out * (r - POCKET_LIP * sin(a))
+		return [Vector3(p.x, p.y, -POCKET_LIP * (1.0 - cos(a))), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
+	for i in SIDES:
+		var mid := c + Vector2.from_angle(TAU * (i + 0.5) / SIDES) * r
+		if absf(mid.x) > bed.x or absf(mid.y) > bed.y:
+			continue
+		for k in STEPS:
+			var q := [at.call(i, k), at.call(i + 1, k), at.call(i + 1, k + 1), at.call(i, k + 1)]
+			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
+			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])
+
+
 static func _rect_poly(x0: float, y0: float, x1: float, y1: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
 
@@ -183,7 +203,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	# 1) bed (slate + cloth) with the kernel's pocket circles cut out
 	var bed_holes: Array = []
 	for i in pockets.size():
-		bed_holes.append(_circle_poly(pockets[i], pocket_r[i]))
+		bed_holes.append(_circle_poly(pockets[i], pocket_r[i], 96))
 	var bst := SurfaceTool.new()
 	bst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bst.set_smooth_group(-1)   # flat normals: no shading bleed across big triangles
@@ -194,6 +214,14 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var by := inner_l * 0.5 + 0.004
 	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.17, 0.0, wst)
 	_commit(bst, parent, _cloth)
+	var lip := SurfaceTool.new()
+	lip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pockets.size():
+		_lip(lip, pockets[i], pocket_r[i], Vector2(bx, by))
+	var lm := MeshInstance3D.new()
+	lm.mesh = lip.commit()
+	lm.material_override = _cushion_cloth
+	parent.add_child(lm)
 	var dark := _mat(Color(0.012, 0.012, 0.012), 0.7)
 	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_commit(wst, parent, dark)

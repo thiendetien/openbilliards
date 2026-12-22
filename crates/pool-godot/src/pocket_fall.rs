@@ -10,6 +10,8 @@ use pool_core::{BallId, BallSample, EventKind, MotionState, Quat, Sampler, ShotR
 /// The bottom of the pocket liners in the table model [m]; a ball sinks through it.
 const FLOOR: f64 = -0.155;
 const DT: f64 = 0.001;
+/// The edge of the slate is rounded over this width [m] (table_builder.gd POCKET_LIP).
+pub const LIP: f64 = 0.006;
 /// Nothing takes longer than this to fall [s].
 const LONGEST: f64 = 0.6;
 /// A ball that only just reached the edge still topples in [m/s].
@@ -85,7 +87,7 @@ pub fn falls(record: &ShotRecord, sampler: &Sampler) -> Vec<Fall> {
         let dt = far - near;
         let v = Vec3::new((z.0.x - a.0.x) / dt, (z.0.y - a.0.y) / dt, (z.0.z - a.0.z) / dt);
         let w = spin(a.1, z.1, dt);
-        out.push(Fall { ball, start: e.t, path: path(z, v, w, hole.center, hole.radius, b.params.r) });
+        out.push(Fall { ball, start: e.t, path: path(z, v, w, hole.center, hole.radius - LIP, b.params.r) });
     }
     out
 }
@@ -117,7 +119,7 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
         } else if z < SUNK * r {
             rim - (r * r - z * z).sqrt() // too low for the edge to lift it: pushed inward
         } else {
-            rim
+            rim + LIP
         };
         if rho > wall {
             let back = (rho - wall).min(EASE * DT);
