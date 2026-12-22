@@ -41,6 +41,18 @@ crates/pool-godot/     cầu nối Rust ↔ Godot (không sửa pool-core)
 4. **Export Project** ra một thư mục (ví dụ `game/export/ios`), mở file `.xcodeproj` bằng Xcode.
 5. Cắm iPhone, chọn máy trong Xcode → ▶ Run.
 
+Preset iOS đã có sẵn trong `export_presets.cfg` (iPhone + iPad, iOS 15+, màn ngang theo
+`project.godot`). Muốn làm hết bằng dòng lệnh thay cho bước 3–5:
+```bash
+godot --headless --path game --export-debug iOS export/ios/BidaSim.ipa   # chỉ sinh project Xcode
+cd game/export/ios
+xcodebuild -project BidaSim.xcodeproj -scheme BidaSim -configuration Debug \
+  -destination "id=<UDID trong xcodebuild -showdestinations>" -allowProvisioningUpdates \
+  DEVELOPMENT_TEAM=<Team ID> CODE_SIGN_STYLE=Automatic build
+xcrun devicectl device install app --device <tên/ID máy> <DerivedData>/Build/Products/Debug-iphoneos/BidaSim.app
+```
+Đổi Team ID / Bundle ID trong preset nếu ký bằng tài khoản khác. Icon tạm: `assets/icon.png`.
+
 Nếu Xcode báo không tìm thấy `libpool_godot`: kiểm tra `game/bin/libpool_godot.ios.dylib` đã có
 (bước 1) và đã chạy lại Export sau khi build.
 
