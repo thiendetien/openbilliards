@@ -97,7 +97,7 @@ for kind, names in LADDER.items():
         y = lowpass(y, rate, corner(kind, (i + 1) / len(names)))
         write(f'{kind}-{i:02d}', level(y, rate, SHAPE[kind][5]), rate)
 
-# ball on ball, in four characters the player picks from (sound_bank.gd BALLS).
+# ball on ball, in five characters the player picks from (sound_bank.gd BALLS).
 # Phenolic balls hardly ring where we hear: a tone of a few kHz that lasts for
 # milliseconds is what makes a click sound like wood. What is heard is the air two
 # spheres shove while they push apart for a fraction of a millisecond (Hertz: shorter
@@ -155,6 +155,20 @@ def recorded(v, take, tail_ms, lift):
     return np.fft.irfft(np.fft.rfft(x) * 10 ** (db / 20), len(x))
 
 
+def clack(v, take):
+    """One recorded hit (sfx_src/CREDITS.md): as it is when hard, duller and shorter
+    when soft, every take at a slightly different pitch."""
+    with wave.open('game/tools/sfx_src/billiard-ball-clack.wav') as w:
+        d = np.frombuffer(w.readframes(w.getnframes()), '<i2') / 32768
+    rate = 1 + 0.018 * (take % CLICK_TAKES - 1.5) + 0.05 * ((v / 7) ** 0.35 - 0.8)
+    x = np.interp(np.arange(0, len(d) - 1, rate), np.arange(len(d)), d)
+    hard = min(1, (v / 4.6) ** 0.5)
+    x *= np.exp(-np.arange(len(x)) / R / (0.03 + 0.25 * hard))
+    if hard < 1:
+        x = lowpass(x, R, 2600 + 9000 * hard)
+    return np.concatenate([np.zeros(8), x])
+
+
 def mixed(a, b, part):
     n = max(len(a), len(b))
     a, b = (np.pad(q / np.abs(q).max(), (0, n - len(q))) for q in (a, b))
@@ -163,6 +177,7 @@ def mixed(a, b, part):
 
 GLASS = ((6900, 0.7e-3, 0.5), (9800, 0.5e-3, 0.45), (13300, 0.35e-3, 0.3))
 BALLS = {
+    'clack': clack,
     'real': lambda v, k: recorded(v, k, 14, 16),
     'dry': lambda v, k: push(v, ()),
     'clear': lambda v, k: push(v, GLASS),
@@ -170,11 +185,11 @@ BALLS = {
 }
 
 
-def even(y):
+def even(y, by=1.0):
     """Equally loud, whatever the character."""
     n = int(R * 0.005)
     loud = np.sqrt(np.convolve(y ** 2, np.ones(n) / n).max())
-    y = y * LOUD / loud
+    y = y * LOUD * by / loud
     y[-200:] *= np.arange(200)[::-1] / 200
     return y / max(1, np.abs(y).max() / 0.97)
 
@@ -186,13 +201,13 @@ for name, make in BALLS.items():
             write(f'{name}/click-{i * CLICK_TAKES + take:02d}', even(make(v, i + take)), R)
     # the rack bursting open: one hard click, then the others' within some 30 ms
     for take in range(4):
-        y = np.zeros(int(R * 0.2))
+        y = np.zeros(int(R * 0.32))
         hits = [(0.0, 1.0, 7.0)] + [(rng.exponential(0.009), rng.uniform(0.2, 0.6), rng.uniform(1.5, 5)) for _ in range(13)]
         for k, (at, a, v) in enumerate(hits):
             c = even(make(v, take + k)) * a * np.exp(-at / 0.03)
             n = int(min(at, 0.045) * R)
             y[n:n + len(c)] += c
-        write(f'{name}/break-{take:02d}', y / np.abs(y).max() * 0.6, R)
+        write(f'{name}/break-{take:02d}', even(y, 1.4), R)
 
 # rolling: cloth rumble, 2 s, filtered in the frequency domain so the loop has no seam
 rng = np.random.default_rng(9)

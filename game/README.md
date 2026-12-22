@@ -82,7 +82,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
 
-Tiếng bi chạm có bốn kiểu, chọn và nghe thử trong Cài đặt → Hình và tiếng.
+Tiếng bi chạm có năm kiểu, chọn và nghe thử trong Cài đặt → Hình và tiếng.
 
 **Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
 ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.

@@ -328,7 +328,7 @@ func settings(from: Callable) -> void:
 			var balls := PanelContainer.new()
 			UiKit.segments(balls, SoundBank.BALLS, GameSettings.read("sound/balls"), func(id):
 				GameSettings.write("sound/balls", id)
-				ball_sound_picked.emit(id), 118)
+				ball_sound_picked.emit(id), 96)
 			_row(v, "Tiếng bi chạm", balls)
 			v.add_child(UiKit.label("Bấm vào từng kiểu để nghe thử: nhẹ, vừa, mạnh.", 17, UiKit.DIM))
 		"gear":

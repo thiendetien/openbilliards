@@ -9,7 +9,7 @@ extends Node3D
 const POCKET := 3
 const CLICK := 1
 # what ball on ball sounds like, the player's choice: folder in assets/sfx, name shown
-const BALLS := [["real", "Ghi âm thật"], ["dry", "Khô"], ["clear", "Trong"], ["full", "Dày"]]
+const BALLS := [["clack", "Bi thật"], ["real", "Thu ở bàn"], ["dry", "Khô"], ["clear", "Trong"], ["full", "Dày"]]
 # prefix, clip count, tier starts (clip indices), tier limits (strength), level, exponent
 const KINDS := [
 	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
