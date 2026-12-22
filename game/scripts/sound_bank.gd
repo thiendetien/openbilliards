@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# sound_bank.gd — plays a shot's sounds. PoolSim.sound_cues() says what is heard,
+# when and how strongly; this picks a clip (dull → bright as the hit gets harder),
+# sets its level and position, and keeps a cloth-rolling rumble going under it.
+class_name SoundBank
+extends Node3D
+
+const POCKET := 3
+# prefix, clip count, tier starts (clip indices), tier limits (strength), level, exponent
+const KINDS := [
+	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
+	["click", 12, [0, 4, 8], [0.35, 0.7], 2.35, 1.35],
+	["cushion", 12, [0, 4, 8], [0.35, 0.7], 2.05, 1.3],
+	["pocket", 4, [0], [], 1.08, 1.2],
+	["thud", 1, [0], [], 1.4, 1.2],
+]
+const VOICES := 20
+const MAX_LEVEL := 1.8   # clips peak near 0.5: stays under full scale
+
+var _clips := []
+var _gully: Array[AudioStream] = []
+var _voices: Array[AudioStreamPlayer3D] = []
+var _next := 0
+var _roll: AudioStreamPlayer
+var _cues := PackedFloat64Array()
+var _at := 0
+var played := 0
+
+
+func _ready() -> void:
+	for k in KINDS:
+		var list: Array[AudioStream] = []
+		for i in k[1]:
+			list.append(load("res://assets/sfx/%s.wav" % ("thud" if k[0] == "thud" else "%s-%02d" % [k[0], i])))
+		_clips.append(list)
+	for i in range(4, 7):
+		_gully.append(load("res://assets/sfx/pocket-%02d.wav" % i))
+	for i in VOICES:
+		var p := AudioStreamPlayer3D.new()
+		# a table is small: the direction is what matters, not the distance
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		p.attenuation_filter_cutoff_hz = 20500
+		p.panning_strength = 0.6
+		add_child(p)
+		_voices.append(p)
+	_roll = AudioStreamPlayer.new()
+	var loop: AudioStreamWAV = load("res://assets/sfx/roll.wav").duplicate()
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = int(loop.get_length() * loop.mix_rate)
+	_roll.stream = loop
+	_roll.volume_db = -80
+	add_child(_roll)
+
+
+func begin(cues: PackedFloat64Array) -> void:
+	_cues = cues
+	_at = 0
+	_roll.play()
+
+
+func stop() -> void:
+	_cues = PackedFloat64Array()
+	_at = 0
+	_roll.stop()
+
+
+## Plays every event up to playback time `t`; `rolling` is the summed ball speed [m/s].
+func advance(t: float, rolling: float) -> void:
+	while _at < _cues.size() and _cues[_at] <= t:
+		_play(int(_cues[_at + 1]), _cues[_at + 2], Vector3(_cues[_at + 3], _cues[_at + 4], 0.03))
+		_at += 5
+	var want: float = 0.10 * clampf(rolling / 6.0, 0.0, 1.0)
+	_roll.volume_db = linear_to_db(maxf(lerpf(db_to_linear(_roll.volume_db), want, 0.25), 0.0001))
+
+
+func _play(kind: int, s: float, at: Vector3) -> void:
+	var k: Array = KINDS[kind]
+	var tier := 0
+	while tier < k[3].size() and s >= k[3][tier]:
+		tier += 1
+	var end: int = k[2][tier + 1] if tier + 1 < k[2].size() else k[1]
+	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
+	var gain: float = minf(k[4] * pow(maxf(s, 0.05), k[5]), MAX_LEVEL)
+	_voice(clip, gain, at, 0.0)
+	if kind == POCKET:   # the ball then runs down the return
+		_voice(_gully.pick_random(), gain * 0.5, at, 0.22)
+	played += 1
+
+
+func _voice(clip: AudioStream, gain: float, at: Vector3, delay: float) -> void:
+	if delay > 0.0:
+		await get_tree().create_timer(delay).timeout
+	var p := _voices[_next]
+	_next = (_next + 1) % VOICES
+	p.stream = clip
+	p.position = at
+	p.volume_db = linear_to_db(gain) + randf_range(-0.8, 0.8)
+	p.pitch_scale = randf_range(0.97, 1.03)
+	p.play()

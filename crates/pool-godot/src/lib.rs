@@ -11,6 +11,8 @@
 //! `[x, y, z, qw, qx, qy, qz, motion_code]`, motion codes
 //! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5.
 
+mod sound;
+
 use godot::prelude::*;
 use pool_core::{
     simulate, BallSample, MotionState, Sampler, ShotParams, ShotRecord, SimOptions, SystemState,
@@ -243,6 +245,14 @@ impl PoolSim {
             .unwrap_or(-1.0)
     }
 
+    /// What the last shot sounds like: flat `[t, kind, strength, x, y]` per
+    /// audible event (kinds and strength law in sound.rs).
+    #[func]
+    fn sound_cues(&self) -> PackedFloat64Array {
+        let cues = self.record.as_ref().map(sound::cues).unwrap_or_default();
+        PackedFloat64Array::from(cues.as_slice())
+    }
+
     /// Kinds of events in the last shot as JSON (for sounds/rules later).
     #[func]
     fn events_json(&self) -> GString {
@@ -273,6 +283,22 @@ mod tests {
         if cue_alive {
             simulate(&rest, &shot2, &SimOptions::realistic()).expect("second shot simulates");
         }
+    }
+
+    #[test]
+    fn harder_shots_sound_louder() {
+        let cues = |v0: f64| {
+            let shot = ShotParams { v0, phi: std::f64::consts::FRAC_PI_2, theta: 0.0, a: 0.0, b: 0.0, seed: 7 };
+            sound::cues(&simulate(&SystemState::nine_ball_rack(7), &shot, &SimOptions::realistic()).unwrap())
+        };
+        let (soft, hard) = (cues(2.0), cues(9.0));
+        for c in [&soft, &hard] {
+            assert!(c.chunks(5).zip(c.chunks(5).skip(1)).all(|(a, b)| a[0] <= b[0]), "in time order");
+            assert_eq!(c[1], 0.0, "the tip is heard first");
+            assert_eq!(c[6], 1.0, "then the rack");
+        }
+        assert!(hard[2] > 0.9 && soft[2] < 0.45, "tip {} {}", soft[2], hard[2]);
+        assert!(hard[7] > 2.0 * soft[7], "rack {} {}", soft[7], hard[7]);
     }
 
     #[test]

@@ -39,6 +39,8 @@ var cloth_picker: ClothPicker
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
+var sound: SoundBank
+var _last_samples := PackedFloat64Array()   # previous playback frame, for the rolling rumble
 var ball_r := 0.028575
 var table_len := 2.54
 var state := State.AIM
@@ -121,6 +123,8 @@ func _ready() -> void:
 	_build_aim_line()
 	cue = CueStick.new()
 	kroot.add_child(cue)
+	sound = SoundBank.new()
+	kroot.add_child(sound)
 	_build_hud()
 	_apply_samples(sim.rest_samples())
 	if args.has("spin"):
@@ -581,6 +585,8 @@ func _fire(speed: float) -> void:
 	_shot_b = fb
 	t = 0.0
 	state = State.PLAYBACK
+	sound.begin(sim.sound_cues())
+	_last_samples = sim.sample(0.0)
 	shot_count += 1
 	aim_line.visible = false
 	follow_t = 0.0
@@ -597,8 +603,12 @@ func _process(delta: float) -> void:
 	if state == State.PLAYBACK:
 		t += delta
 		var dur: float = sim.duration()
-		_apply_samples(sim.sample(min(t, dur)))
+		var s: PackedFloat64Array = sim.sample(min(t, dur))
+		_apply_samples(s)
+		sound.advance(t, _rolling_speed(s, delta))
+		_last_samples = s
 		if t >= dur + 0.25:
+			sound.stop()
 			sim.commit_shot()
 			var rest := sim.rest_samples()
 			if rest[7] == 4.0:   # cue ball pocketed → back to the head spot
@@ -624,6 +634,15 @@ func _process(delta: float) -> void:
 		_theta_deg(), floor_note, spin_a, spin_b,
 		("" if stroke_mode else "   |   lực %.1f m/s" % power),
 	]
+
+
+## Summed speed of the balls moving on the cloth between two playback frames.
+func _rolling_speed(s: PackedFloat64Array, delta: float) -> float:
+	var sum := 0.0
+	for o in range(0, s.size(), 8):
+		if s[o + 7] < 4.0:   # not pocketed, not airborne
+			sum += Vector2(s[o] - _last_samples[o], s[o + 1] - _last_samples[o + 1]).length()
+	return sum / maxf(delta, 0.001)
 
 
 func _pose_cue(delta: float) -> void:
