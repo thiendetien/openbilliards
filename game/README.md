@@ -107,6 +107,12 @@ bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo l
 Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
 `practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
 
+## Thống kê
+
+`scripts/stats.gd`, chỉ tính các trận đấu với máy (hai người chơi và luyện tập không tính),
+lưu ở `user://stats.cfg`. Tỉ lệ vào bi = số cú có bi vào lỗ hợp lệ / số cú đánh, không kể cú
+phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lượt đầu tiên mình đứng bàn.
+
 ## Test
 
 ```bash
@@ -114,6 +120,7 @@ cargo test --release --manifest-path crates/pool-godot/Cargo.toml
 godot --path game --script res://tests/match_test.gd   # một trận toàn cú ngẫu nhiên
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
+godot --headless --path game --script res://tests/stats_test.gd   # phép đếm thống kê
 godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
 Ba test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).

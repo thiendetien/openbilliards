@@ -52,6 +52,7 @@ var watching := false          # the computer is at the table
 var practice: Practice
 var editor: LayoutEditor
 var replay: Replay
+var stats: Stats   # null when the match does not count
 var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
 var _shot_theta := 0.0
 var replay_btn: Button
@@ -191,6 +192,7 @@ func _ready() -> void:
 				"settings": menu.settings(menu.home)
 				"pause": menu.pause("free")
 				"drills": menu.practice()
+				"stats": menu.statistics()
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
@@ -1158,6 +1160,7 @@ func _play(cfg: Dictionary) -> void:
 	flow.race = cfg["race"]
 	flow.names = cfg["names"]
 	flow.ai = cfg.get("ai", [0, 0])
+	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
 	_start_rack()
 
 
@@ -1195,6 +1198,8 @@ func _resume() -> void:
 
 func _start_rack() -> void:
 	flow.start_rack()
+	if stats:
+		stats.start_rack()
 	_fresh_rack()
 	ui.board.show_flow(flow)
 	ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván · %d – %d" % [flow.race, flow.score[0], flow.score[1]])
@@ -1269,7 +1274,14 @@ func _settle() -> void:
 		_begin_aim()
 		return
 	var who: String = flow.names[flow.shooter()]
+	var mine := flow.shooter() == 0
+	var breaking := flow.is_break()
+	var push := flow.push
 	var r := flow.settle()
+	if stats:
+		stats.shot(mine, breaking, push, r)
+		if flow.match_winner() >= 0:
+			stats.match_over(flow.match_winner() == 0, flow.ai[1])
 	_return_cue_ball()
 	_apply_samples(sim.rest_samples())
 	ui.board.queue_redraw()

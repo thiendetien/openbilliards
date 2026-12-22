@@ -47,7 +47,8 @@ static func button(text: String, cb: Callable, w := 0, h := 58) -> Button:
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
 	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 

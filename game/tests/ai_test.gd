@@ -16,6 +16,10 @@ func _init() -> void:
 	while main.flow == null:
 		await process_frame
 	main.flow.race = 3
+	Stats.path = "user://stats_test.cfg"   # seat 0 stands in for the player
+	Stats.reset()
+	main.stats = Stats.new()
+	main.stats.start_rack()
 	var racks := 0
 	var idle := 0.0
 	var shots := 0
@@ -36,6 +40,10 @@ func _init() -> void:
 			quit(1)
 			return
 	print("AI MATCH shots ", shots, " racks ", racks, " score ", main.flow.score)
+	print("SEAT 0 pots ", Stats.rate("pots", "shots"), " run-outs ", Stats.n("run_outs"), " best visit ", Stats.n("best_run"))
+	var counted: bool = Stats.n("racks") == racks and Stats.n("racks_won") == main.flow.score[0] and Stats.n("matches") == 1
+	print("statistics: ", "ok" if counted else "BAD")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Stats.path))
 	# leaving in the middle of a thought must stop it
 	main.flow.score = [0, 0]
 	main.ui.close_dialog()
@@ -43,6 +51,6 @@ func _init() -> void:
 	main.go_home()
 	for i in 60:
 		await process_frame
-	var ok: bool = main.state == main.State.MENU and main.ai.step == 0
+	var ok: bool = counted and main.state == main.State.MENU and main.ai.step == 0
 	print("home while thinking: ", "ok" if ok else "BAD")
 	quit(0 if ok else 1)

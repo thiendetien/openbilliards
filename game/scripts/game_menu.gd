@@ -47,6 +47,7 @@ func home() -> void:
 	v.add_child(UiKit.primary("Đấu với máy", versus, 320))
 	v.add_child(UiKit.button("Hai người chơi", hotseat, 320))
 	v.add_child(UiKit.button("Luyện tập", practice, 320))
+	v.add_child(UiKit.button("Thống kê", statistics, 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(home), 320))
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		v.add_child(UiKit.button("Thoát", func(): get_tree().quit(), 320))
@@ -121,6 +122,63 @@ func practice() -> void:
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(about)
 		grid.add_child(b)
+
+
+func statistics() -> void:
+	var v := _screen("Thống kê", home, 0.35, false)
+	v.add_child(UiKit.label("Các trận đấu với máy", 18, UiKit.DIM))
+	var top := UiKit.hbox(12)
+	v.add_child(top)
+	for f in [
+		["Tỉ lệ vào bi", Stats.rate("pots", "shots")],
+		["Tỉ lệ thắng trận", Stats.rate("won", "matches")],
+		["Dọn bàn một lượt", str(Stats.n("run_outs"))],
+		["Chuỗi thắng dài nhất", str(Stats.n("best_streak"))],
+	]:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UiKit.box(Color(1, 1, 1, 0.055), 12, Color.TRANSPARENT, 18))
+		card.custom_minimum_size = Vector2(228, 104)
+		var c := UiKit.vbox(0)
+		c.alignment = BoxContainer.ALIGNMENT_CENTER
+		c.add_child(UiKit.label(f[1], 40, UiKit.GOLD))
+		c.add_child(UiKit.label(f[0], 16, UiKit.DIM))
+		card.add_child(c)
+		top.add_child(card)
+	var cols := UiKit.hbox(48)
+	v.add_child(cols)
+	var racks := Stats.n("racks")
+	var games := [
+		["Trận thắng", "%d / %d" % [Stats.n("won"), Stats.n("matches")]],
+		["Ván thắng", "%d / %d" % [Stats.n("racks_won"), racks]],
+		["Chuỗi thắng hiện tại", str(Stats.n("streak"))],
+		["Phá rồi dọn luôn", str(Stats.n("break_runs"))],
+		["Nhiều bi nhất một lượt", str(Stats.n("best_run"))],
+		["Phá có bi vào lỗ", Stats.rate("break_pots", "breaks")],
+		["Lỗi mỗi ván", "%.1f" % (float(Stats.n("fouls")) / racks) if racks > 0 else "–"],
+	]
+	var levels := [["Thắng theo trình độ máy", ""]]
+	for i in AiPlayer.NAMES.size():
+		levels.append([AiPlayer.NAMES[i], "%d / %d" % [Stats.n("won_%d" % (i + 1)), Stats.n("matches_%d" % (i + 1))]])
+	for list in [games, levels]:
+		var col := UiKit.vbox(6)
+		cols.add_child(col)
+		for f in list:
+			var h := UiKit.hbox()
+			h.custom_minimum_size.x = 450
+			var l := UiKit.label(f[0], 18, UiKit.DIM)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(l)
+			h.add_child(UiKit.label(f[1], 18))
+			col.add_child(h)
+	var wipe := UiKit.button("Xóa thống kê", Callable(), 200, 46)
+	wipe.size_flags_horizontal = Control.SIZE_SHRINK_END
+	wipe.pressed.connect(func():   # the second press does it
+		if wipe.text == "Xóa thống kê":
+			wipe.text = "Bấm lần nữa để xóa"
+			return
+		Stats.reset()
+		statistics())
+	v.add_child(wipe)
 
 
 ## `kind`: "match", "free" practice or a "drill".
