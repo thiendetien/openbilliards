@@ -52,6 +52,7 @@ var watching := false          # the computer is at the table
 var practice: Practice
 var editor: LayoutEditor
 var replay: Replay
+var in_cup := false   # this match belongs to the cup under way (cup.gd)
 var stats: Stats   # null when the match does not count
 var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
 var _shot_theta := 0.0
@@ -193,6 +194,8 @@ func _ready() -> void:
 				"pause": menu.pause("free")
 				"drills": menu.practice()
 				"stats": menu.statistics()
+				"cups": menu.cups()
+				"bracket": menu.bracket()
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
@@ -601,6 +604,7 @@ func _apply_settings() -> void:
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
 	shoot_style = GameSettings.read("control/style")
 	show_stats = GameSettings.read("video/fps")
+	cue.dress(GameSettings.read("table/cue"))
 	aim_guide.changed()
 	stroke_pad.visible = shoot_style != "slider" and touch_ui
 	slider_box.visible = shoot_style == "slider"
@@ -971,7 +975,10 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_H:
 			help_label.visible = not help_label.visible
 		KEY_C:
-			_set_cloth((cloth_index + 1) % ClothPicker.COLORS.size())
+			var next := (cloth_index + 1) % ClothPicker.COLORS.size()
+			while not ClothPicker.unlocked(next):
+				next = (next + 1) % ClothPicker.COLORS.size()
+			_set_cloth(next)
 		KEY_T:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
 			GameSettings.write("control/style", shoot_style)
@@ -1157,6 +1164,7 @@ func _play(cfg: Dictionary) -> void:
 			_rerack()
 		return
 	flow = MatchFlow.new(sim)
+	in_cup = cfg["mode"] == "cup"
 	flow.race = cfg["race"]
 	flow.names = cfg["names"]
 	flow.ai = cfg.get("ai", [0, 0])
@@ -1212,6 +1220,7 @@ func _begin_turn(h: Hand) -> void:
 	_capture_mouse()
 	var was := watching
 	watching = flow.ai[flow.shooter()] > 0
+	cue.dress("ebony" if watching else GameSettings.read("table/cue"))
 	if watching:
 		state = State.AI
 		aim_guide.visible = false
@@ -1282,6 +1291,8 @@ func _settle() -> void:
 		stats.shot(mine, breaking, push, r)
 		if flow.match_winner() >= 0:
 			stats.match_over(flow.match_winner() == 0, flow.ai[1])
+	if in_cup and flow.match_winner() >= 0:
+		Cup.report(flow.score[0], flow.score[1])
 	_return_cue_ball()
 	_apply_samples(sim.rest_samples())
 	ui.board.queue_redraw()
@@ -1315,10 +1326,26 @@ func _rack_over(r: Dictionary) -> void:
 	}.get(r["by"], "")
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
 	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r))]
-	if flow.match_winner() >= 0:
+	if in_cup and flow.match_winner() >= 0:
+		var run := Cup.current()
+		var cup: String = Cup.CUPS[run["cup"]]["name"]
+		var title := "VÀO %s" % Cup.ROUNDS[run["round"]].to_upper()
+		if run.get("out", false):
+			title = "DỪNG BƯỚC Ở %s" % Cup.ROUNDS[run["round"]].to_upper()
+		elif Cup.finished():
+			title = "VÔ ĐỊCH %s" % cup.to_upper()
+			if Cup.wins(run["cup"]) == 1:
+				line += "\nPhần thưởng: %s (chọn trong Cài đặt)" % Cup.prizes(run["cup"])
+		ui.ask(title, line, [["Xem nhánh đấu", _to_bracket], again])
+	elif flow.match_winner() >= 0:
 		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])
 	else:
 		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], again, ["Về menu", go_home]])
+
+
+func _to_bracket() -> void:
+	go_home()
+	menu.bracket()
 
 
 func _rematch() -> void:

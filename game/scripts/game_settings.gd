@@ -18,6 +18,7 @@ const DEFAULTS := {
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/fps": false,
 	"table/cloth": "charcoal",
+	"table/cue": "ebony",
 	"match/race": 5,
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",

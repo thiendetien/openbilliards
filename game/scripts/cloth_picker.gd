@@ -18,6 +18,8 @@ const COLORS := [
 	["green", "Xanh lá", Color(0.045, 0.20, 0.13)],
 	["burgundy", "Đỏ mận", Color(0.225, 0.05, 0.07)],
 	["camel", "Vàng cát", Color(0.36, 0.285, 0.20)],
+	["purple", "Tím khói", Color(0.155, 0.085, 0.215)],   # cup prizes, see cup.gd
+	["teal", "Xanh ngọc", Color(0.02, 0.215, 0.225)],
 ]
 
 var _swatches: Array[Button] = []
@@ -36,6 +38,9 @@ func _ready() -> void:
 	for i in COLORS.size():
 		var b := Button.new()
 		b.text = COLORS[i][1]
+		if not unlocked(i):
+			b.text += "\n%s" % Cup.CUPS[Cup.giving("cloth", COLORS[i][0])]["name"]
+			b.disabled = true
 		b.custom_minimum_size = Vector2(150, 60)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
@@ -51,11 +56,13 @@ func select(index: int) -> void:
 	for i in _swatches.size():
 		var box := StyleBoxFlat.new()
 		var c: Color = COLORS[i][2]
+		if not unlocked(i):
+			c = c.darkened(0.5)
 		box.bg_color = Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)   # about how the lamp shows it
 		box.set_corner_radius_all(6)
 		box.set_border_width_all(3)
 		box.border_color = Color.WHITE if i == index else Color(1, 1, 1, 0.12)
-		for st in ["normal", "hover", "pressed"]:
+		for st in ["normal", "hover", "pressed", "disabled"]:
 			_swatches[i].add_theme_stylebox_override(st, box)
 
 
@@ -64,6 +71,10 @@ static func index_of(id: String) -> int:
 		if COLORS[i][0] == id:
 			return i
 	return 0
+
+
+static func unlocked(index: int) -> bool:
+	return Cup.owned("cloth", COLORS[index][0])
 
 
 static func load_choice() -> int:

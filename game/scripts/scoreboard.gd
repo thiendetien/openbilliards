@@ -5,7 +5,7 @@
 class_name Scoreboard
 extends Control
 
-const W := 620.0
+const W := 580.0
 const H := 50.0
 
 var flow: MatchFlow

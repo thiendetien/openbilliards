@@ -45,6 +45,7 @@ func home() -> void:
 	v.add_child(UiKit.label("Bida 9 bi mô phỏng", 18, UiKit.DIM))
 	v.add_child(_gap(10))
 	v.add_child(UiKit.primary("Đấu với máy", versus, 320))
+	v.add_child(UiKit.button("Giải đấu", cups, 320))
 	v.add_child(UiKit.button("Hai người chơi", hotseat, 320))
 	v.add_child(UiKit.button("Luyện tập", practice, 320))
 	v.add_child(UiKit.button("Thống kê", statistics, 320))
@@ -124,6 +125,119 @@ func practice() -> void:
 		grid.add_child(b)
 
 
+## The cups, or straight to the one under way.
+func cups() -> void:
+	if not Cup.current().is_empty() and not Cup.finished():
+		bracket()
+		return
+	var v := _screen("Giải đấu", home, 0.35, false)
+	v.add_child(UiKit.label("8 người, thua một trận là dừng. Vô địch để mở giải sau và nhận thưởng.", 18, UiKit.DIM))
+	for i in Cup.CUPS.size():
+		var c: Dictionary = Cup.CUPS[i]
+		var b := UiKit.button("", func():
+			Cup.enter(i)
+			bracket(), 900, 78)
+		b.disabled = not Cup.open(i)
+		b.modulate.a = 1.0 if Cup.open(i) else 0.5
+		var row := UiKit.hbox(16)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(row)
+		var col := UiKit.vbox(0)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(UiKit.label(c["name"], 22))
+		col.add_child(UiKit.label("Đua %d ván · chung kết gặp máy %s · thưởng %s" % [
+			c["race"], AiPlayer.NAMES[c["levels"][2] - 1], Cup.prizes(i)], 15, UiKit.DIM))
+		row.add_child(col)
+		var won := Cup.wins(i)
+		var state := "Vô địch %d lần" % won if won > 0 else ("Tham gia" if Cup.open(i) else "Thắng %s để mở" % Cup.CUPS[i - 1]["name"])
+		var s := UiKit.label(state, 17, UiKit.GOLD if Cup.open(i) else UiKit.DIM)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(s)
+		v.add_child(b)
+
+
+## The draw of the cup under way, or how the last one ended.
+func bracket() -> void:
+	var run := Cup.current()
+	if run.is_empty():
+		cups()
+		return
+	var cup: Dictionary = Cup.CUPS[run["cup"]]
+	var v := _screen(cup["name"], home, 0.35, false)
+	var cols := UiKit.hbox(28)
+	cols.custom_minimum_size = Vector2(960, 400)
+	v.add_child(cols)
+	for r in 3:
+		var col := UiKit.vbox(10)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(col)
+		col.add_child(UiKit.label(Cup.ROUNDS[r], 17, UiKit.DIM))
+		for k in 4 >> r:
+			var m: Array = run["rounds"][r][k] if r < run["rounds"].size() else []
+			var hold := CenterContainer.new()   # each match sits level with the two that feed it
+			hold.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			hold.add_child(_match_box(run, m))
+			col.add_child(hold)
+	if Cup.finished():
+		v.add_child(UiKit.label("Bạn dừng bước ở %s" % Cup.ROUNDS[run["round"]].to_lower() if run["out"] else "Bạn vô địch!", 22, UiKit.GOLD))
+		v.add_child(UiKit.primary("Các giải đấu", func():
+			Cup.leave()
+			cups()))
+		return
+	var foe := Cup.opponent()
+	var foot := UiKit.hbox(12)
+	v.add_child(foot)
+	var go := UiKit.primary("%s: gặp %s (%s)" % [Cup.ROUNDS[run["round"]], foe[0], AiPlayer.NAMES[foe[1] - 1]], func():
+		play.emit({
+			"mode": "cup", "race": cup["race"], "ai": [0, foe[1]],
+			"names": [GameSettings.read("match/name1"), foe[0]],
+		}))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(go)
+	_confirmed(foot, "Bỏ giải", func():
+		Cup.leave()
+		cups())
+
+
+func _match_box(run: Dictionary, m: Array) -> Control:
+	var box := PanelContainer.new()
+	var mine: bool = not m.is_empty() and m[0] == 0
+	box.add_theme_stylebox_override("panel", UiKit.box(Color(1, 1, 1, 0.055), 8, Color(UiKit.GOLD, 0.7) if mine else Color.TRANSPARENT, 12))
+	box.custom_minimum_size = Vector2(290, 70)
+	var col := UiKit.vbox(0)
+	box.add_child(col)
+	for side in 2:
+		var h := UiKit.hbox()
+		col.add_child(h)
+		var who := "…"
+		var score := ""
+		var lost := false
+		if not m.is_empty():
+			who = GameSettings.read("match/name1") if m[side] == 0 else run["people"][m[side]][0]
+			score = str(m[2 + side]) if m[2 + side] >= 0 else ""
+			lost = m[2 + side] < m[3 - side]
+		var l := UiKit.label(who, 18, UiKit.DIM if lost or m.is_empty() else Color.WHITE)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		h.add_child(UiKit.label(score, 18, UiKit.DIM if lost else UiKit.GOLD))
+	return box
+
+
+## A button that acts on its second press.
+func _confirmed(v: Container, text: String, act: Callable) -> void:
+	var b := UiKit.button(text, Callable(), 210, 46)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	b.pressed.connect(func():
+		if b.text == text:
+			b.text = "Bấm lần nữa"
+		else:
+			act.call())
+	v.add_child(b)
+
+
 func statistics() -> void:
 	var v := _screen("Thống kê", home, 0.35, false)
 	v.add_child(UiKit.label("Các trận đấu với máy", 18, UiKit.DIM))
@@ -170,15 +284,9 @@ func statistics() -> void:
 			h.add_child(l)
 			h.add_child(UiKit.label(f[1], 18))
 			col.add_child(h)
-	var wipe := UiKit.button("Xóa thống kê", Callable(), 200, 46)
-	wipe.size_flags_horizontal = Control.SIZE_SHRINK_END
-	wipe.pressed.connect(func():   # the second press does it
-		if wipe.text == "Xóa thống kê":
-			wipe.text = "Bấm lần nữa để xóa"
-			return
+	_confirmed(v, "Xóa thống kê", func():
 		Stats.reset()
 		statistics())
-	v.add_child(wipe)
 
 
 ## `kind`: "match", "free" practice or a "drill".
@@ -220,6 +328,29 @@ func settings(from: Callable) -> void:
 	pick.picked.connect(func(i):
 		pick.select(i)
 		cloth_picked.emit(i))
+	r.add_child(UiKit.label("Cơ của bạn", 18, UiKit.DIM))
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 10)
+	r.add_child(pad)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	for sep in ["h_separation", "v_separation"]:
+		grid.add_theme_constant_override(sep, 8)
+	pad.add_child(grid)
+	var group := ButtonGroup.new()
+	for d in CueStick.DESIGNS:
+		var b := UiKit.button(d[1], func():
+			GameSettings.write("table/cue", d[0])
+			settings_changed.emit(), 150, 52)
+		b.add_theme_font_size_override("font_size", 17)
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(GameSettings.read("table/cue") == d[0])
+		if not Cup.owned("cue", d[0]):
+			b.text += "\n%s" % Cup.CUPS[Cup.giving("cue", d[0])]["name"]
+			b.add_theme_font_size_override("font_size", 14)
+			b.disabled = true
+		grid.add_child(b)
 
 
 # ---- pieces -------------------------------------------------------------------

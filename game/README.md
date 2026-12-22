@@ -113,6 +113,13 @@ Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài ki�
 lưu ở `user://stats.cfg`. Tỉ lệ vào bi = số cú có bi vào lỗ hợp lệ / số cú đánh, không kể cú
 phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lượt đầu tiên mình đứng bàn.
 
+## Giải đấu
+
+`scripts/cup.gd`: năm giải loại trực tiếp 8 người (3 vòng), giải sau khó hơn và chỉ mở khi đã
+vô địch giải trước. Vô địch thì được cơ (`DESIGNS` trong `cue_stick.gd`) và nỉ (`cloth_picker.gd`),
+chỉ khác màu sắc, không đổi lực hay độ chính xác. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
+giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
+
 ## Test
 
 ```bash
@@ -121,10 +128,11 @@ godot --path game --script res://tests/match_test.gd   # một trận toàn cú 
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
 godot --headless --path game --script res://tests/stats_test.gd   # phép đếm thống kê
+godot --headless --path game --script res://tests/cup_test.gd     # nhánh đấu, mở giải, phần thưởng
 godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
-Ba test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).
-Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home` (`--ai=1..5` chọn cấp máy).
+Các test không ghi `--headless` cần mở cửa sổ (màu bi được vẽ lúc chạy).
+Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home|cups|bracket` (`--ai=1..5` chọn cấp máy).
 
 ## Cơ chế đánh bằng chuột — dựa trên đâu
 
