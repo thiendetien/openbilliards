@@ -101,6 +101,24 @@ impl Drop for Thinking {
     }
 }
 
+/// Everything a table is played with. The cushions are the ones the catalog
+/// measured for that table: the catalog's own default is an older model, kept
+/// there only so that old replays still work, and it banks far too long.
+fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimError> {
+    let catalog = pool_core::EquipmentCatalog::get();
+    let mut spec = pool_core::EquipmentSpec { table_id: table_id.into(), ..Default::default() };
+    if let Some(t) = catalog.table(table_id) {
+        spec.cushion_model_id = t.recommended_cushion_model_id.clone();
+    }
+    let mut kit = catalog.resolve(&spec)?;
+    // The kernel throws a ball that meets a rail even 0.1 mm off the cloth down at
+    // the slate, and from there over the rail. A cue raised 2 deg to clear the rail
+    // behind makes such hops, so let the cloth swallow the low ones.
+    kit.options.bt_min_bounce_height = 0.012;
+    kit.options.bb_hop_min_height = 0.005;
+    Ok(kit)
+}
+
 #[godot_api]
 impl IRefCounted for PoolSim {
     fn init(base: Base<RefCounted>) -> Self {
@@ -141,8 +159,7 @@ impl PoolSim {
     /// Returns "" or the kernel's error.
     #[func]
     fn new_rack_on(&mut self, table_id: GString, seed: i64) -> GString {
-        let spec = pool_core::EquipmentSpec { table_id: table_id.to_string(), ..Default::default() };
-        match pool_core::EquipmentCatalog::get().resolve(&spec) {
+        match equip(&table_id.to_string()) {
             Ok(r) => {
                 self.system = Some(r.nine_ball_rack(seed as u64));
                 self.options = r.options;

@@ -4,14 +4,13 @@
 
 use std::sync::atomic::AtomicBool;
 
-use pool_core::{simulate, EquipmentCatalog, EquipmentSpec, MotionState, SimOptions, SystemState};
+use pool_core::{simulate, MotionState, SimOptions, SystemState};
 
 use crate::ai::{think, Goal, Hand, Level, Task, LEVELS};
-use crate::{layout, rest_state};
+use crate::{equip, layout, rest_state};
 
 fn rack(seed: u64) -> (SystemState, SimOptions) {
-    let spec = EquipmentSpec { table_id: "pool_pro_9ft".into(), ..Default::default() };
-    let r = EquipmentCatalog::get().resolve(&spec).unwrap();
+    let r = equip("pool_pro_9ft").unwrap();
     (r.nine_ball_rack(seed), r.options)
 }
 
