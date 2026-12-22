@@ -166,3 +166,9 @@ func _draw() -> void:
 	draw_string(f, Vector2(0, 16), "KÉO CƠ", HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 1, 1, 0.8))
 	if _last_speed > 0.0:
 		draw_string(f, Vector2(0, size.y - 10), "%.1f m/s" % _last_speed, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 1, 1, 0.8))
+
+
+## Put the cue down without a strike, whatever the hand is doing.
+func cancel() -> void:
+	_active = false
+	_set_pull(0.0)

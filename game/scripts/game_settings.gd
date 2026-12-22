@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# game_settings.gd — what the player chose, kept in user://settings.cfg, and the
+# graphics levels. Keys are "section/name".
+class_name GameSettings
+extends RefCounted
+
+const PATH := "user://settings.cfg"
+const DEFAULTS := {
+	"sound/volume": 0.8,
+	"control/aim": 1.0,            # × mouse / finger aiming speed
+	"control/stroke": 1.4,         # × hand speed → cue speed
+	"control/style": "stroke",     # stroke | drag | slider
+	"video/graphics": "auto",      # auto | low | medium | high
+	"video/auto_level": "",        # what "auto" settled on for this device
+	"video/fps": false,
+	"table/cloth": "charcoal",
+	"match/race": 5,
+	"match/name1": "Người chơi 1",
+	"match/name2": "Người chơi 2",
+}
+const LEVELS := ["low", "medium", "high"]
+
+static var _cfg: ConfigFile
+
+
+static func _file() -> ConfigFile:
+	if _cfg == null:
+		_cfg = ConfigFile.new()
+		_cfg.load(PATH)   # a missing file just leaves the defaults
+	return _cfg
+
+
+static func read(key: String) -> Variant:
+	var k := key.split("/")
+	return _file().get_value(k[0], k[1], DEFAULTS.get(key))
+
+
+static func write(key: String, value: Variant) -> void:
+	var k := key.split("/")
+	_file().set_value(k[0], k[1], value)
+	_file().save(PATH)
+
+
+static func apply_volume() -> void:
+	var v: float = read("sound/volume")
+	AudioServer.set_bus_mute(0, v < 0.01)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v / 0.64, 0.0001)))   # 0.8 = as mixed
+
+
+static func mobile() -> bool:
+	return OS.has_feature("mobile")
+
+
+## The level in force: the player's choice, or what suits this device.
+static func level() -> String:
+	var g: String = read("video/graphics")
+	if g != "auto":
+		return g
+	var a: String = read("video/auto_level")
+	return a if a in LEVELS else ("medium" if mobile() else "high")
+
+
+static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) -> void:
+	var n := LEVELS.find(level())
+	# a phone's pixels are tiny: it can render below native; a PC supersamples
+	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if mobile() else [0.75, 1.0, 1.5])[n]
+	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
+	env.glow_enabled = n > 0
+	lamp.light.shadow_enabled = n > 0
+
+
+## "auto" is too heavy here: one level down, remembered. False at the bottom.
+static func step_down() -> bool:
+	var n := LEVELS.find(level())
+	if read("video/graphics") != "auto" or n == 0:
+		return false
+	write("video/auto_level", LEVELS[n - 1])
+	return true

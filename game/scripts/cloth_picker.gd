@@ -1,13 +1,12 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # cloth_picker.gd — the cloth colours on offer, and the swatch panel that picks
-# one. The choice is remembered in user://settings.cfg.
+# one. The choice is remembered (GameSettings).
 class_name ClothPicker
 extends PanelContainer
 
 signal picked(index: int)
 
-const SETTINGS := "user://settings.cfg"
 # id (saved), name shown, albedo. Dark charcoal first: the default.
 const COLORS := [
 	["charcoal", "Đen than", Color(0.125, 0.128, 0.135)],
@@ -68,13 +67,8 @@ static func index_of(id: String) -> int:
 
 
 static func load_choice() -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)   # a missing file just leaves the default
-	return index_of(str(cfg.get_value("table", "cloth", COLORS[0][0])))
+	return index_of(GameSettings.read("table/cloth"))
 
 
 static func save_choice(index: int) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
-	cfg.set_value("table", "cloth", COLORS[index][0])
-	cfg.save(SETTINGS)
+	GameSettings.write("table/cloth", COLORS[index][0])

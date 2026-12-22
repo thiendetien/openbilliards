@@ -24,8 +24,8 @@
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
-# PLACE: ball in hand · WAIT: a question or a result is on screen
-enum State { AIM, PLAYBACK, PLACE, WAIT }
+# MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen
+enum State { AIM, PLAYBACK, PLACE, WAIT, MENU }
 enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
@@ -37,7 +37,7 @@ var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
 var cloth_index := 0           # into ClothPicker.COLORS
-var cloth_picker: ClothPicker
+var env: Environment
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
@@ -48,6 +48,9 @@ var table_len := 2.54
 var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
 var ui: GameUi
+var menu: GameMenu
+var hud_layer: CanvasLayer
+var _slow_for := 0.0           # seconds spent below a playable frame rate
 var hand := Hand.NONE          # the shooter may still move the cue ball
 var _place_want := Vector2.ZERO
 var ball_base: Array[Quaternion] = []   # how each ball lay when the current shot began
@@ -78,11 +81,12 @@ var _shot_phi := 0.0            # the stroke as it actually struck
 var _shot_a := 0.0
 var _shot_b := 0.0
 var last_shot_text := ""
-var shoot_style := "stroke"   # "stroke": pull back + push (sim) · "drag": pull back + release (easy)
+# "stroke": pull back + push (sim) · "drag": pull back + release (easy) · "slider": power bar + button
+var shoot_style := "stroke"
+var aim_sens := 1.0
 var _hint := ""
 var _hint_until := 0.0
 var _stroking := false
-var stroke_mode := true      # true: stroke pad, false: power slider + button
 var pull := 0.0
 var follow_t := -1.0         # >= 0 while the strike follow-through animates
 var cam: Camera3D
@@ -96,7 +100,7 @@ var spin_widget: SpinWidget
 var elev_slider: VSlider
 var stroke_pad: StrokePad
 var slider_box: HBoxContainer
-var mode_btn: Button
+var rerack_btn: Button
 var view_btn: Button
 var args := {}
 var shot_count := 0
@@ -125,8 +129,6 @@ func _ready() -> void:
 	# --cloth=id (debug) wins over the remembered choice
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
 	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], model == null)
-	if not (OS.has_feature("mobile") or args.has("touch")):
-		get_viewport().scaling_3d_scale = 1.5   # PC: supersample, smooth ball edges
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
@@ -145,8 +147,7 @@ func _ready() -> void:
 	elev_slider.value = elev_deg
 	if args.has("overview"):
 		_set_aim_view(false)
-	if not touch_ui and not args.has("screenshot"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_apply_settings()
 	_aim_changed()
 	cam.global_transform = _cam_goal()
 
@@ -158,8 +159,19 @@ func _ready() -> void:
 		phi = PI * 0.5
 		_fire(power)
 		return
-	if args.get("mode", "hotseat") == "hotseat":
-		start_match(MatchFlow.new(sim))
+	match args.get("mode", "practice" if args.has("screenshot") else ""):
+		"":
+			go_home()
+		"practice":
+			_play({"mode": "practice"})
+		"hotseat":
+			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
+		_:   # debug: --mode=home|setup|settings|pause shows that screen
+			go_home()
+			match args["mode"]:
+				"setup": menu.hotseat()
+				"settings": menu.settings(menu.home)
+				"pause": menu.pause(true)
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
@@ -283,8 +295,9 @@ func _material_for(name: String) -> Material:
 
 
 func _build_env() -> void:
-	var env := WorldEnvironment.new()
+	var world := WorldEnvironment.new()
 	var e := Environment.new()
+	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.035, 0.032, 0.03)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -302,8 +315,8 @@ func _build_env() -> void:
 	e.glow_enabled = true
 	e.glow_intensity = 0.25
 	e.glow_hdr_threshold = 1.4
-	env.environment = e
-	add_child(env)
+	world.environment = e
+	add_child(world)
 
 	# soft overhead fill (no shadows): lifts the whole table evenly
 	var fill := DirectionalLight3D.new()
@@ -383,20 +396,11 @@ func _build_aim_line() -> void:
 
 
 # ---- HUD ------------------------------------------------------------------
-func _button(text: String, cb: Callable, w := 120) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(w, 56)
-	b.add_theme_font_size_override("font_size", 18)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(cb)
-	return b
-
-
 func _build_hud() -> void:
 	touch_ui = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or args.has("touch")
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	hud_layer = layer
 	hud = Label.new()
 	hud.offset_left = 16
 	hud.offset_top = 12
@@ -407,8 +411,18 @@ func _build_hud() -> void:
 	layer.add_child(hud)
 	ui = GameUi.new()
 	add_child(ui)
+	menu = GameMenu.new()
+	add_child(menu)
+	menu.play.connect(_play)
+	menu.resume.connect(_resume)
+	menu.quit_to_home.connect(go_home)
+	menu.settings_changed.connect(_apply_settings)
+	menu.cloth_picked.connect(_set_cloth)
+	menu.rerack.connect(func():
+		_resume()
+		_rerack())
 
-	# top-right: view / mode / re-rack
+	# top-right: view / re-rack (practice) / menu
 	var top := HBoxContainer.new()
 	top.anchor_left = 1.0
 	top.anchor_right = 1.0
@@ -418,24 +432,13 @@ func _build_hud() -> void:
 	top.offset_bottom = 68
 	top.alignment = BoxContainer.ALIGNMENT_END
 	top.add_theme_constant_override("separation", 8)
+	top.theme = UiKit.theme()
 	layer.add_child(top)
-	view_btn = _button("Toàn bàn", func(): _set_aim_view(not aim_view))
+	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 110, 50)
 	top.add_child(view_btn)
-	mode_btn = _button("Thanh lực", func(): _set_stroke_mode(not stroke_mode))
-	top.add_child(mode_btn)
-	top.add_child(_button("Màu nỉ", func(): cloth_picker.visible = not cloth_picker.visible, 100))
-	top.add_child(_button("Xếp lại", _rerack, 100))
-	cloth_picker = ClothPicker.new()
-	cloth_picker.anchor_left = 1.0
-	cloth_picker.anchor_right = 1.0
-	cloth_picker.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	cloth_picker.offset_left = -16
-	cloth_picker.offset_right = -16
-	cloth_picker.offset_top = 78
-	cloth_picker.visible = args.has("clothpanel")   # debug: screenshot the panel
-	layer.add_child(cloth_picker)
-	cloth_picker.select(cloth_index)
-	cloth_picker.picked.connect(_set_cloth)
+	rerack_btn = UiKit.button("Xếp lại", _rerack, 90, 50)
+	top.add_child(rerack_btn)
+	top.add_child(UiKit.button("Menu", _pause, 80, 50))
 
 	# bottom-left: cue-ball face + elevation
 	var spin_box := HBoxContainer.new()
@@ -521,8 +524,8 @@ func _build_hud() -> void:
 	ps.focus_mode = Control.FOCUS_NONE
 	ps.value_changed.connect(func(v): power = v)
 	slider_box.add_child(ps)
-	slider_box.add_child(_button("ĐÁNH", func(): _fire(power), 130))
-	_set_stroke_mode(stroke_mode)
+	slider_box.theme = UiKit.theme()
+	slider_box.add_child(UiKit.primary("ĐÁNH", func(): _fire(power), 130))
 
 	help_label = Label.new()
 	help_label.text = "\n".join([
@@ -540,8 +543,8 @@ func _build_hud() -> void:
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
 		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
-		"C: đổi màu nỉ (hoặc Esc rồi bấm nút Màu nỉ)",
-		"Tab: toàn bàn   ·   Esc: hiện chuột   ·   H: ẩn / hiện bảng này",
+		"C: đổi màu nỉ",
+		"Tab: toàn bàn   ·   Esc: menu tạm dừng   ·   H: ẩn / hiện bảng này",
 	])
 	help_label.position = Vector2(16, 72)
 	help_label.add_theme_font_size_override("font_size", 17)
@@ -550,7 +553,6 @@ func _build_hud() -> void:
 	layer.add_child(help_label)
 	# PC plays with the mouse alone: the touch widgets stay for phones/tablets
 	if not touch_ui:
-		stroke_pad.visible = false
 		spin_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		elev_slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -558,16 +560,20 @@ func _build_hud() -> void:
 func _set_cloth(index: int) -> void:
 	cloth_index = index
 	TableBuilder.set_cloth_color(ClothPicker.COLORS[index][2])
-	cloth_picker.select(index)
 	ClothPicker.save_choice(index)
 	_flash("Màu nỉ: " + ClothPicker.COLORS[index][1])
 
 
-func _set_stroke_mode(on: bool) -> void:
-	stroke_mode = on
-	stroke_pad.visible = on and touch_ui
-	slider_box.visible = not on
-	mode_btn.text = "Thanh lực" if on else "Kéo cơ"
+## Bring everything in line with GameSettings.
+func _apply_settings() -> void:
+	GameSettings.apply_volume()
+	GameSettings.apply_graphics(get_viewport(), env, lamp)
+	aim_sens = GameSettings.read("control/aim")
+	stroke_pad.sensitivity = GameSettings.read("control/stroke")
+	shoot_style = GameSettings.read("control/style")
+	show_stats = GameSettings.read("video/fps")
+	stroke_pad.visible = shoot_style != "slider" and touch_ui
+	slider_box.visible = shoot_style == "slider"
 
 
 func _set_aim_view(on: bool) -> void:
@@ -639,7 +645,9 @@ func _fire(speed: float) -> void:
 func _process(delta: float) -> void:
 	if hud == null:
 		return
-	if state == State.PLAYBACK:
+	if state == State.PLAYBACK and menu.is_open():
+		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
+	elif state == State.PLAYBACK:
 		t += delta
 		var dur: float = sim.duration()
 		var s: PackedFloat64Array = sim.sample(min(t, dur))
@@ -651,12 +659,15 @@ func _process(delta: float) -> void:
 		if args.has("screenshot") and t > float(args.get("shot_at", "1.2")):
 			_save_screenshot(args["screenshot"])
 
+	_watch_speed(delta)
 	_pose_cue(delta)
 	# seen from above, the lamp would hide the table
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
+	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
+	rerack_btn.visible = flow == null
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
@@ -668,8 +679,22 @@ func _process(delta: float) -> void:
 		Engine.get_frames_per_second(),
 		"ĐANG CHẠY" if state == State.PLAYBACK else _mode_hint(),
 		_theta_deg(), floor_note, spin_a, spin_b,
-		("" if stroke_mode else "   |   lực %.1f m/s" % power),
+		("" if shoot_style != "slider" else "   |   lực %.1f m/s" % power),
 	]
+
+
+## "Tự động" graphics: a device that cannot keep up drops one level.
+func _watch_speed(delta: float) -> void:
+	# (a hitch — a load, a dragged window — is not a slow device)
+	if delta < 1.0 / 45.0 or delta > 0.25:
+		_slow_for = maxf(_slow_for - delta, 0.0)
+		return
+	_slow_for += delta
+	if _slow_for > 4.0:
+		_slow_for = 0.0
+		if GameSettings.step_down():
+			_apply_settings()
+			_flash("Tự giảm đồ họa cho mượt")
 
 
 ## Summed speed of the balls moving on the cloth between two playback frames.
@@ -797,7 +822,7 @@ func _mode_hint() -> String:
 		if touch_ui:
 			return "ĐẶT BI CÁI (%s): kéo bi, rồi bấm Đặt xong" % where
 		return "ĐẶT BI CÁI (%s): rê chuột, bấm chuột trái để đặt" % where
-	if state == State.WAIT:
+	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
 		return "TOÀN BÀN (Tab để về góc cơ)"
@@ -808,7 +833,9 @@ func _mode_hint() -> String:
 
 
 func _cam_goal() -> Transform3D:
-	if aim_view and state != State.PLACE and not ball_nodes.is_empty():
+	if state == State.MENU:
+		cam_yaw += get_process_delta_time() * 0.06
+	if aim_view and state != State.PLACE and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
@@ -829,6 +856,12 @@ func _cam_goal() -> Transform3D:
 
 # ---- input ------------------------------------------------------------------
 func _unhandled_input(ev: InputEvent) -> void:
+	if menu == null:
+		return
+	if menu.is_open():
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
+			menu.back()
+		return
 	if ev is InputEventKey:
 		_on_key(ev)
 		return
@@ -870,7 +903,7 @@ func _on_key(ev: InputEventKey) -> void:
 		return
 	match ev.keycode:
 		KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_pause()
 		KEY_TAB:
 			_set_aim_view(not aim_view)
 		KEY_H:
@@ -879,12 +912,16 @@ func _on_key(ev: InputEventKey) -> void:
 			_set_cloth((cloth_index + 1) % ClothPicker.COLORS.size())
 		KEY_T:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
+			GameSettings.write("control/style", shoot_style)
+			_apply_settings()
 			_flash("Kiểu đánh: " + ("KÉO-THẢ (kéo về rồi thả chuột)" if shoot_style == "drag" else "ĐẨY CƠ (kéo về rồi đẩy ra)"))
 		KEY_BRACKETLEFT:
 			stroke_pad.sensitivity = max(0.5, stroke_pad.sensitivity - 0.1)
+			GameSettings.write("control/stroke", stroke_pad.sensitivity)
 			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
 		KEY_BRACKETRIGHT:
 			stroke_pad.sensitivity = min(3.0, stroke_pad.sensitivity + 0.1)
+			GameSettings.write("control/stroke", stroke_pad.sensitivity)
 			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
 		KEY_LEFT:
 			phi += deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
@@ -897,7 +934,7 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_DOWN:
 			elev_slider.value = max(0.0, elev_slider.value - 1.0)
 		KEY_SPACE:
-			if not stroke_mode:
+			if shoot_style == "slider":
 				_fire(power)
 		KEY_B:
 			_toggle_place()
@@ -913,7 +950,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
-				phi -= r.x * 0.0025
+				phi -= r.x * 0.0025 * aim_sens
 				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 				_aim_changed()
 			else:
@@ -959,13 +996,13 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if state == State.AIM:
 		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
-		phi -= r.x * k
+		phi -= r.x * k * aim_sens
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 
 
 func _begin_stroke() -> void:
-	if stroke_pad == null or state != State.AIM or _stroking:   # (input can arrive before the HUD exists)
+	if stroke_pad == null or state != State.AIM or _stroking or shoot_style == "slider":   # (input can arrive before the HUD exists)
 		return
 	_stroking = true
 	_stroke_acc = 0.0
@@ -1029,9 +1066,50 @@ func _aim_at(screen: Vector2) -> void:
 
 
 # ---- match ------------------------------------------------------------------
-func start_match(f: MatchFlow) -> void:
-	flow = f
+func _play(cfg: Dictionary) -> void:
+	menu.close()
+	hud_layer.visible = true
+	cam_yaw = PI * 0.5
+	flow = null
+	if cfg["mode"] == "practice":
+		ui.board.show_flow(null)
+		_capture_mouse()
+		state = State.AIM
+		_rerack()
+		return
+	flow = MatchFlow.new(sim)
+	flow.race = cfg["race"]
+	flow.names = cfg["names"]
 	_start_rack()
+
+
+func go_home() -> void:
+	sound.stop()
+	flow = null
+	state = State.MENU
+	hud_layer.visible = false
+	aim_line.visible = false
+	follow_t = -1.0
+	ui.close_dialog()
+	ui.board.show_flow(null)
+	_fresh_rack()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.home()
+
+
+func _pause() -> void:
+	if state == State.MENU or ui.dialog_open():
+		return
+	_stroking = false
+	stroke_pad.cancel()
+	pull = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.pause(flow == null)
+
+
+func _resume() -> void:
+	menu.close()
+	_capture_mouse()
 
 
 func _start_rack() -> void:
@@ -1106,9 +1184,9 @@ func _rack_over(r: Dictionary) -> void:
 	}.get(r["by"], "")
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
 	if flow.match_winner() >= 0:
-		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch]])
+		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch], ["Về menu", go_home]])
 	else:
-		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack]])
+		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], ["Về menu", go_home]])
 
 
 func _rematch() -> void:
@@ -1219,8 +1297,7 @@ func _place_at(p: Vector2) -> void:
 # ---- self-test: drive the PC stroke with synthetic input ----------------------
 func _selftest() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if args.has("drag"):
-		shoot_style = "drag"
+	shoot_style = "drag" if args.has("drag") else "stroke"
 	await get_tree().process_frame
 	var phi0 := phi
 	_inject_motion(Vector2(40, 0))          # aim moves with mouse X
