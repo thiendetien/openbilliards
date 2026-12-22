@@ -7,7 +7,7 @@
 #   blender --background --factory-startup --python tools/blender/build_table_modern.py
 #
 # Our own design (no brand, no logo): dark rail caps with inlaid diamonds,
-# light satin corner/side castings with U-shaped pocket slots, a white body
+# satin corner/side castings with U-shaped pocket slots, a metal strip, a body
 # with rounded corners on a tapered pedestal and a floor plate.
 #
 # Units: metres, Blender Z-up, KERNEL coordinates (origin at the table centre,
@@ -304,6 +304,7 @@ def main():
     m_body = material("BS_Body", (0.90, 0.90, 0.89), 0.22)
     m_ped = material("BS_Pedestal", (0.86, 0.86, 0.85), 0.28)
     m_pocket = material("BS_Pocket", (0.015, 0.015, 0.015), 0.55)
+    m_trim = material("BS_Trim", (0.8, 0.8, 0.82), 0.15, 1.0)
     m_dia = material("BS_Diamond", (0.93, 0.93, 0.95), 0.2, 0.3)
 
     # --- pocket cutters: union of the pocket circle and both facing strips --
@@ -348,7 +349,13 @@ def main():
     # castings stand a hair proud of the rails, like a separate metal part
     castings.location.z += 0.0008
 
-    # --- body: white shell under the cap, hollow over the bed -----------
+    # --- polished metal strip round the table, under the edge of the cap ----
+    trim = slab("Trim", rounded_rect(ox + 0.0025, oy + 0.0025, CORNER_R + 0.0025), rail_top - CAP_T - 0.007, rail_top - CAP_T + 0.003)
+    core = slab("core", rounded_rect(ox - 0.006, oy - 0.006, CORNER_R - 0.006), -1.0, 1.0)
+    boolean(trim, core, "DIFFERENCE")
+    remove(core)
+
+    # --- body: shell under the cap, hollow over the bed -----------
     body = slab("Body", rounded_rect(ox - BODY_INSET, oy - BODY_INSET, CORNER_R - BODY_INSET),
                 BODY_BOTTOM, rail_top - CAP_T, m_body)
     hollow = slab("hollow", rect(-ix - 0.001, -iy - 0.001, ix + 0.001, iy + 0.001), -0.04, 1.0)
@@ -445,10 +452,10 @@ def main():
 
     for o in (cutter, region, inner, hollow):
         remove(o)
-    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body)):
+    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim)):
         one_material(o, mt)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015)):
-        bevel(o, w)
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045)):
+        bevel(o, w, 5 if o == trim else 2)
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
     for o in (body, cups_ob, pedestal):

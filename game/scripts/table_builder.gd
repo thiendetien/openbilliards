@@ -62,9 +62,23 @@ static func _twill() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+static var _shell := {}          # what (see table.gdshader): material
+
+
+## Wood, castings, metal strip or body of the table.
+static func shell(what: int) -> ShaderMaterial:
+	if not _shell.has(what):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/table.gdshader")
+		m.set_shader_parameter("what", what)
+		m.set_shader_parameter("grain", CueStick.grain())
+		_shell[what] = m
+	return _shell[what]
+
+
 ## The cue's shadow on the cloth; Vector3.INF = there is no cue.
 static func set_cue(tip: Vector3, butt: Vector3) -> void:
-	for m in [_cloth, _cushion_cloth]:
+	for m in [_cloth, _cushion_cloth] + _shell.values():
 		m.set_shader_parameter("cue_tip", tip if tip != Vector3.INF else Vector3(0, 100, 0))
 		m.set_shader_parameter("cue_butt", butt if tip != Vector3.INF else Vector3(0, 100, 1))
 

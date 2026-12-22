@@ -77,6 +77,13 @@ var _tint := Color(0.3, 0.3, 0.3)
 
 
 func _ready() -> void:
+	_cues["break"] = _turn(BREAK_CUE)
+	_cues["jump"] = _turn(JUMP_CUE)
+	dress(DESIGNS[0][0])
+
+
+## Streaks for every wooden thing: x across the grain, y along it.
+static func grain() -> NoiseTexture2D:
 	if _grain == null:
 		var noise := FastNoiseLite.new()
 		noise.frequency = 0.035
@@ -87,9 +94,7 @@ func _ready() -> void:
 		_grain.generate_mipmaps = true
 		_grain.width = 512                 # across the grain
 		_grain.height = 64                 # along it: drawn out into streaks
-	_cues["break"] = _turn(BREAK_CUE)
-	_cues["jump"] = _turn(JUMP_CUE)
-	dress(DESIGNS[0][0])
+	return _grain
 
 
 ## One lathe-turned surface along local +Z, tip at z = 0.
@@ -129,7 +134,7 @@ func _turn(pieces: Array, front := MAPLE, veneer := STEEL) -> MeshInstance3D:
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/cue.gdshader")
-	m.set_shader_parameter("grain", _grain)
+	m.set_shader_parameter("grain", grain())
 	m.set_shader_parameter("front", front)
 	m.set_shader_parameter("veneer", veneer)
 	m.set_shader_parameter("cloth_tint", _tint)

@@ -287,30 +287,15 @@ func _restyle(node: Node) -> void:
 func _material_for(name: String) -> Material:
 	match name:
 		"BS_Rail":
-			var noise := FastNoiseLite.new()
-			noise.frequency = 0.02
-			var tex := NoiseTexture2D.new()
-			tex.width = 1024
-			tex.height = 32          # stretched: brushed grain
-			tex.seamless = true
-			tex.noise = noise
-			var g := Gradient.new()
-			g.set_color(0, Color(0.035, 0.035, 0.04))
-			g.set_color(1, Color(0.11, 0.11, 0.12))
-			tex.color_ramp = g
-			var m := StandardMaterial3D.new()
-			m.albedo_texture = tex
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(1.5, 1.5, 1.5)
-			m.metallic = 0.35
-			m.roughness = 0.42
-			return m
+			return TableBuilder.shell(0)
 		"BS_Casting":
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.78, 0.79, 0.81)
-			m.metallic = 0.9
-			m.roughness = 0.3
-			return m
+			return TableBuilder.shell(1)
+		"BS_Trim":
+			return TableBuilder.shell(2)
+		"BS_Body":
+			return TableBuilder.shell(3)
+		"BS_Pedestal":
+			return TableBuilder.shell(4)
 		"BS_Pocket":
 			var m := StandardMaterial3D.new()
 			m.albedo_color = Color(0.012, 0.012, 0.012)
@@ -322,13 +307,6 @@ func _material_for(name: String) -> Material:
 			m.albedo_color = Color(0.92, 0.92, 0.95)
 			m.roughness = 0.2
 			m.metallic = 0.3
-			return m
-		"BS_Body", "BS_Pedestal":
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.9, 0.9, 0.89)
-			m.roughness = 0.3
-			m.clearcoat_enabled = true
-			m.clearcoat = 0.7
 			return m
 	return null
 
