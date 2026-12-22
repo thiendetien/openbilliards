@@ -18,7 +18,7 @@ const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
 const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
-const CUSHION_UNDERCUT := 0.006
+const CUSHION_UNDERCUT := 0.006 # its foot stands this far back; less than any jaw radius, or it folds [m]
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
@@ -88,11 +88,11 @@ static func _mat(color: Color, rough := 0.85) -> StandardMaterial3D:
 # --- cushion profile ----------------------------------------------------------
 # Points are Vector2(d, z): d = distance BEHIND the nose line, z up.
 
-## The front of the rubber: `cut` back at the cloth, the nose exactly at the
+## The front of the rubber: undercut below the nose, the nose exactly at the
 ## kernel's height, then a tight turn into the flat top. Returns [points, normals].
-static func cushion_profile(nose_h: float, cut: float) -> Array:
-	var under := Vector2(-nose_h, -cut).normalized()
-	var pts: Array[Vector2] = [Vector2(cut, 0.0), Vector2(0.0, nose_h)]
+static func cushion_profile(nose_h: float) -> Array:
+	var under := Vector2(-nose_h, -CUSHION_UNDERCUT).normalized()
+	var pts: Array[Vector2] = [Vector2(CUSHION_UNDERCUT, 0.0), Vector2(0.0, nose_h)]
 	var normals: Array[Vector2] = [under, (under + Vector2.LEFT).normalized()]
 	for i in range(1, 6):
 		var n := Vector2.from_angle(PI - PI * 0.5 * i / 5.0)
@@ -127,8 +127,10 @@ static func _cut(poly: PackedVector2Array, holes: Array) -> Array:
 	return pieces
 
 
-## extrude 2-D polygons (kernel XY) from z0 to z1 into `st`
-static func _extrude(st: SurfaceTool, polys: Array, z0: float, z1: float) -> void:
+## extrude 2-D polygons (kernel XY) from z0 to z1 into `st`, the upright sides into
+## `walls` when given
+static func _extrude(st: SurfaceTool, polys: Array, z0: float, z1: float, walls: SurfaceTool = null) -> void:
+	var side := walls if walls else st
 	for poly in polys:
 		var idx := Geometry2D.triangulate_polygon(poly)
 		for i in range(0, idx.size(), 3):
@@ -140,8 +142,8 @@ static func _extrude(st: SurfaceTool, polys: Array, z0: float, z1: float) -> voi
 		for i in n:
 			var a: Vector2 = poly[i]
 			var b: Vector2 = poly[(i + 1) % n]
-			st.add_vertex(Vector3(a.x, a.y, z0)); st.add_vertex(Vector3(b.x, b.y, z0)); st.add_vertex(Vector3(b.x, b.y, z1))
-			st.add_vertex(Vector3(a.x, a.y, z0)); st.add_vertex(Vector3(b.x, b.y, z1)); st.add_vertex(Vector3(a.x, a.y, z1))
+			side.add_vertex(Vector3(a.x, a.y, z0)); side.add_vertex(Vector3(b.x, b.y, z0)); side.add_vertex(Vector3(b.x, b.y, z1))
+			side.add_vertex(Vector3(a.x, a.y, z0)); side.add_vertex(Vector3(b.x, b.y, z1)); side.add_vertex(Vector3(a.x, a.y, z1))
 
 
 static func _commit(st: SurfaceTool, parent: Node3D, mat: Material) -> MeshInstance3D:
@@ -185,10 +187,16 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var bst := SurfaceTool.new()
 	bst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bst.set_smooth_group(-1)   # flat normals: no shading bleed across big triangles
+	var wst := SurfaceTool.new()   # inside the pockets the bed is as black and as deep as the liners
+	wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	wst.set_smooth_group(-1)
 	var bx := inner_w * 0.5 + 0.004
 	var by := inner_l * 0.5 + 0.004
-	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.04, 0.0)
+	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.17, 0.0, wst)
 	_commit(bst, parent, _cloth)
+	var dark := _mat(Color(0.012, 0.012, 0.012), 0.7)
+	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_commit(wst, parent, dark)
 
 	# 2) cushions: one continuous rubber strip per rail, swept along the
 	# kernel's nose polyline facing -> jaw arc -> rail -> jaw arc -> facing (the
@@ -301,7 +309,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector
 
 ## For every main rail segment: the nose polyline from one pocket facing's free
 ## end, around the jaw arc, along the rail, around the other jaw, to the other
-## facing's free end. Returns [{pts, p1, p2, out_main}].
+## facing's free end. Returns [{pts, p1, out_main}].
 static func _rail_chains(table: Dictionary) -> Array:
 	var segs: Array = []
 	for sg in table["linear"]:
@@ -340,9 +348,8 @@ static func _rail_chains(table: Dictionary) -> Array:
 		var head: Array = extend.call(p1)
 		var tail: Array = extend.call(p2)
 		tail.reverse()
-		var inn := (p2 - p1).normalized() * 0.1   # over this the undercut fades to the upright facings
-		var chain: Array = head + [p1, p1 + inn, p2 - inn, p2] + tail
-		chains.append({"pts": chain, "p1": p1, "p2": p2, "out_main": Vector2((p2 - p1).y, -(p2 - p1).x).normalized()})
+		var chain: Array = head + [p1, p2] + tail
+		chains.append({"pts": chain, "p1": p1, "out_main": Vector2((p2 - p1).y, -(p2 - p1).x).normalized()})
 	return chains
 
 
@@ -361,23 +368,20 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 	var n := P.size()
 	if n < 2:
 		return
-	var upright := cushion_profile(nose_h, 0.0)
-	var undercut := cushion_profile(nose_h, CUSHION_UNDERCUT)
-	var m: int = upright[0].size()
+	var prof := cushion_profile(nose_h)
+	var pts: Array[Vector2] = prof[0]
+	var normals: Array[Vector2] = prof[1]
+	var m := pts.size()
 	var p1: Vector2 = chain["p1"]
-	var p2: Vector2 = chain["p2"]
 	var om: Vector2 = chain["out_main"]
 	var rings: Array = []
 	var outs: Array = []
-	var bends: Array = []
 	var backs: Array[Vector3] = []
 	for i in n:
 		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
 		var o := Vector2(t.y, -t.x)            # away from the playing area
 		var ring: Array[Vector3] = []
-		var on_rail := absf((P[i] - p1).dot(om)) < 1e-5 and minf(P[i].distance_to(p1), P[i].distance_to(p2)) > 0.02
-		var prof := undercut if on_rail else upright
-		for pr: Vector2 in prof[0]:
+		for pr in pts:
 			var v: Vector2 = P[i] + o * pr.x
 			var deep := (v - p1).dot(om)
 			if deep > back_d:
@@ -386,7 +390,6 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 			ring.append(Vector3(v.x, v.y, pr.y + up))
 		rings.append(ring)
 		outs.append(o)
-		bends.append(prof[1])
 		var f := Vector2(ring[m - 1].x, ring[m - 1].y)
 		f += om * (back_d - (f - p1).dot(om))
 		backs.append(Vector3(f.x, f.y, nose_h + CUSHION_EDGE + rise))
@@ -397,10 +400,10 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 		var oa: Vector2 = outs[i]
 		var ob: Vector2 = outs[i + 1]
 		for k in m - 1:
-			var na := _bend(oa, bends[i][k])
-			var nb := _bend(ob, bends[i + 1][k])
-			var na1 := _bend(oa, bends[i][k + 1])
-			var nb1 := _bend(ob, bends[i + 1][k + 1])
+			var na := _bend(oa, normals[k])
+			var nb := _bend(ob, normals[k])
+			var na1 := _bend(oa, normals[k + 1])
+			var nb1 := _bend(ob, normals[k + 1])
 			_tri(st, A[k], B[k], B[k + 1], na, nb, nb1)
 			_tri(st, A[k], B[k + 1], A[k + 1], na, nb1, na1)
 		_tri(st, A[m - 1], B[m - 1], backs[i + 1], top, top, top)
