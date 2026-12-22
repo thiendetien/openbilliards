@@ -43,6 +43,8 @@ static func read(key: String, missing: Variant = null) -> Variant:
 static func write(key: String, value: Variant) -> void:
 	var k := key.split("/")
 	_file().set_value(k[0], k[1], value)
+	if key == "video/graphics":   # picking "auto" again measures this device afresh
+		_file().set_value("video", "auto_level", "")
 	_file().save(PATH)
 
 

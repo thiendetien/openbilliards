@@ -714,6 +714,9 @@ func _process(delta: float) -> void:
 
 ## "Tự động" graphics: a device that cannot keep up drops one level.
 func _watch_speed(delta: float) -> void:
+	if not get_window().has_focus():   # the system slows a window nobody looks at
+		return
+	delta /= Engine.time_scale         # the tests run speeded up
 	# (a hitch — a load, a dragged window — is not a slow device)
 	if delta < 1.0 / 45.0 or delta > 0.25:
 		_slow_for = maxf(_slow_for - delta, 0.0)
