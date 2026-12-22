@@ -23,12 +23,45 @@ func _init() -> void:
 			pad.move_stroke(back * (i + 1) / 20.0)
 			OS.delay_usec(10000)
 		OS.delay_usec(50000)
+		var addr_px: float = StrokePad.ADDRESS / StrokePad.PX_TO_M
+		var travel: float = back + addr_px + 10.0
 		for i in range(1, steps + 1):
 			OS.delay_usec(dt_us)
-			pad.move_stroke(back - (back + 10) * i / float(steps))
-		var expect: float = (back + 10) * StrokePad.PX_TO_M / (steps * dt_us / 1e6) * pad.sensitivity
+			pad.move_stroke(back - travel * i / float(steps))
+		var expect: float = travel * StrokePad.PX_TO_M / (steps * dt_us / 1e6) * pad.sensitivity
 		var good: bool = got > 0.0 and abs(got - expect) / expect < 0.15
 		ok = ok and good
 		print("%s backswing %dpx, push %d ms: %.2f m/s (hand %.2f)" % ["OK  " if good else "FAIL", back, steps * dt_us / 1000, got, expect])
+	# soft push with NO backswing: the address gap alone must strike
+	got = -1.0
+	pad.begin_stroke(0)
+	for i in range(1, 11):
+		OS.delay_usec(15000)
+		pad.move_stroke(-2.5 * i)
+	var soft_ok: bool = got > 0.0 and got < 0.6
+	ok = ok and soft_ok
+	print("%s soft push, no backswing: %.2f m/s" % ["OK  " if soft_ok else "FAIL", got])
+	# let go while still pushing forward: strikes at the hand speed
+	got = -1.0
+	pad.begin_stroke(0)
+	for i in 10:
+		pad.move_stroke(5.0 * (i + 1))
+		OS.delay_usec(10000)
+	for i in range(1, 4):
+		OS.delay_usec(10000)
+		pad.move_stroke(50.0 - 8.0 * i)
+	pad.end_stroke()
+	var rel_ok: bool = got > 0.0
+	ok = ok and rel_ok
+	print("%s release while pushing: %.2f m/s" % ["OK  " if rel_ok else "FAIL", got])
+	# let go after the hand stopped: cancelled
+	got = -1.0
+	pad.begin_stroke(0)
+	pad.move_stroke(40.0)
+	OS.delay_usec(150000)
+	pad.end_stroke()
+	var cancel_ok: bool = got < 0.0
+	ok = ok and cancel_ok
+	print("%s release after stopping: cancelled" % ["OK  " if cancel_ok else "FAIL"])
 	pad.free()
 	quit(0 if ok else 1)

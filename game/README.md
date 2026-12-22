@@ -72,5 +72,5 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
-giới hạn 0,25–10 m/s. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
+giới hạn 0,1–10 m/s; cơ đứng sẵn cách bi 1,5 cm nên đẩy nhẹ tới là đánh, thả nút khi tay đang đẩy cũng là đánh, Shift khi đẩy = nửa lực. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.

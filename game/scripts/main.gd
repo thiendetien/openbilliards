@@ -473,7 +473,8 @@ func _build_hud() -> void:
 		"GIỮ CHUỘT TRÁI để đánh (T đổi kiểu):",
 		"   • Đẩy cơ: kéo chuột về phía bạn (lùi cơ) rồi đẩy ra — đẩy càng nhanh càng mạnh",
 		"   • Kéo-thả: kéo chuột về càng xa càng mạnh, thả nút chuột là đánh",
-		"   [ / ]: độ nhạy lực   ·   (giữ S thay cho chuột trái cũng được)",
+		"   Cơ đứng sẵn cách bi 1,5 cm: chỉ cần đẩy nhẹ tới là đánh. Thả nút khi tay đang đẩy cũng là đánh",
+		"   Giữ Shift khi đẩy: lực giảm một nửa (đánh nhẹ)   ·   [ / ]: độ nhạy lực   ·   S thay chuột trái",
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
@@ -783,16 +784,12 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		# mouse toward you (+y) draws the cue back
 		# never bank travel beyond the full backswing: pushing forward must move
 		# the cue at once, however far the mouse went back
-		_stroke_acc = min(_stroke_acc + r.y, StrokePad.PULL_MAX / StrokePad.PX_TO_M)
+		_stroke_acc = min(_stroke_acc + r.y, (StrokePad.PULL_MAX - StrokePad.ADDRESS) / StrokePad.PX_TO_M)
 		if shoot_style == "drag":
 			_stroke_acc = max(_stroke_acc, 0.0)
 			pull = clamp(_stroke_acc * StrokePad.PX_TO_M, 0.0, StrokePad.PULL_MAX)
 		else:
-			if _stroke_acc < -12.0 and pull <= 0.0:
-				# pushing forward with the tip already on the ball: nowhere to go
-				_flash("Kéo chuột VỀ PHÍA BẠN trước để lùi cơ, rồi mới đẩy ra")
-				_stroke_acc = 0.0
-				stroke_pad.begin_stroke(0.0)
+			stroke_pad.fine = 0.5 if Input.is_key_pressed(KEY_SHIFT) else 1.0
 			stroke_pad.move_stroke(_stroke_acc)
 			if not stroke_pad.is_active():
 				_stroking = false   # struck
