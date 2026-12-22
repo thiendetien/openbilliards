@@ -127,6 +127,14 @@ giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh 
 đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
 Camera xa nhất 6 m vẫn nằm trong rào.
 
+## Thông số vật lý
+
+Hàm `equip` trong `crates/pool-godot/src/lib.rs` chọn thông số cho lõi, không sửa lõi:
+- **Băng**: dùng loại đi kèm bàn trong danh mục. Loại mặc định của lõi bật ngắn hơn bàn thật ~0,6 nút.
+- **Nảy thấp**: bi nảy dưới 12 mm coi như nằm trên nỉ. Lõi có lỗi: bi chạm băng khi hở nỉ dù chỉ 0,1 mm
+  sẽ bị hất bay khỏi bàn. Vẫn còn gặp khi nâng cơ từ khoảng 6° và đánh rất mạnh; muốn hết hẳn
+  phải sửa `resolve/cushion_airborne.rs` trong lõi.
+
 ## Test
 
 ```bash
@@ -138,6 +146,9 @@ godot --headless --path game --script res://tests/stats_test.gd   # phép đếm
 godot --headless --path game --script res://tests/cup_test.gd     # nhánh đấu, mở giải, phần thưởng
 godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
+`physics_test.rs` so vật lý trong game với công thức và số đo thật (trượt/lăn, xoáy, ném bi, bật băng,
+miệng lỗ, cú phá, 3000 cú ngẫu nhiên). In số ra: thêm `physics_test -- --nocapture --test-threads 1`.
+
 Các test không ghi `--headless` cần mở cửa sổ (màu bi được vẽ lúc chạy).
 Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home|cups|bracket` (`--ai=1..5` chọn cấp máy).
 
