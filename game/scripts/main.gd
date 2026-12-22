@@ -55,6 +55,12 @@ var look_pitch := 0.0
 var touch_ui := false
 var help_label: Label
 var _stroke_acc := 0.0
+var _through := 0.0             # follow-through: cue past the contact point [m]
+var _follow_until := 0.0        # follow-through tracks the hand until this time
+var _shot_phi := 0.0            # the stroke as it actually struck
+var _shot_a := 0.0
+var _shot_b := 0.0
+var last_shot_text := ""
 var shoot_style := "stroke"   # "stroke": pull back + push (sim) · "drag": pull back + release (easy)
 var _hint := ""
 var _hint_until := 0.0
@@ -475,6 +481,7 @@ func _build_hud() -> void:
 		"   • Kéo-thả: kéo chuột về càng xa càng mạnh, thả nút chuột là đánh",
 		"   Cơ đứng sẵn cách bi 1,5 cm: chỉ cần đẩy nhẹ tới là đánh. Thả nút khi tay đang đẩy cũng là đánh",
 		"   Giữ Shift khi đẩy: lực giảm một nửa (đánh nhẹ)   ·   [ / ]: độ nhạy lực   ·   S thay chuột trái",
+		"   Sau khi chạm bi, đẩy tiếp chuột = cơ đi theo (follow-through)",
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
@@ -533,18 +540,28 @@ func _fire(speed: float) -> void:
 	if state != State.AIM:
 		return
 	var theta := deg_to_rad(_theta_deg())
-	var err: String = sim.shoot(speed, phi, theta, spin_a, spin_b)
+	var fphi := phi
+	var fa := spin_a
+	var fb := spin_b
+	var err: String = sim.shoot(speed, fphi, theta, fa, fb)
 	if err != "":
 		push_warning("shot rejected: " + err)
 		hud.text = "Cú đánh bị từ chối: " + err
 		return
 	_shot_center = ball_nodes[0].position
+	_shot_phi = fphi
+	_shot_a = fa
+	_shot_b = fb
 	t = 0.0
 	state = State.PLAYBACK
 	shot_count += 1
 	aim_line.visible = false
 	follow_t = 0.0
 	pull = 0.0
+	_through = 0.0
+	_follow_until = Time.get_ticks_msec() / 1000.0 + 0.5
+	last_shot_text = "Cú vừa đánh: %.2f m/s" % speed
+	_flash(last_shot_text, 4.0)
 
 
 func _process(delta: float) -> void:
@@ -589,11 +606,13 @@ func _pose_cue(delta: float) -> void:
 		cue.visible = true
 		cue.pose(center, ball_r, phi, theta, spin_a, spin_b, pull)
 	elif follow_t >= 0.0:
-		# strike + follow-through from the shot's starting point
+		# follow-through: the cue keeps going where the hand pushes it (mouse),
+		# then rests; on touch / release the hand is gone, so it coasts briefly
 		follow_t += delta
-		var through: float = min(follow_t / 0.12, 1.0) * 0.06
-		cue.pose(_shot_center, ball_r, phi, theta, spin_a, spin_b, -through)
-		if follow_t > 0.45:
+		if Time.get_ticks_msec() / 1000.0 > _follow_until and _through < 0.02:
+			_through = min(_through + delta * 0.3, 0.02)
+		cue.pose(_shot_center, ball_r, _shot_phi, theta, _shot_a, _shot_b, -_through)
+		if follow_t > 1.2:
 			follow_t = -1.0
 			cue.visible = false
 	else:
@@ -780,6 +799,10 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
+	if follow_t >= 0.0 and Time.get_ticks_msec() / 1000.0 < _follow_until and not touch_ui:
+		# the hand keeps going after contact: the cue follows it through
+		_through = clamp(_through - r.y * StrokePad.PX_TO_M * stroke_pad.sensitivity, 0.0, 0.25)
+		return
 	if _stroking:
 		# mouse toward you (+y) draws the cue back
 		# never bank travel beyond the full backswing: pushing forward must move
@@ -830,6 +853,13 @@ func _begin_stroke() -> void:
 
 func _end_stroke() -> void:
 	if stroke_pad == null or not _stroking:
+		return
+	if shoot_style != "drag":
+		# the pad may strike on release (hand still pushing), so clear the
+		# flag only after it decides
+		stroke_pad.end_stroke()
+		_stroking = false
+		pull = 0.0 if state == State.AIM else pull
 		return
 	_stroking = false
 	if shoot_style == "drag":
@@ -888,8 +918,9 @@ func _selftest() -> void:
 	btn.pressed = true
 	Input.parse_input_event(btn)
 	await get_tree().process_frame
+	var phi_aim := phi
 	for i in 15:                            # draw back 300 px over 0.3 s
-		_inject_motion(Vector2(0, 20))
+		_inject_motion(Vector2(3.0, 20))       # (sideways jitter must not turn the aim)
 		await get_tree().create_timer(0.02).timeout
 	var pulled := pull
 	if shoot_style == "drag":                # drag-and-release: let go of the button
@@ -903,8 +934,10 @@ func _selftest() -> void:
 			_inject_motion(Vector2(0, -85))
 	await get_tree().process_frame
 	var fired := state == State.PLAYBACK
-	print("SELFTEST %s aim=%s pull=%.3fm fired=%s" % [shoot_style, aimed, pulled, fired])
-	get_tree().quit(0 if (aimed and fired and pulled > 0.15) else 1)
+	var dev := rad_to_deg(_shot_phi - phi_aim)
+	var aim_ok: bool = abs(dev) < 1e-6
+	print("SELFTEST %s aim=%s pull=%.3fm fired=%s aim change during stroke=%.3f deg" % [shoot_style, aimed, pulled, fired, dev])
+	get_tree().quit(0 if (aimed and fired and pulled > 0.15 and aim_ok) else 1)
 
 
 func _inject_motion(rel: Vector2) -> void:
