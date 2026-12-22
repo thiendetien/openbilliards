@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Bida Sim fork authors.
 //
 // room_sky.gdshader — what glossy things see around the table: a dim pool hall
-// with a three-panel lamp overhead. Only used for reflections (the visible
+// with a rectangular LED frame overhead. Only used for reflections (the visible
 // background stays a flat colour); it is what makes the balls look polished.
 shader_type sky;
 
@@ -18,13 +18,10 @@ void sky() {
 	// a warm band at eye level: distant room lights along the walls
 	col += vec3(0.10, 0.08, 0.06) * exp(-pow((up - 0.12) / 0.07, 2.0));
 	if (up > 0.2) {
-		// the lamp, on a plane above the table (long side along world z)
+		// the rectangular lamp frame, seen from the middle of the table
 		vec2 p = EYEDIR.xz / up;
-		float lamp = 0.0;
-		for (int i = -1; i <= 1; i++) {
-			lamp = max(lamp, panel(p, vec2(0.0, float(i) * 0.75), vec2(0.22, 0.28)));
-		}
-		col += vec3(2.6, 2.5, 2.3) * lamp;
+		float lamp = panel(p, vec2(0.0), vec2(0.76, 1.35)) - panel(p, vec2(0.0), vec2(0.60, 1.19));
+		col += vec3(2.6, 2.55, 2.45) * lamp;
 	}
 	COLOR = col;
 }

@@ -34,6 +34,7 @@ const CLOTH_COLOR := Color(0.105, 0.108, 0.115)   # charcoal tournament cloth
 
 var sim: PoolSim
 var kroot: Node3D
+var lamp: ArenaLamp
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
@@ -266,7 +267,7 @@ func _build_env() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.035, 0.032, 0.03)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.85, 0.82, 0.76)
+	e.ambient_light_color = Color(0.84, 0.83, 0.81)
 	e.ambient_light_energy = 0.42   # room bounce: rails, body and far end stay readable
 	# polished surfaces (balls) reflect a lamp-lit room; the background stays flat
 	var sky_mat := ShaderMaterial.new()
@@ -287,27 +288,12 @@ func _build_env() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.rotation = Vector3(-PI * 0.5 + 0.25, 0.4, 0)
 	fill.light_energy = 0.3
-	fill.light_color = Color(1.0, 0.97, 0.92)
+	fill.light_color = ArenaLamp.LIGHT_COLOR
 	fill.shadow_enabled = false
 	add_child(fill)
 
-	# pool-hall lamp (the shade model comes later from Blender): three spots shining down
-	# (built in kernel space: -z is down, a SpotLight3D shines along its -z)
-	for y in [-table_len * 0.25, 0.0, table_len * 0.25]:
-		var spot := SpotLight3D.new()
-		spot.position = Vector3(0, y, 1.0)
-		spot.spot_range = 3.0
-		spot.spot_angle = 68.0
-		spot.spot_angle_attenuation = 0.5
-		spot.spot_attenuation = 0.35
-		spot.light_energy = 2.1
-		spot.light_specular = 0.25     # the highlight comes from the lamp reflection (sky)
-		spot.shadow_bias = 0.008       # small: the shadow must touch the ball
-		spot.shadow_normal_bias = 0.6
-		spot.light_color = Color(1.0, 0.96, 0.88)
-		spot.shadow_enabled = true
-		spot.shadow_blur = 1.5
-		kroot.add_child(spot)
+	lamp = ArenaLamp.new()
+	kroot.add_child(lamp)
 
 	cam = Camera3D.new()
 	cam.fov = 42
@@ -326,6 +312,10 @@ func _build_balls(tex: Dictionary) -> void:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/ball.gdshader")
 		m.set_shader_parameter("paint", tex[id])
+		m.set_shader_parameter("lamp_y", kroot.to_global(lamp.position).y)
+		m.set_shader_parameter("lamp_half", ArenaLamp.HALF)
+		m.set_shader_parameter("lamp_bar", ArenaLamp.BAR)
+		m.set_shader_parameter("lamp_corner", ArenaLamp.CORNER)
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
@@ -594,6 +584,8 @@ func _process(delta: float) -> void:
 			_save_screenshot(args["screenshot"])
 
 	_pose_cue(delta)
+	# seen from above, the lamp would hide the table
+	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 
