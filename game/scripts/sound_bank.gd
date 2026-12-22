@@ -65,6 +65,13 @@ func stop() -> void:
 	_roll.stop()
 
 
+## Playback jumps to `t`: what lies before it is not heard.
+func seek(t: float) -> void:
+	_at = 0
+	while _at < _cues.size() and _cues[_at] < t:
+		_at += 5
+
+
 ## Plays every event up to playback time `t`; `rolling` is the summed ball speed [m/s].
 func advance(t: float, rolling: float) -> void:
 	while _at < _cues.size() and _cues[_at] <= t:

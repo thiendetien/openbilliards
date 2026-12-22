@@ -327,6 +327,11 @@ impl PoolSim {
         true
     }
 
+    #[func]
+    fn has_replay(&self) -> bool {
+        self.played.is_some()
+    }
+
     /// Make the last committed shot the current one again, for duration / sample /
     /// sound_cues, until replay_end. false = nothing to replay.
     #[func]

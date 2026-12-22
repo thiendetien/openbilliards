@@ -24,8 +24,8 @@
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
-# MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen · EDIT: laying out balls
-enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI, EDIT }
+# MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen · EDIT: laying out balls · REPLAY: the last shot again
+enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI, EDIT, REPLAY }
 enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
@@ -51,6 +51,10 @@ var ai: AiPlayer
 var watching := false          # the computer is at the table
 var practice: Practice
 var editor: LayoutEditor
+var replay: Replay
+var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
+var _shot_theta := 0.0
+var replay_btn: Button
 var _past := []                # practice: how each shot of this rack was set up, for "Đánh lại"
 var ui: GameUi
 var menu: GameMenu
@@ -432,12 +436,14 @@ func _build_hud() -> void:
 	editor = LayoutEditor.new(self)
 	editor.done.connect(func(): _toggle_edit())
 	layer.add_child(editor)
+	replay = Replay.new(self)
+	add_child(replay)
 
 	# top-right: view / re-rack (practice) / menu
 	var top := HBoxContainer.new()
 	top.anchor_left = 1.0
 	top.anchor_right = 1.0
-	top.offset_left = -640
+	top.offset_left = -740
 	top.offset_right = -16
 	top.offset_top = 12
 	top.offset_bottom = 68
@@ -447,6 +453,8 @@ func _build_hud() -> void:
 	layer.add_child(top)
 	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 110, 50)
 	top.add_child(view_btn)
+	replay_btn = UiKit.button("Xem lại", func(): replay.open(), 95, 50)
+	top.add_child(replay_btn)
 	undo_btn = UiKit.button("Đánh lại", func(): undo(), 100, 50)
 	top.add_child(undo_btn)
 	edit_btn = UiKit.button("Xếp bi", func(): _toggle_edit(), 90, 50)
@@ -559,6 +567,7 @@ func _build_hud() -> void:
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
+		"X: xem lại cú vừa rồi (quay chậm, bốn góc máy)",
 		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
 		"Luyện tập — Z: đánh lại cú vừa rồi   ·   L: tự xếp bi",
 		"N: tia ngắm   ·   G: bi ma   ·   K: đường bi chạy   ·   C: đổi màu nỉ",
@@ -648,7 +657,9 @@ func _fire(speed: float) -> void:
 		return
 	if flow == null:
 		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": fb, "elev": elev_deg})
+	shot_base.assign(ball_base)
 	_shot_center = ball_nodes[0].position
+	_shot_theta = theta
 	_shot_phi = fphi
 	_shot_a = fa
 	_shot_b = fb
@@ -684,6 +695,8 @@ func _process(delta: float) -> void:
 		if args.has("screenshot") and t > float(args.get("shot_at", "1.2")):
 			_save_screenshot(args["screenshot"])
 
+	elif state == State.REPLAY:
+		replay.advance(delta)
 	_watch_speed(delta)
 	_pose_cue(delta)
 	# seen from above, the lamp would hide the table
@@ -697,6 +710,7 @@ func _process(delta: float) -> void:
 	rerack_btn.text = "Xếp lại" if free else "Làm lại"
 	edit_btn.visible = free and state != State.EDIT
 	undo_btn.visible = free and state != State.EDIT and not _past.is_empty()
+	replay_btn.visible = can_replay()
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
@@ -746,6 +760,11 @@ func _pose_cue(delta: float) -> void:
 	if state == State.AIM or (state == State.AI and ai.has_cue()):
 		cue.visible = true
 		cue.pose(center, ball_r, phi, theta, spin_a, spin_b, pull)
+	elif state == State.REPLAY:
+		var back := replay.cue_pull()
+		cue.visible = back != INF
+		if cue.visible:
+			cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, back)
 	elif follow_t >= 0.0:
 		# follow-through: the cue keeps going where the hand pushes it (mouse),
 		# then rests; on touch / release the hand is gone, so it coasts briefly
@@ -856,9 +875,13 @@ func _mode_hint() -> String:
 
 
 func _cam_goal() -> Transform3D:
+	if state == State.REPLAY:
+		var v := replay.camera()
+		if not v.is_empty():
+			return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
-	if aim_view and not watching and state != State.PLACE and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
+	if aim_view and not watching and state != State.REPLAY and state != State.PLACE and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
@@ -888,6 +911,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if menu.is_open():
 		if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
 			menu.back()
+		return
+	if state == State.REPLAY:
+		if ev is InputEventKey:
+			replay.key(ev)
 		return
 	if ev is InputEventKey:
 		_on_key(ev)
@@ -980,6 +1007,8 @@ func _on_key(ev: InputEventKey) -> void:
 			_flash(aim_guide.toggle("ghost"))
 		KEY_K:
 			_flash(aim_guide.toggle("track"))
+		KEY_X:
+			replay.open()
 		KEY_Z:
 			undo()
 		KEY_L:
@@ -1194,6 +1223,11 @@ func _begin_turn(h: Hand) -> void:
 		_begin_aim()
 
 
+## Between shots, on the player's own turn or once the rack is over.
+func can_replay() -> bool:
+	return not _stroking and state in [State.AIM, State.PLACE, State.WAIT] and sim.has_replay()
+
+
 ## The computer has settled on its shot: show the tip offset and the cue angle.
 func show_ai_aim(shot: PackedFloat64Array) -> void:
 	spin_widget.set_spin(shot[6], shot[7])
@@ -1268,10 +1302,11 @@ func _rack_over(r: Dictionary) -> void:
 		"three-consecutive-fouls": "Đối thủ phạm ba lỗi liên tiếp",
 	}.get(r["by"], "")
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
+	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r))]
 	if flow.match_winner() >= 0:
-		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch], ["Về menu", go_home]])
+		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])
 	else:
-		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], ["Về menu", go_home]])
+		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], again, ["Về menu", go_home]])
 
 
 func _rematch() -> void:

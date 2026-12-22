@@ -71,6 +71,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
 | B | đặt lại bi cái khi được đặt bi tự do |
 | P | gọi đẩy bi (push-out) sau cú phá |
+| X | xem lại cú vừa rồi: 1×/½×/¼×, góc 1–4, ←/→ tua, Cách để dừng |
 | Z | luyện tập: đánh lại cú vừa rồi |
 | L | luyện tập: tự xếp bi (kéo bi; kéo ra ngoài bàn để bỏ) |
 | N / G / K | tia ngắm / bi ma / đường bi chạy (tắt, ngắn, dài) |
@@ -113,6 +114,7 @@ cargo test --release --manifest-path crates/pool-godot/Cargo.toml
 godot --path game --script res://tests/match_test.gd   # một trận toàn cú ngẫu nhiên
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
+godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
 Ba test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).
 Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home` (`--ai=1..5` chọn cấp máy).
