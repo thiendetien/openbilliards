@@ -95,20 +95,21 @@ fn cut(angle: f64, gap: f64) -> (f64, f64, f64) {
 
 #[test]
 fn sliding_then_rolling_follows_the_formulas() {
+    let cloth = equip(TABLE).unwrap().cloth;
     for v0 in [0.2, 0.3, 0.4] {
         let rec = play(&[(0, 0.0, -1.1)], shot(v0, FRAC_PI_2, 0.0, 0.0));
         let v = speed(post(&rec.events[0], 0).unwrap().vel);
         let roll = first(&rec, |k| matches!(k, EventKind::Transition { to: MotionState::Rolling, .. })).unwrap();
         let ratio = speed(post(roll, 0).unwrap().vel) / v;
         let dist = position(&rec, 0, rec.duration()).y + 1.1;
-        let want = 12.0 * v * v / (49.0 * 0.2 * G) + (5.0 / 7.0 * v).powi(2) / (2.0 * 0.01 * G);
+        let want = 12.0 * v * v / (49.0 * cloth.u_s * G) + (5.0 / 7.0 * v).powi(2) / (2.0 * cloth.u_r * G);
         println!(
             "cue {v0} m/s -> ball {v:.3}; rolls at {ratio:.4} (5/7 = 0.7143) after {:.4} s ({:.4}); stops after {dist:.3} m ({want:.3})",
             roll.t,
-            2.0 * v / (7.0 * 0.2 * G)
+            2.0 * v / (7.0 * cloth.u_s * G)
         );
         assert!((ratio - 5.0 / 7.0).abs() < 1e-3 && (dist - want).abs() < 0.01);
-        assert!((roll.t - 2.0 * v / (7.0 * 0.2 * G)).abs() < 1e-3);
+        assert!((roll.t - 2.0 * v / (7.0 * cloth.u_s * G)).abs() < 1e-3);
     }
 }
 

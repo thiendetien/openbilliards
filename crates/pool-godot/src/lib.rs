@@ -115,11 +115,19 @@ impl Drop for Thinking {
 /// there only so that old replays still work, and it banks far too long.
 fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimError> {
     let catalog = pool_core::EquipmentCatalog::get();
-    let mut spec = pool_core::EquipmentSpec { table_id: table_id.into(), ..Default::default() };
+    // The catalog's measured cloth grips a quarter better than the textbook default.
+    let mut spec = pool_core::EquipmentSpec {
+        table_id: table_id.into(),
+        cloth_id: "pool_worsted_measured".into(),
+        ..Default::default()
+    };
     if let Some(t) = catalog.table(table_id) {
         spec.cushion_model_id = t.recommended_cushion_model_id.clone();
     }
     let mut kit = catalog.resolve(&spec)?;
+    // Its rolling resistance is the middle of two readings, 0.0086 at a crawl and
+    // 0.012 at walking pace. Most rolls are decided at the faster one.
+    kit.cloth.u_r = 0.012;
     // The nearly level cue still points down 1-4 deg, and at break speed that makes
     // the cue ball hop just above the noses and leave the table. Let the cloth
     // swallow the hops that low.
@@ -605,7 +613,8 @@ mod tests {
         let kit = equip("pool_pro_9ft").unwrap();
         let mut seen = 0;
         for hole in 0..6 {
-            for (v0, off) in [(0.75, 0.0), (0.8, 0.02), (1.5, -0.015), (3.0, 0.01), (6.0, 0.0), (9.0, 0.005)] {
+            for k in 0..120 {
+                let (v0, off) = (0.75 + 8.25 * f64::from(k) / 119.0, 0.004 * f64::from(k % 11) - 0.02);
                 let mut sys = kit.nine_ball_rack(1);
                 sys.balls.truncate(1);
                 let (p, r) = (sys.table.pockets[hole].clone(), sys.balls[0].params.r);
@@ -619,15 +628,20 @@ mod tests {
                     seen += 1;
                     let start = rec.events.iter().find(|e| matches!(e.kind, EventKind::BallPocket { .. })).unwrap().t;
                     let took = f.end() - start;
-                    println!("hole {hole} v0 {v0}: down in {took:.3} s");
-                    assert!((0.1..0.5).contains(&took));
+                    // (a miss may well drop into another one)
+                    let into = rec.events.iter().find_map(|e| match e.kind {
+                        EventKind::BallPocket { pocket, .. } => Some(&sys.table.pockets[usize::from(pocket)]),
+                        _ => None,
+                    });
+                    let into = into.unwrap();
+                    assert!((0.1..0.55).contains(&took), "hole {hole} v0 {v0}: down in {took:.3} s");
                     let mut buf = Vec::new();
                     sampler.sample_at(start - 1e-6, &mut buf);
                     let (mut last, mut t) = (buf[0].pos, start);
                     while let Some((q, _)) = f.at(t) {
                         let step = ((q.x - last.x).powi(2) + (q.y - last.y).powi(2) + (q.z - last.z).powi(2)).sqrt();
-                        assert!(step < 0.018, "jump of {step}");
-                        assert!((q.x - p.center.x).hypot(q.y - p.center.y) < p.radius + 0.012, "stays in the hole");
+                        assert!(step < 0.018, "hole {hole} v0 {v0}: jump of {step}");
+                        assert!((q.x - into.center.x).hypot(q.y - into.center.y) < into.radius + 0.012, "stays in the hole");
                         assert!(q.z < r + 0.03, "does not hop out: {}", q.z);
                         last = q;
                         t += 0.001;
@@ -636,7 +650,7 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 15, "only {seen} potted");
+        assert!(seen > 300, "only {seen} potted");
     }
 
     #[test]

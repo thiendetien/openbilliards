@@ -16,6 +16,8 @@ const LONGEST: f64 = 0.6;
 const TOPPLE: f64 = 0.08;
 /// What the liner gives back, and what it leaves of the motion along it.
 const LINER: (f64, f64) = (0.3, 0.8);
+/// Sunk below this height [R] a ball no longer rides on the edge.
+const SUNK: f64 = 0.6;
 /// A ball inside a wall is eased out this fast [m/s], never moved in one jump.
 const EASE: f64 = 2.0;
 
@@ -110,7 +112,13 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
         let rho = x.hypot(y).max(1e-9);
         let (nx, ny) = (x / rho, y / rho);
         // the liner stands all round below the cloth, above it only at the back
-        let wall = if z < 0.0 || x * out.0 + y * out.1 > 0.0 { rim - r } else { rim };
+        let wall = if z < 0.0 || x * out.0 + y * out.1 > 0.0 {
+            rim - r
+        } else if z < SUNK * r {
+            rim - (r * r - z * z).sqrt() // too low for the edge to lift it: pushed inward
+        } else {
+            rim
+        };
         if rho > wall {
             let back = (rho - wall).min(EASE * DT);
             x -= nx * back;
@@ -120,7 +128,7 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
                 vx = (vx - hit * nx) * LINER.1 - hit * LINER.0 * nx;
                 vy = (vy - hit * ny) * LINER.1 - hit * LINER.0 * ny;
             }
-        } else if z >= 0.0 {
+        } else if z >= SUNK * r {
             // the edge of the cloth holds the ball up until it is past it
             let (dx, d) = (rho - rim, (rho - rim).hypot(z));
             if d < r && d > 1e-9 {
@@ -134,6 +142,12 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
                     vy -= hit * ux * ny;
                     // coming back off the liner it must not climb out again
                     vz = (vz - hit * uz).min(vz.max(0.0));
+                }
+                // nor come to rest balanced on the edge
+                let short = TOPPLE + vx * nx + vy * ny;
+                if short > 0.0 {
+                    vx -= nx * short;
+                    vy -= ny * short;
                 }
             }
         }
