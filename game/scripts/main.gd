@@ -88,8 +88,8 @@ var spin_a := 0.0
 var spin_b := 0.0            # the height asked for
 var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
-var aim_back := 1.13          # how far behind the cue ball the eye seems to be [m]
-var view_pitch := 0.313        # eye angle above the cloth [rad]
+var aim_back := 0.98          # how far behind the cue ball the eye seems to be [m]
+var view_pitch := 0.15         # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
 var touch_ui := false
@@ -873,8 +873,8 @@ var _mirrored_cloth := Color.BLACK
 
 # Behind the cue a long lens from well back. Coming closer than EYE_BACK is done by
 # the lens alone: an eye right behind the cue ball would shrink the balls far off.
-const AIM_FOV := 32.0
-const EYE_BACK := 1.13
+const AIM_FOV := 30.0
+const EYE_BACK := 0.98
 const TABLE_FOV := 42.0
 
 
@@ -1047,7 +1047,7 @@ func _cam_goal() -> Transform3D:
 			pitch = maxf(pitch, butt + 0.045)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
-		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.5)
+		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.95)
 		if not addressing:
 			var ahead := look_k - eye_k
 			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)
