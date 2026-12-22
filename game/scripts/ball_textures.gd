@@ -9,13 +9,14 @@
 class_name BallTextures
 extends RefCounted
 
+# sampled from photos of a real tournament set (sRGB, as lit from above)
 const COLORS := {
-	1: Color(1.00, 0.70, 0.02), 2: Color(0.02, 0.24, 0.74), 3: Color(0.88, 0.03, 0.06),
-	4: Color(0.98, 0.26, 0.46), 5: Color(0.42, 0.22, 0.70), 6: Color(0.02, 0.60, 0.34),
-	7: Color(0.80, 0.34, 0.06), 8: Color(0.015, 0.015, 0.015),
+	1: Color8(236, 162, 4), 2: Color8(4, 60, 170), 3: Color8(194, 8, 42),
+	4: Color8(222, 38, 112), 5: Color8(92, 46, 148), 6: Color8(8, 150, 112),
+	7: Color8(204, 96, 22), 8: Color8(10, 10, 12),
 }
-const IVORY := Color(0.96, 0.94, 0.84)
-const BLACK := Color(0.015, 0.015, 0.015)
+const IVORY := Color8(232, 224, 192)
+const BLACK := Color8(10, 10, 12)
 const W := 1024
 const H := 512
 

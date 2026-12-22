@@ -55,6 +55,9 @@ var look_pitch := 0.0
 var touch_ui := false
 var help_label: Label
 var _stroke_acc := 0.0
+## turns a ball mesh so one of its number spots (mesh +X) faces up
+var NUMBER_UP := Quaternion(Vector3.RIGHT, 0.55) * Quaternion(Vector3.UP, -PI * 0.5)
+var CUE_DOTS := Quaternion(Vector3.BACK, 0.6) * Quaternion(Vector3.RIGHT, 0.45) * Quaternion(Vector3.UP, -PI * 0.25)
 var _through := 0.0             # follow-through: cue past the contact point [m]
 var _follow_until := 0.0        # follow-through tracks the hand until this time
 var _shot_phi := 0.0            # the stroke as it actually struck
@@ -320,14 +323,9 @@ func _build_balls(tex: Dictionary) -> void:
 	for id in ball_ids:
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex[id]
-		# phenolic resin: toned-down albedo (the lamps are strong, full white
-		# burns out) and a mirror-smooth surface that shows the lamp
-		m.albedo_color = Color(0.62, 0.62, 0.62)
-		m.roughness = 0.05
-		m.metallic_specular = 0.6
-		m.disable_receive_shadows = true   # shadow-map speckle shows on a glossy ball
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/ball.gdshader")
+		m.set_shader_parameter("paint", tex[id])
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
@@ -661,6 +659,12 @@ func _apply_samples(s: PackedFloat64Array) -> void:
 			sh.scale = Vector3.ONE * (1.0 + lift * 6.0)
 			sh.transparency = clamp(lift * 4.0, 0.0, 0.9)
 		n.quaternion = Quaternion(s[o + 4], s[o + 5], s[o + 6], s[o + 3]).normalized()
+		if i == 0:  # cue ball: dots showing to the player, not edge-on
+			n.quaternion *= CUE_DOTS
+		else:       # racked with the numbers up, tipped toward the breaker
+			n.quaternion *= NUMBER_UP
+			if ball_ids[i] >= 9:   # roll stripes about the number so the black shows
+				n.quaternion *= Quaternion(Vector3.RIGHT, 1.0)
 
 
 func _cue_pos() -> Vector2:
