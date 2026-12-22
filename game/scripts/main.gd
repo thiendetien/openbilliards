@@ -106,6 +106,8 @@ func _ready() -> void:
 	table_len = table["length"]
 	var model := _load_table_model()
 	TableBuilder.build(kroot, table, CLOTH_COLOR, model == null)
+	if not (OS.has_feature("mobile") or args.has("touch")):
+		get_viewport().scaling_3d_scale = 1.5   # PC: supersample, smooth ball edges
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
@@ -325,6 +327,7 @@ func _build_balls(tex: Dictionary) -> void:
 		m.albedo_color = Color(0.62, 0.62, 0.62)
 		m.roughness = 0.05
 		m.metallic_specular = 0.6
+		m.disable_receive_shadows = true   # shadow-map speckle shows on a glossy ball
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
