@@ -88,8 +88,8 @@ var spin_a := 0.0
 var spin_b := 0.0            # the height asked for
 var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
-var aim_back := 0.85          # eye distance from the cue ball [m]
-var view_pitch := 0.30        # eye angle above the cloth [rad]
+var aim_back := 1.13          # eye distance from the cue ball [m]
+var view_pitch := 0.313        # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
 var touch_ui := false
@@ -374,7 +374,7 @@ func _build_env() -> void:
 	add_child(room)
 
 	cam = Camera3D.new()
-	cam.fov = 42
+	cam.fov = TABLE_FOV
 	add_child(cam)
 
 
@@ -773,6 +773,7 @@ func _process(delta: float) -> void:
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
+	cam.fov = lerpf(cam.fov, AIM_FOV if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
 	var free: bool = flow == null and practice.drill.is_empty()
@@ -865,6 +866,11 @@ func _pose_cue(delta: float) -> void:
 
 
 var _shot_center := Vector3.ZERO
+
+# Behind the cue a longer lens from further back: distances and angles read true,
+# the balls ahead do not shrink away.
+const AIM_FOV := 32.0
+const TABLE_FOV := 42.0
 
 
 func _save_screenshot(path: String) -> void:
@@ -980,6 +986,11 @@ func _narrow() -> float:
 	return maxf(1.0, 16.0 / 9.0 * s.y / s.x)
 
 
+## Seen from behind the cue ball (not from above, from the menu or in a replay).
+func _at_the_cue() -> bool:
+	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+
+
 func _cam_goal() -> Transform3D:
 	if state == State.REPLAY:
 		var v := replay.camera()
@@ -987,7 +998,7 @@ func _cam_goal() -> Transform3D:
 			return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
-	if aim_view and not watching and state != State.REPLAY and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
+	if _at_the_cue():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
 		# run the view still rises and sinks there, but sideways the head turns.
@@ -1001,7 +1012,7 @@ func _cam_goal() -> Transform3D:
 			back = maxf(aim_back, 1.0)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
-		var look_k := c + d * (0.12 + back * 0.25) + Vector3(0, 0, ball_r * 0.5)
+		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.5)
 		if not addressing:
 			var ahead := look_k - eye_k
 			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)

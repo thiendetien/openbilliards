@@ -381,8 +381,11 @@ static func _rail_chains(table: Dictionary) -> Array:
 	return chains
 
 
+## A profile normal in space, leaning up a little: the bright bed lights the front
+## of a cushion from below, which the renderer does not work out, and without it the
+## front is a black band.
 static func _bend(out: Vector2, n: Vector2) -> Vector3:
-	return Vector3(out.x * n.x, out.y * n.x, n.y)
+	return Vector3(out.x * n.x, out.y * n.x, n.y + 0.75 * absf(n.x)).normalized()
 
 
 ## The front of one strip, and the flat top from there back to the rail. The top

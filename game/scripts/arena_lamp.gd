@@ -62,7 +62,7 @@ func _ready() -> void:
 	light.area_size = HALF * 2.0
 	light.area_range = 3.2
 	light.light_color = LIGHT_COLOR
-	light.light_energy = 5.5
+	light.light_energy = 6.5
 	light.light_specular = 0.3
 	light.shadow_enabled = true
 	light.position.z = -0.01

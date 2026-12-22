@@ -19,7 +19,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var deep := TIERS * TIER_DEPTH + 0.25             # barrier to wall
 	var half := PIT + Vector2(deep, deep)
 
-	var carpet := _mat(Color(0.36, 0.37, 0.41), 1)
+	var carpet := _mat(Color(0.28, 0.37, 0.66), 1)
 	carpet.set_shader_parameter("weave", _weave())
 	var fm := PlaneMesh.new()
 	fm.size = half * 2.0
@@ -27,7 +27,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 
 	var wall := _mat(Color(0.42, 0.33, 0.27), 2)
 	var tier := _mat(Color(0.25, 0.25, 0.27))
-	var barrier := _mat(Color(0.30, 0.31, 0.35))
+	var barrier := _mat(Color(0.10, 0.17, 0.50), 3)
 	var trim := _mat(Color(0.62, 0.52, 0.36))
 	var seats: Array[Transform3D] = []
 	for side in 4:

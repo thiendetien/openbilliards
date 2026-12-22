@@ -6,7 +6,7 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 
-uniform int kind = 0;             // 0 plain, 1 carpet, 2 wall
+uniform int kind = 0;             // 0 plain, 1 carpet, 2 wall, 3 barrier
 uniform vec3 paint : source_color = vec3(0.2);
 uniform float floor_y;
 uniform float lamp_h = 1.77;      // lamp above the floor [m]
@@ -52,6 +52,15 @@ void fragment() {
 		float wash = exp(-dx * dx / (spread * spread)) * exp(-abs(dy) * 0.95) * 0.30 / spread;
 		light += vec3(1.0, 0.72, 0.42) * wash;
 		light *= smoothstep(6.5, 4.0, p.y);
+	} else if (kind == 3) {
+		// a lit banner: blue running into wine red, with a row of rail diamonds
+		float along = abs(n.x) > 0.5 ? p.z : p.x;
+		float px = fwidth(along) + 0.001;
+		base = mix(base, vec3(0.24, 0.02, 0.045), smoothstep(0.25, 0.75, abs(fract(along / 7.0) * 2.0 - 1.0)));
+		float dx = abs(fract(along / 0.9) - 0.5) * 0.9;
+		float rhomb = dx / 0.055 + abs(p.y - 0.42) / 0.12;
+		base = mix(base, vec3(0.80, 0.62, 0.28), 1.0 - smoothstep(1.0 - px * 9.0, 1.0 + px * 9.0, rhomb));
+		light += vec3(0.30) * smoothstep(0.0, 0.7, p.y);
 	} else {
 		// the washers behind the stands catch the tops of the seats and steps
 		light += vec3(1.0, 0.72, 0.42) * 0.22 * max(n.y, 0.0) * smoothstep(6.0, 9.5, length(p.xz));
