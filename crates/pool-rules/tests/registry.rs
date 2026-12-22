@@ -59,6 +59,7 @@ fn five_frozen_slots() {
         "nineball-v1", "eightball-v1", "onepocket-v1", "snooker-v1",
         "carom3c-v1", "eightball-v2", "fourteenone-v1", "tenball-v1",
         "carom3c-v2", "snooker-v2", "heyball-v1",
+        "nineball-v2",   // game fork: full 9-ball
     ]);
     for id in RULESET_IDS {
         match lookup(id) {

@@ -14,6 +14,7 @@ pub mod eightball;
 pub mod eightball_v2;
 pub mod fourteenone;
 pub mod heyball;
+pub mod nineball_v2;
 pub mod nineball;
 pub mod onepocket;
 pub mod registry;

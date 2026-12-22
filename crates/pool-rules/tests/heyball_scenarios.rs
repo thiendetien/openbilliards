@@ -998,7 +998,7 @@ fn catalog_registers_heyball() {
         .unwrap();
     let ids: Vec<&str> = cat["rulesets"].as_array().unwrap().iter()
         .map(|r| r["id"].as_str().unwrap()).collect();
-    assert_eq!(ids.last(), Some(&"heyball-v1"));
+    assert!(ids.contains(&"heyball-v1"));
     let hb = cat["rulesets"].as_array().unwrap().iter()
         .find(|r| r["id"] == "heyball-v1").unwrap();
     let kinds: Vec<&str> = hb["decisions"].as_array().unwrap().iter()

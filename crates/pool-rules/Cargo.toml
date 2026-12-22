@@ -74,6 +74,8 @@ description = "Open rules adjudication for openbilliards: pool/snooker/carom rul
 # (II.12.3), the II.20 loss family incl. eight-with-last-ball. The
 # 442-case corpus + every existing slice stay byte-identical (judgments
 # carry no version stamp).
+# Game fork: `nineball-v2` is linked natively by crates/pool-godot only; the
+# committed web wasm does not carry it, so its stamp stays 0.1.10.
 version = "0.1.10"
 edition.workspace = true
 repository.workspace = true

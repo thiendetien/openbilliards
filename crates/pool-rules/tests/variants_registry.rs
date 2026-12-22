@@ -97,7 +97,7 @@ fn entry_fn_error_surface() {
 fn catalog_presets_rows_pin_the_shipped_presets() {
     let cat: Value = serde_json::from_str(&catalog_json()).unwrap();
     let rulesets = cat["rulesets"].as_array().unwrap();
-    assert_eq!(rulesets.len(), 11); // + heyball-v1 (GH-491, build 18)
+    assert_eq!(rulesets.len(), 12); // + nineball-v2 (game fork)
     let check_rows = |presets: &[Value], family: &str| {
         for row in presets {
             let p = preset_by_id(row["id"].as_str().unwrap()).unwrap();

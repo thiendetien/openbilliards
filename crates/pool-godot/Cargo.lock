@@ -153,6 +153,15 @@ version = "0.1.0"
 dependencies = [
  "godot",
  "pool-core",
+ "pool-rules",
+ "serde_json",
+]
+
+[[package]]
+name = "pool-rules"
+version = "0.1.10"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

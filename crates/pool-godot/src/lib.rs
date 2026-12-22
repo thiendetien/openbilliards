@@ -11,6 +11,7 @@
 //! `[x, y, z, qw, qx, qy, qz, motion_code]`, motion codes
 //! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5.
 
+mod layout;
 mod sound;
 
 use godot::prelude::*;
@@ -57,6 +58,11 @@ pub fn rest_state(record: &ShotRecord, sampler: &Sampler) -> SystemState {
         }
     }
     sys
+}
+
+fn rules_out(r: Result<String, pool_rules::RulesError>) -> GString {
+    let s = r.unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }).to_string());
+    GString::from(s.as_str())
 }
 
 #[derive(GodotClass)]
@@ -181,6 +187,58 @@ impl PoolSim {
         }
     }
 
+    /// Can a ball's centre lie here: on the bed, clear of every ball but `id`?
+    #[func]
+    fn spot_free(&self, id: i64, x: f64, y: f64) -> bool {
+        self.system.as_ref().is_some_and(|s| layout::free(s, id as u8, x, y))
+    }
+
+    /// Put a ball on the table (practice layouts, spotting). false = no room there.
+    #[func]
+    fn place_ball(&mut self, id: i64, x: f64, y: f64) -> bool {
+        self.system.as_mut().is_some_and(|s| layout::place(s, id as u8, x, y))
+    }
+
+    /// Take a ball off the table (practice layouts).
+    #[func]
+    fn remove_ball(&mut self, id: i64) {
+        if let Some(b) = self.system.as_mut().and_then(|s| s.balls.iter_mut().find(|b| b.id.0 as i64 == id)) {
+            b.state.motion = MotionState::Pocketed;
+        }
+    }
+
+    /// Bring a ball back on the foot spot, or as near behind it as there is room.
+    #[func]
+    fn spot_ball(&mut self, id: i64) -> bool {
+        self.system.as_mut().is_some_and(|s| layout::spot(s, id as u8))
+    }
+
+    /// Referee (crates/pool-rules). `state` strings are the ruleset's own JSON;
+    /// a failure comes back as `{"error": "..."}`.
+    #[func]
+    fn rules_start(&self, ruleset: GString, breaker: i64) -> GString {
+        rules_out(pool_rules::initial_state_json(&ruleset.to_string(), breaker as u8))
+    }
+
+    /// Judge the last shot (before commit_shot). `call` is JSON, "null" for none.
+    #[func]
+    fn rules_judge(&self, ruleset: GString, state: GString, call: GString) -> GString {
+        let record = self.record.as_ref().map(|r| r.to_json()).unwrap_or_default();
+        let judged = pool_rules::judge_json(&ruleset.to_string(), &state.to_string(), &record, &call.to_string());
+        rules_out(judged.map(|j| {
+            // `next` goes out as a string: GDScript would turn its integers into floats
+            let mut v: serde_json::Value = serde_json::from_str(&j).unwrap_or_default();
+            v["next"] = serde_json::Value::String(v["next"].to_string());
+            v.to_string()
+        }))
+    }
+
+    #[func]
+    fn rules_decide(&self, ruleset: GString, state: GString, decision: i64, choice: i64) -> GString {
+        let d = serde_json::json!({ "decision": decision, "choice": choice }).to_string();
+        rules_out(pool_rules::apply_decision_json(&ruleset.to_string(), &state.to_string(), &d))
+    }
+
     /// Simulate a cue strike. phi = aim azimuth (rad, kernel frame),
     /// theta = cue elevation (rad), a/b = tip offset (side/top, in R),
     /// v0 = cue speed (m/s). Returns "" on success or the kernel's error.
@@ -299,6 +357,32 @@ mod tests {
         }
         assert!(hard[2] > 0.9 && soft[2] < 0.45, "tip {} {}", soft[2], hard[2]);
         assert!(hard[7] > 2.0 * soft[7], "rack {} {}", soft[7], hard[7]);
+    }
+
+    #[test]
+    fn spotting_finds_room() {
+        let mut sys = SystemState::nine_ball_rack(5);
+        assert!(!layout::free(&sys, 0, 0.0, sys.table.length / 4.0), "the 1 ball is there");
+        assert!(!layout::free(&sys, 0, 0.7, 0.0), "off the bed");
+        assert!(layout::place(&mut sys, 0, 0.1, -0.8));
+        assert!(layout::spot(&mut sys, 9), "spots the 9 with the rack in the way");
+        let nine = sys.balls.iter().find(|b| b.id.0 == 9).unwrap().state.pos;
+        assert!(nine.x == 0.0 && nine.y > sys.table.length / 4.0);
+        assert!(layout::free(&sys, 9, nine.x, nine.y));
+    }
+
+    #[test]
+    fn the_referee_reads_a_real_record() {
+        let sys = SystemState::nine_ball_rack(7);
+        let shot = ShotParams { v0: 9.0, phi: std::f64::consts::FRAC_PI_2, theta: 0.0, a: 0.0, b: 0.0, seed: 7 };
+        let rec = simulate(&sys, &shot, &SimOptions::realistic()).unwrap();
+        let state = pool_rules::initial_state_json("nineball-v2", 1).unwrap();
+        let j = pool_rules::judge_json("nineball-v2", &state, &rec.to_json(), "null").unwrap();
+        let j: serde_json::Value = serde_json::from_str(&j).unwrap();
+        assert!(!j["fouls"].to_string().contains("wrong-first"), "{j}");
+        let on = j["next"]["onTable"].as_array().unwrap().len();
+        let potted = j["pocketed"].as_array().unwrap().iter().filter(|b| **b != 0).count();
+        assert!(on + potted >= 9 || j["terminal"].is_object(), "{j}");
     }
 
     #[test]
