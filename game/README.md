@@ -129,11 +129,12 @@ Camera xa nhất 6 m vẫn nằm trong rào.
 
 ## Thông số vật lý
 
-Hàm `equip` trong `crates/pool-godot/src/lib.rs` chọn thông số cho lõi, không sửa lõi:
+Hàm `equip` trong `crates/pool-godot/src/lib.rs` chọn thông số cho lõi:
 - **Băng**: dùng loại đi kèm bàn trong danh mục. Loại mặc định của lõi bật ngắn hơn bàn thật ~0,6 nút.
-- **Nảy thấp**: bi nảy dưới 12 mm coi như nằm trên nỉ. Lõi có lỗi: bi chạm băng khi hở nỉ dù chỉ 0,1 mm
-  sẽ bị hất bay khỏi bàn. Vẫn còn gặp khi nâng cơ từ khoảng 6° và đánh rất mạnh; muốn hết hẳn
-  phải sửa `resolve/cushion_airborne.rs` trong lõi.
+- **Nảy thấp**: bi nảy dưới 12 mm coi như nằm trên nỉ, để cú rất mạnh không nhảy qua mép băng.
+
+Một chỗ trong lõi đã sửa, `sim/event_loop.rs`: trước đây bi chạm băng khi hở nỉ dù chỉ 0,1 mm bị ép
+xuống mặt đá rồi hất bay khỏi bàn; giờ bi thấp hơn mép băng bật như bi đang lăn.
 
 ## Test
 
