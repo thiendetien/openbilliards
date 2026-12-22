@@ -16,6 +16,7 @@ const DEFAULTS := {
 	"video/fps": false,
 	"table/cloth": "charcoal",
 	"match/race": 5,
+	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",
 }

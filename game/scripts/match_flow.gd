@@ -20,6 +20,7 @@ var sim: PoolSim
 var ruleset := "nineball-v2"
 var race := 5
 var names := ["Người chơi 1", "Người chơi 2"]
+var ai := [0, 0]            # per seat: 0 a person, 1..5 the computer at that level
 var score := [0, 0]
 var breaker := 0            # seat 0 / 1; the break alternates
 var push := false           # a push out is declared for the coming shot
@@ -47,6 +48,11 @@ func on_table() -> Array:
 ## The ball that must be hit first (0: no such rule).
 func on_ball() -> int:
 	return int(on_table().min()) if ruleset != "eightball-v2" and not on_table().is_empty() else 0
+
+
+## What the computer needs to know about the rules (PoolSim.ai_start).
+func goal() -> Dictionary:
+	return {"first": [on_ball()], "keep": on_table(), "money": 9, "money_on": true, "rotation": true}
 
 
 func can_push() -> bool:

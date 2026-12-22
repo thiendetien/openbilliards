@@ -25,7 +25,7 @@
 extends Node3D
 
 # MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen
-enum State { AIM, PLAYBACK, PLACE, WAIT, MENU }
+enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI }
 enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
@@ -47,6 +47,8 @@ var ball_r := 0.028575
 var table_len := 2.54
 var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
+var ai: AiPlayer
+var watching := false          # the computer is at the table
 var ui: GameUi
 var menu: GameMenu
 var hud_layer: CanvasLayer
@@ -166,10 +168,14 @@ func _ready() -> void:
 			_play({"mode": "practice"})
 		"hotseat":
 			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
+		"ai":   # debug: --ai=1..5 plays itself from both seats with --both
+			var lv := int(args.get("ai", "3"))
+			_play({"mode": "ai", "race": 5, "names": ["Người chơi 1", "Máy"], "ai": [lv if args.has("both") else 0, lv]})
 		_:   # debug: --mode=home|setup|settings|pause shows that screen
 			go_home()
 			match args["mode"]:
 				"setup": menu.hotseat()
+				"versus": menu.versus()
 				"settings": menu.settings(menu.home)
 				"pause": menu.pause(true)
 	if args.has("screenshot"):
@@ -411,6 +417,8 @@ func _build_hud() -> void:
 	layer.add_child(hud)
 	ui = GameUi.new()
 	add_child(ui)
+	ai = AiPlayer.new(self)
+	add_child(ai)
 	menu = GameMenu.new()
 	add_child(menu)
 	menu.play.connect(_play)
@@ -589,7 +597,7 @@ func _theta_deg() -> float:
 
 ## Recompute the kernel clearance floor and redraw the aim guides.
 func _aim_changed() -> void:
-	if state != State.AIM or ball_nodes.is_empty():
+	if (state != State.AIM and state != State.AI) or ball_nodes.is_empty():
 		return
 	var m: float = sim.min_elevation_deg(phi, spin_a, spin_b)
 	min_elev = max(m, 0.0)
@@ -711,7 +719,7 @@ func _pose_cue(delta: float) -> void:
 		return
 	var center := ball_nodes[0].position
 	var theta := deg_to_rad(_theta_deg())
-	if state == State.AIM:
+	if state == State.AIM or (state == State.AI and ai.has_cue()):
 		cue.visible = true
 		cue.pose(center, ball_r, phi, theta, spin_a, spin_b, pull)
 	elif follow_t >= 0.0:
@@ -822,6 +830,8 @@ func _mode_hint() -> String:
 		if touch_ui:
 			return "ĐẶT BI CÁI (%s): kéo bi, rồi bấm Đặt xong" % where
 		return "ĐẶT BI CÁI (%s): rê chuột, bấm chuột trái để đặt" % where
+	if ai.step != AiPlayer.Step.IDLE:
+		return ai.hint()
 	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
@@ -835,7 +845,7 @@ func _mode_hint() -> String:
 func _cam_goal() -> Transform3D:
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
-	if aim_view and state != State.PLACE and state != State.MENU and not ball_nodes.is_empty():
+	if aim_view and not watching and state != State.PLACE and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
@@ -939,7 +949,8 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_B:
 			_toggle_place()
 		KEY_P:
-			_toggle_push()
+			if state == State.AIM:
+				_toggle_push()
 		KEY_F3:
 			show_stats = not show_stats
 
@@ -990,7 +1001,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		look_yaw -= r.x * 0.004
 		look_pitch = clamp(look_pitch + r.y * 0.003, -0.3, 1.2)
 		return
-	if not aim_view:
+	if not aim_view or watching:
 		cam_yaw -= r.x * 0.004
 		cam_pitch = clamp(cam_pitch + r.y * 0.003, 0.15, 1.5)
 		return
@@ -1080,11 +1091,14 @@ func _play(cfg: Dictionary) -> void:
 	flow = MatchFlow.new(sim)
 	flow.race = cfg["race"]
 	flow.names = cfg["names"]
+	flow.ai = cfg.get("ai", [0, 0])
 	_start_rack()
 
 
 func go_home() -> void:
 	sound.stop()
+	ai.cancel()
+	watching = false
 	flow = null
 	state = State.MENU
 	hud_layer.visible = false
@@ -1124,11 +1138,41 @@ func _begin_turn(h: Hand) -> void:
 	hand = h
 	push_btn.set_pressed_no_signal(false)
 	_capture_mouse()
+	var was := watching
+	watching = flow.ai[flow.shooter()] > 0
+	if watching:
+		state = State.AI
+		aim_line.visible = false
+		ai.take_turn()
+		return
+	if was:   # back to the player's own cue
+		spin_widget.set_spin(0.0, 0.0)
+		elev_deg = elev_slider.value
+		pull = 0.0
 	_aim_at_ball(flow.on_ball())
 	if hand != Hand.NONE:
 		_begin_place()
 	else:
 		_begin_aim()
+
+
+## The computer has settled on its shot: show the tip offset and the cue angle.
+func show_ai_aim(shot: PackedFloat64Array) -> void:
+	spin_widget.set_spin(shot[6], shot[7])
+	elev_deg = rad_to_deg(shot[5])
+	min_elev = 0.0
+
+
+func ai_strike(shot: PackedFloat64Array) -> void:
+	phi = shot[4]
+	show_ai_aim(shot)
+	spin_a = shot[6]
+	spin_b = shot[7]
+	state = State.AIM
+	_fire(shot[3])
+	if state == State.AIM:   # refused by the kernel (never seen): think again
+		state = State.AI
+		ai.take_turn()
 
 
 func _begin_aim() -> void:
@@ -1195,6 +1239,9 @@ func _rematch() -> void:
 
 
 func _ask_push(pusher: String) -> void:
+	if flow.ai[1 - flow.shooter()] > 0:
+		ai.judge_push()
+		return
 	var other: String = flow.names[1 - flow.shooter()]
 	ui.ask("%s đã đẩy bi" % pusher, "%s chọn: tự đánh, hay bắt %s đánh tiếp?" % [other, pusher], [
 		["%s đánh" % other, _answer_push.bind(false)],
@@ -1210,7 +1257,7 @@ func _answer_push(pusher_shoots: bool) -> void:
 
 
 func _toggle_push() -> void:
-	if state != State.AIM or flow == null or not flow.can_push():
+	if (state != State.AIM and state != State.AI) or flow == null or not flow.can_push():
 		return
 	flow.push = not flow.push
 	push_btn.set_pressed_no_signal(flow.push)

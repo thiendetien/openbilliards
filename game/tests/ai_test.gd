@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# ai_test.gd — the computer plays a match against itself through the real scene,
+# speeded up; every turn must come to an end and somebody must win.
+#   godot --path game --script res://tests/ai_test.gd   (needs a window: the ball paint is rendered)
+extends SceneTree
+
+
+func _init() -> void:
+	Engine.time_scale = 12.0
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.args["mode"] = "ai"
+	main.args["both"] = ""
+	main.args["ai"] = "4"
+	root.add_child(main)
+	while main.flow == null:
+		await process_frame
+	main.flow.race = 3
+	var racks := 0
+	var idle := 0.0
+	var shots := 0
+	while main.flow.match_winner() < 0:
+		await process_frame
+		idle += root.get_process_delta_time()
+		if main.shot_count > shots:
+			shots = main.shot_count
+			idle = 0.0
+		if main.state == main.State.WAIT and main.ui.dialog_open():
+			racks += 1
+			if main.flow.match_winner() >= 0:
+				break
+			main.ui.close_dialog()
+			main._start_rack()
+		if idle > 90.0:
+			printerr("stuck in state ", main.state, " step ", main.ai.step)
+			quit(1)
+			return
+	print("AI MATCH shots ", shots, " racks ", racks, " score ", main.flow.score)
+	# leaving in the middle of a thought must stop it
+	main.flow.score = [0, 0]
+	main.ui.close_dialog()
+	main._start_rack()
+	main.go_home()
+	for i in 60:
+		await process_frame
+	var ok: bool = main.state == main.State.MENU and main.ai.step == 0
+	print("home while thinking: ", "ok" if ok else "BAD")
+	quit(0 if ok else 1)

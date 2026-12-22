@@ -44,11 +44,27 @@ func home() -> void:
 	var v := _screen("BIDA SIM", Callable(), 0.0)
 	v.add_child(UiKit.label("Bida 9 bi mô phỏng", 18, UiKit.DIM))
 	v.add_child(_gap(10))
-	v.add_child(UiKit.primary("Hai người chơi", hotseat, 320))
+	v.add_child(UiKit.primary("Đấu với máy", versus, 320))
+	v.add_child(UiKit.button("Hai người chơi", hotseat, 320))
 	v.add_child(UiKit.button("Luyện tập", func(): play.emit({"mode": "practice"}), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(home), 320))
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		v.add_child(UiKit.button("Thoát", func(): get_tree().quit(), 320))
+
+
+func versus() -> void:
+	var v := _screen("Đấu với máy", home)
+	_choice(v, "Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))
+	_race_row(v)
+	v.add_child(_gap(6))
+	v.add_child(UiKit.primary("Bắt đầu", func():
+		var level: int = GameSettings.read("match/ai_level")
+		play.emit({
+			"mode": "ai",
+			"race": GameSettings.read("match/race"),
+			"names": [GameSettings.read("match/name1"), "Máy · " + AiPlayer.NAMES[level - 1]],
+			"ai": [0, level],
+		})))
 
 
 func hotseat() -> void:

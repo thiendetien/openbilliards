@@ -11,6 +11,10 @@ game/
   scenes/main.tscn
   scripts/main.gd           vòng chơi: ngắm, lực, đánh, phát lại bản ghi của lõi
   scripts/table_builder.gd  dựng bàn từ đúng hình học Table của lõi
+  scripts/match_flow.gd     trận đấu: ván, lượt, tỉ số; trọng tài là crates/pool-rules
+  scripts/ai_player.gd      máy đánh (diễn cú đánh; phần tính ở crates/pool-godot/src/ai.rs)
+  scripts/game_menu.gd      menu chính, cài đặt trận, tạm dừng, cài đặt
+  scripts/game_settings.gd  lưu lựa chọn (user://settings.cfg), mức đồ họa Thấp/Vừa/Cao
 crates/pool-godot/     cầu nối Rust ↔ Godot (không sửa pool-core)
 ```
 
@@ -51,7 +55,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 
 ## Điều khiển
 
-**PC — góc nhìn thứ nhất, con trỏ chuột ẩn** (Esc để hiện chuột bấm nút, nhấp vào bàn để chơi tiếp):
+**PC — góc nhìn thứ nhất, con trỏ chuột ẩn** (Esc: menu tạm dừng):
 
 | Thao tác | Việc |
 |---|---|
@@ -65,15 +69,36 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
 | Lăn chuột | phóng to / thu nhỏ |
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
+| B | đặt lại bi cái khi được đặt bi tự do |
+| P | gọi đẩy bi (push-out) sau cú phá |
+| C | đổi màu nỉ |
+| F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
 
 **Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
-ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Nút *Thanh lực* chuyển sang chế độ dễ.
+ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
 giới hạn 0,1–10 m/s; cơ đứng sẵn cách bi 1,5 cm nên đẩy nhẹ tới là đánh, thả nút khi tay đang đẩy cũng là đánh, Shift khi đẩy = nửa lực. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.
+
+## Máy đánh
+
+Máy không có vật lý riêng: mỗi cú nó cân nhắc đều được lõi chạy thử nhiều lần, kèm sai số tay
+của cấp đó, rồi chọn cú có kết quả trung bình tốt nhất. Cấp thấp ngắm lệch hơn và không tính
+bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
+`cargo test --release --manifest-path crates/pool-godot/Cargo.toml ladder -- --ignored --nocapture`.
+
+## Test
+
+```bash
+cargo test --release --manifest-path crates/pool-godot/Cargo.toml
+godot --path game --script res://tests/match_test.gd   # một trận toàn cú ngẫu nhiên
+godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
+```
+Hai test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).
+Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home` (`--ai=1..5` chọn cấp máy).
 
 ## Cơ chế đánh bằng chuột — dựa trên đâu
 

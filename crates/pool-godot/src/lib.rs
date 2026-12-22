@@ -11,8 +11,14 @@
 //! `[x, y, z, qw, qx, qy, qz, motion_code]`, motion codes
 //! Stationary=0 Spinning=1 Sliding=2 Rolling=3 Pocketed=4 Airborne=5.
 
+mod ai;
+#[cfg(test)]
+mod ai_test;
 mod layout;
 mod sound;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 
 use godot::prelude::*;
 use pool_core::{
@@ -74,7 +80,20 @@ pub struct PoolSim {
     sampler: Option<Sampler>,
     scratch: Vec<BallSample>,
     shot_seed: u64,
+    thinking: Option<Thinking>,
     base: Base<RefCounted>,
+}
+
+/// A computer opponent at work on its own thread; dropping it tells it to stop.
+struct Thinking {
+    answer: mpsc::Receiver<Option<ai::Decision>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Thinking {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 #[godot_api]
@@ -87,6 +106,7 @@ impl IRefCounted for PoolSim {
             sampler: None,
             scratch: Vec::new(),
             shot_seed: 0,
+            thinking: None,
             base,
         }
     }
@@ -301,6 +321,67 @@ impl PoolSim {
         let shot = ShotParams { v0: 1.0, phi, theta: 0.0, a, b, seed: 0 };
         pool_core::shot_min_elevation_deg(system, &shot, &pool_core::CueGeometry::default())
             .unwrap_or(-1.0)
+    }
+
+    /// Let the computer choose a shot for the table as it lies (ai.rs). `goal`:
+    /// `{"first": [ids], "keep": [ids], "money": id, "money_on": bool, "rotation": bool}`;
+    /// hand: 0 none, 1 anywhere, 2 behind the head string; level 1..5.
+    /// Works in the background: ask ai_poll for the answer.
+    #[func]
+    fn ai_start(&mut self, goal: GString, hand: i64, is_break: bool, can_push: bool, level: i64) -> bool {
+        self.thinking = None;
+        let Some(system) = self.system.clone() else { return false };
+        let Ok(goal) = serde_json::from_str::<serde_json::Value>(&goal.to_string()) else { return false };
+        // GDScript writes numbers as floats
+        let ids = |key: &str| -> Vec<u8> {
+            goal[key].as_array().map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as u8).collect()).unwrap_or_default()
+        };
+        let task = ai::Task {
+            system,
+            options: self.options,
+            goal: ai::Goal {
+                first: ids("first"),
+                keep: ids("keep"),
+                money: goal["money"].as_f64().unwrap_or(0.0) as u8,
+                money_on: goal["money_on"] == true,
+                rotation: goal["rotation"] == true,
+            },
+            hand: [ai::Hand::None, ai::Hand::Anywhere, ai::Hand::Kitchen][hand.clamp(0, 2) as usize],
+            is_break,
+            can_push,
+            level: ai::LEVELS[(level - 1).clamp(0, ai::LEVELS.len() as i64 - 1) as usize],
+            seed: self.shot_seed,
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (send, answer) = mpsc::channel();
+        self.thinking = Some(Thinking { answer, stop: stop.clone() });
+        std::thread::spawn(move || {
+            let _ = send.send(ai::think(&task, &stop));
+        });
+        true
+    }
+
+    /// Empty while the computer thinks, then once
+    /// `[placed, x, y, v0, phi, theta, a, b, push, chance]`, or `[-1]` if it found nothing.
+    #[func]
+    fn ai_poll(&mut self) -> PackedFloat64Array {
+        let got = match self.thinking.as_ref().map(|t| t.answer.try_recv()) {
+            None | Some(Err(mpsc::TryRecvError::Empty)) => return PackedFloat64Array::new(),
+            Some(got) => got.ok().flatten(),
+        };
+        self.thinking = None;
+        let Some(d) = got else { return PackedFloat64Array::from([-1.0].as_slice()) };
+        let (x, y) = d.place.unwrap_or((0.0, 0.0));
+        let flag = |b: bool| if b { 1.0 } else { 0.0 };
+        let s = d.shot;
+        PackedFloat64Array::from(
+            [flag(d.place.is_some()), x, y, s.v0, s.phi, s.theta, s.a, s.b, flag(d.push), d.chance].as_slice(),
+        )
+    }
+
+    #[func]
+    fn ai_cancel(&mut self) {
+        self.thinking = None;
     }
 
     /// What the last shot sounds like: flat `[t, kind, strength, x, y]` per
