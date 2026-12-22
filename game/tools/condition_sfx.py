@@ -4,8 +4,8 @@
 # MIT) -> game/assets/sfx/*.wav. Same conditioning as web/app/synth.js
 # conditionClip(): cut to the impact, drop the room tail, level the clips; the
 # strength-dependent lowpass the web applies live is baked in per clip here.
-# Also synthesizes the two sounds with no recording: a seamless rolling loop
-# and the thud of a ball landing on the slate.
+# Synthesized here: ball on ball (the recordings are muffled), a seamless rolling
+# loop and the thud of a ball landing on the slate.
 #   python game/tools/condition_sfx.py      (from the repo root; needs numpy)
 import os
 import wave
@@ -13,13 +13,11 @@ import numpy as np
 
 SRC, DST = 'web/assets/sfx', 'game/assets/sfx'
 LADDER = {   # dull -> bright, soft -> hard (web/app/synth.js SFX_FILES)
-    'click': 's1 s2 s3 s4 m4 m3 m1 m2 h4 h2 h1 h3'.split(),
     'cue': 'm3 m1 m4 m2 h3 h4 h2 h1'.split(),
     'cushion': 's4 s3 s2 s1 m3 m2 m1 m4 h1 h3 h2 h4'.split(),
     'pocket': 'd1 d2 d3 d4 r1 r2 r3'.split(),
 }
 SHAPE = {    # hold, high/low decay [ms], low-band balance, length [ms], energy
-    'click': (7.5, 5.5, 5.5, 0.47, 50, 1.8e-4),
     'cue': (8.5, 6.5, 6.5, 1.3, 60, 1.95e-4),
     'cushion': (5.5, 2.5, 5, 0, 45, 2.2e-4),
     'pocket': (40, 45, 70, 0, 420, 5.6e-4),
@@ -27,7 +25,7 @@ SHAPE = {    # hold, high/low decay [ms], low-band balance, length [ms], energy
 
 
 def corner(kind, g):
-    return {'click': 2200 + 9000 * g ** 0.75, 'cushion': 600 + 4200 * g ** 0.9,
+    return {'cushion': 600 + 4200 * g ** 0.9,
             'cue': 2400 + 5000 * g ** 0.8, 'pocket': 1200 + 5200 * 0.6}[kind]
 
 
@@ -98,6 +96,57 @@ for kind, names in LADDER.items():
         y = condition(d, rate, SHAPE[kind])
         y = lowpass(y, rate, corner(kind, (i + 1) / len(names)))
         write(f'{kind}-{i:02d}', level(y, rate, SHAPE[kind][5]), rate)
+
+# ball on ball. Two spheres push each other away for a fraction of a millisecond
+# (Hertz: shorter when harder), and what is heard is the air they shove: that push
+# through a rigid sphere's radiation (Koss & Alfredson 1973), its reflection off the
+# slate, a very short ring of the contact, and the bed's low knock on hard hits.
+CLICK_SPEEDS = [0.12, 0.3, 0.6, 1.1, 1.9, 3.0, 4.6, 7.0]   # m/s, see sound_bank.gd
+CLICK_TAKES = 4
+rng = np.random.default_rng(21)
+R, OVER = 44100, 8
+
+
+def click(v):
+    fs = R * OVER
+    t = np.arange(int(fs * 0.07)) / fs
+    jit = lambda w: 1 + w * rng.uniform(-1, 1)
+    hold = 1.9e-4 * v ** -0.2 * jit(0.06)
+    push = np.where(t < hold, np.maximum(np.sin(np.pi * np.minimum(t, hold) / hold), 0) ** 1.5, 0)
+    push /= push.sum()
+    w0 = 343 / 0.0286
+    ball = np.exp(-w0 * t) * (np.cos(w0 * t) - np.sin(w0 * t))   # accelerated sphere
+    ball -= ball.mean()
+    hard = (v / 7) ** 0.35
+    y = ball / np.abs(ball).max()
+    for f, tau, a in ((2350, 2.6e-3, 0.30), (3900, 1.7e-3, 0.26), (6100, 1.0e-3, 0.22), (9200, 0.6e-3, 0.16)):
+        y = y + a * (0.45 + 0.55 * hard) * jit(0.3) * np.sin(2 * np.pi * f * jit(0.025) * t) * np.exp(-t / (tau * jit(0.15)))
+    y = np.fft.irfft(np.fft.rfft(y, 2 * len(t)) * np.fft.rfft(push, 2 * len(t)))[:len(t)]
+    d = int(fs * 1.6e-4 * jit(0.1))
+    y[d:] += 0.45 * y[:-d].copy()
+    knock = np.sin(2 * np.pi * 310 * jit(0.05) * t) * np.exp(-t / 0.007) + 0.7 * np.sin(2 * np.pi * 175 * t) * np.exp(-t / 0.012)
+    y = y / np.abs(y).max() + 0.09 * hard ** 2 * knock * (1 - np.exp(-t / 4e-4))
+    spec = np.fft.rfft(y)
+    spec[int(20000 * 0.07):] = 0
+    y = np.fft.irfft(spec, len(t))[::OVER]
+    y[-300:] *= np.arange(300)[::-1] / 300
+    y = np.concatenate([np.zeros(8), y])
+    return y / np.abs(y).max() * 0.5
+
+
+for i, v in enumerate(CLICK_SPEEDS):
+    for take in range(CLICK_TAKES):
+        write(f'click-{i * CLICK_TAKES + take:02d}', click(v), R)
+
+# the rack bursting open: one hard click, then the others' within some 30 ms
+for take in range(4):
+    y = np.zeros(int(R * 0.12))
+    hits = [(0.0, 1.0, 7.0)] + [(rng.exponential(0.009), rng.uniform(0.2, 0.6), rng.uniform(1.5, 5)) for _ in range(13)]
+    for at, a, v in hits:
+        c = click(v) * a * np.exp(-at / 0.03)
+        n = int(min(at, 0.045) * R)
+        y[n:n + len(c)] += c
+    write(f'break-{take:02d}', y / np.abs(y).max() * 0.5, R)
 
 # rolling: cloth rumble, 2 s, filtered in the frequency domain so the loop has no seam
 rng = np.random.default_rng(9)

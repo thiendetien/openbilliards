@@ -12,7 +12,8 @@ use pool_core::{EventKind, ShotRecord};
 const MIN_DV: f64 = 0.04;
 
 /// Flat `[t, kind, strength, x, y]` per audible event, in time order. Kinds:
-/// 0 tip, 1 ball-ball, 2 cushion, 3 pocket, 4 landing on the bed.
+/// 0 tip, 1 ball-ball, 2 cushion, 3 pocket, 4 landing on the bed,
+/// 5 a rack bursting open.
 pub fn cues(record: &ShotRecord) -> Vec<f64> {
     let mut vel: HashMap<_, [f64; 3]> = HashMap::new(); // absent = at rest
     let mut out = Vec::new();
@@ -28,7 +29,8 @@ pub fn cues(record: &ShotRecord) -> Vec<f64> {
             // a break cluster resolves as ONE event over many balls: take the hardest
             EventKind::BallBall { b1, .. } => {
                 let v = e.post.iter().map(|p| dv(p.0)).fold(0.0, f64::max);
-                (v >= MIN_DV).then_some((1.0, v / 7.0, b1))
+                let kind = if e.post.len() > 4 { 5.0 } else { 1.0 };
+                (v >= MIN_DV).then_some((kind, v / 7.0, b1))
             }
             EventKind::BallLinearCushion { ball, .. } | EventKind::BallCircularCushion { ball, .. } => {
                 let v = dv(ball);

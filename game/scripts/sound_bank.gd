@@ -10,13 +10,15 @@ const POCKET := 3
 # prefix, clip count, tier starts (clip indices), tier limits (strength), level, exponent
 const KINDS := [
 	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
-	["click", 12, [0, 4, 8], [0.35, 0.7], 2.35, 1.35],
+	# eight speeds, four takes each (tools/condition_sfx.py CLICK_SPEEDS / 7 m/s, limits between them)
+	["click", 32, [0, 4, 8, 12, 16, 20, 24, 28], [0.027, 0.061, 0.116, 0.206, 0.341, 0.531, 0.81], 6.0, 1.1],
 	["cushion", 12, [0, 4, 8], [0.35, 0.7], 2.05, 1.3],
 	["pocket", 4, [0], [], 1.08, 1.2],
 	["thud", 1, [0], [], 1.4, 1.2],
+	["break", 4, [0], [], 6.5, 1.1],
 ]
 const VOICES := 20
-const MAX_LEVEL := 1.8   # clips peak near 0.5: stays under full scale
+const BUS := "Table"
 
 var _clips := []
 var _gully: Array[AudioStream] = []
@@ -29,6 +31,7 @@ var played := 0
 
 
 func _ready() -> void:
+	_room()
 	for k in KINDS:
 		var list: Array[AudioStream] = []
 		for i in k[1]:
@@ -42,6 +45,8 @@ func _ready() -> void:
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		p.attenuation_filter_cutoff_hz = 20500
 		p.panning_strength = 0.6
+		p.max_db = 24.0   # clips peak at 0.5 and panning halves that again: room to be loud
+		p.bus = BUS
 		add_child(p)
 		_voices.append(p)
 	_roll = AudioStreamPlayer.new()
@@ -51,6 +56,27 @@ func _ready() -> void:
 	_roll.stream = loop
 	_roll.volume_db = -80
 	add_child(_roll)
+
+
+## The hall answers softly, and a break's many clicks at once must not crackle.
+func _room() -> void:
+	if AudioServer.get_bus_index(BUS) >= 0:
+		return
+	var at := AudioServer.bus_count
+	AudioServer.add_bus(at)
+	AudioServer.set_bus_name(at, BUS)
+	var hall := AudioEffectReverb.new()
+	hall.room_size = 0.55
+	hall.damping = 0.55
+	hall.hipass = 0.25
+	hall.predelay_msec = 18.0
+	hall.predelay_feedback = 0.1
+	hall.wet = 0.12
+	hall.dry = 1.0
+	AudioServer.add_bus_effect(at, hall)
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -0.5
+	AudioServer.add_bus_effect(at, limit)
 
 
 func begin(cues: PackedFloat64Array) -> void:
@@ -88,7 +114,7 @@ func _play(kind: int, s: float, at: Vector3) -> void:
 		tier += 1
 	var end: int = k[2][tier + 1] if tier + 1 < k[2].size() else k[1]
 	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
-	var gain: float = minf(k[4] * pow(maxf(s, 0.05), k[5]), MAX_LEVEL)
+	var gain: float = k[4] * pow(maxf(s, 0.05), k[5])
 	_voice(clip, gain, at, 0.0)
 	if kind == POCKET:   # the ball then runs down the return
 		_voice(_gully.pick_random(), gain * 0.5, at, 0.22)
