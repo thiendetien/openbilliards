@@ -58,10 +58,10 @@ func home() -> void:
 	_root = side
 	var v := UiKit.vbox(2)
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 64
+	v.offset_left = maxf(64.0, UiKit.safe_inset().x + 16.0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	side.add_child(v)
-	v.add_child(UiKit.label("Bida Sim", 104, UiKit.IVORY, UiKit.TITLE))
+	v.add_child(UiKit.label("Bida Sim", 88, UiKit.IVORY, UiKit.TITLE))
 	v.add_child(_gap(14))
 	var first := UiKit.primary("Đấu với máy", versus)
 	first.add_theme_font_size_override("font_size", 36)
@@ -70,10 +70,16 @@ func home() -> void:
 	v.add_child(_gap(6))
 	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
+	var learn := ["Hướng dẫn", func(): play.emit({"mode": "practice", "drill": Tutorial.LESSON["id"]})]
+	var taught: bool = GameSettings.read("game/taught")
+	items.insert(3 if taught else 0, learn)
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
 	for i in items:
-		v.add_child(UiKit.button(i[0], i[1], 0, 54, "Big"))
+		var b := UiKit.button(i[0], i[1], 0, 52, "Big")
+		if i == learn and not taught:   # new here: this one first
+			b.add_theme_color_override("font_color", UiKit.GOLD)
+		v.add_child(b)
 	for c: Control in v.get_children():
 		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		if c is Button:
@@ -393,7 +399,7 @@ func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back
 	shade.add_child(row)
 	var panel := PanelContainer.new()
 	var slate := UiKit.box(UiKit.PANEL, 0)
-	slate.content_margin_left = 64
+	slate.content_margin_left = maxf(64.0, UiKit.safe_inset().x + 16.0)
 	slate.content_margin_right = 48
 	slate.content_margin_top = 36
 	slate.content_margin_bottom = 28

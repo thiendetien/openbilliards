@@ -124,6 +124,10 @@ var elev_slider: VSlider
 var elev_label: Label
 var stroke_pad: StrokePad
 var slider_box: PanelContainer
+var aim_dial: AimDial
+var drills: Practice
+var tutorial: Tutorial
+var _fingers := {}           # touch: finger → where it is on the table
 var rerack_btn: Button
 var edit_btn: Button
 var undo_btn: Button
@@ -216,6 +220,7 @@ func _ready() -> void:
 		_save_screenshot(args["screenshot"])
 
 
+const TALL := 62              # touch buttons: a finger wide on a phone
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
@@ -414,7 +419,7 @@ func _build_hud() -> void:
 	add_child(layer)
 	hud_layer = layer
 	hud = Label.new()
-	hud.offset_left = 16
+	hud.offset_left = 16 + UiKit.safe_inset().x
 	hud.offset_top = 12
 	hud.theme = UiKit.theme()
 	hud.add_theme_stylebox_override("normal", UiKit.plate())
@@ -434,13 +439,25 @@ func _build_hud() -> void:
 	menu.command.connect(func(cb: String):
 		_resume()
 		call(cb))
-	practice = Practice.new(self)
-	add_child(practice)
+	drills = Practice.new(self)
+	add_child(drills)
+	tutorial = Tutorial.new(self)
+	add_child(tutorial)
+	practice = drills
 	editor = LayoutEditor.new(self)
 	editor.done.connect(func(): _toggle_edit())
 	layer.add_child(editor)
 	replay = Replay.new(self)
 	add_child(replay)
+
+	var inset := UiKit.safe_inset()   # clear of the notch and the home bar
+	var frame := Control.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = inset.x
+	frame.offset_right = -inset.x
+	frame.offset_bottom = -inset.y
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(frame)
 
 	# top-right: view / re-rack (practice) / menu. For fingers only: on a PC the mouse
 	# is busy aiming and every button has a key (see _keys_now).
@@ -451,22 +468,22 @@ func _build_hud() -> void:
 	top.offset_left = -740
 	top.offset_right = -16
 	top.offset_top = 12
-	top.offset_bottom = 68
+	top.offset_bottom = 12 + TALL
 	top.alignment = BoxContainer.ALIGNMENT_END
 	top.add_theme_constant_override("separation", 8)
 	top.theme = UiKit.theme()
-	layer.add_child(top)
-	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 110, 50)
+	frame.add_child(top)
+	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 118, TALL)
 	top.add_child(view_btn)
-	replay_btn = UiKit.button("Xem lại", func(): replay.open(), 95, 50)
+	replay_btn = UiKit.button("Xem lại", func(): replay.open(), 105, TALL)
 	top.add_child(replay_btn)
-	undo_btn = UiKit.button("Đánh lại", func(): undo(), 100, 50)
+	undo_btn = UiKit.button("Đánh lại", func(): undo(), 108, TALL)
 	top.add_child(undo_btn)
-	edit_btn = UiKit.button("Xếp bi", func(): _toggle_edit(), 90, 50)
+	edit_btn = UiKit.button("Xếp bi", func(): _toggle_edit(), 100, TALL)
 	top.add_child(edit_btn)
-	rerack_btn = UiKit.button("Xếp lại", func(): _rerack(), 90, 50)
+	rerack_btn = UiKit.button("Xếp lại", func(): _rerack(), 100, TALL)
 	top.add_child(rerack_btn)
-	top.add_child(UiKit.button("Menu", _pause, 80, 50))
+	top.add_child(UiKit.button("Menu", _pause, 96, TALL))
 
 	# bottom-left: cue-ball face + elevation
 	var spin_box := UiKit.hbox(14)
@@ -476,7 +493,7 @@ func _build_hud() -> void:
 	spin_box.offset_top = -186
 	spin_box.offset_bottom = -16
 	spin_box.theme = UiKit.theme()
-	layer.add_child(spin_box)
+	frame.add_child(spin_box)
 	spin_widget = SpinWidget.new()
 	spin_widget.changed.connect(func(a, b):
 		spin_a = a
@@ -511,17 +528,17 @@ func _build_hud() -> void:
 	calls.anchor_top = 1.0
 	calls.anchor_bottom = 1.0
 	calls.offset_left = 16
-	calls.offset_top = -390
+	calls.offset_top = -430
 	calls.offset_bottom = -210
 	calls.alignment = BoxContainer.ALIGNMENT_END
 	calls.theme = UiKit.theme()
-	layer.add_child(calls)
-	hand_btn = UiKit.button("Đặt lại bi cái", func(): _toggle_place(), 190, 50)
+	frame.add_child(calls)
+	hand_btn = UiKit.button("Đặt lại bi cái", func(): _toggle_place(), 190, TALL)
 	calls.add_child(hand_btn)
-	push_btn = UiKit.button("Gọi đẩy bi", func(): _toggle_push(), 190, 50)
+	push_btn = UiKit.button("Gọi đẩy bi", func(): _toggle_push(), 190, TALL)
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
-	cue_btn = UiKit.button("", _next_cue, 190, 50)
+	cue_btn = UiKit.button("", _next_cue, 190, TALL)
 	calls.add_child(cue_btn)
 
 	# right edge: stroke pad
@@ -536,7 +553,18 @@ func _build_hud() -> void:
 	stroke_pad.offset_bottom = -16
 	stroke_pad.pull_changed.connect(func(p): pull = p)
 	stroke_pad.struck.connect(_fire)
-	layer.add_child(stroke_pad)
+	frame.add_child(stroke_pad)
+
+	# bottom-centre: fine aiming by finger
+	aim_dial = AimDial.new()
+	aim_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	aim_dial.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	aim_dial.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	aim_dial.offset_bottom = -16
+	aim_dial.turned.connect(func(px: float):
+		phi -= px * 0.00022 * aim_sens * _lens()
+		_aim_changed())
+	frame.add_child(aim_dial)
 
 	# bottom-centre: power slider + shoot (slider mode)
 	slider_box = PanelContainer.new()
@@ -545,8 +573,8 @@ func _build_hud() -> void:
 	slider_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	slider_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	slider_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider_box.offset_bottom = -16
-	layer.add_child(slider_box)
+	slider_box.offset_bottom = -86 if touch_ui else -16
+	frame.add_child(slider_box)
 	var power_row := UiKit.hbox(16)
 	slider_box.add_child(power_row)
 	power_row.add_child(UiKit.label("Lực", 23, UiKit.IVORY, UiKit.HEAD))
@@ -772,6 +800,7 @@ func _process(delta: float) -> void:
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
 	cue_btn.text = CUE_NAMES[cue_id]
+	aim_dial.visible = touch_ui and aim_view and state == State.AIM and not watching
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -988,7 +1017,7 @@ func _mode_hint() -> String:
 	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
-		return "Tab: về góc cơ"
+		return "Chạm lên bàn để ngắm" if touch_ui else "Tab: về góc cơ"
 	if touch_ui:
 		return ""
 	return _keys_now()
@@ -1085,6 +1114,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey:
 		_on_key(ev)
 		return
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		_on_fingers(ev)
+		return
 	if state == State.EDIT:
 		editor.input(ev)
 		return
@@ -1109,6 +1141,35 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion:
 		_on_motion(ev)
+
+
+## Two fingers on the table: pinch to zoom, move together to look around. The first
+## finger also comes as a mouse, which aims; _fingers tells _on_motion to leave it.
+func _on_fingers(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			_fingers[ev.index] = ev.position
+		else:
+			_fingers.erase(ev.index)
+			if _fingers.is_empty() and state == State.AIM:
+				_look_ahead()
+		return
+	if not _fingers.has(ev.index):
+		return
+	var was := _fingers.duplicate()
+	_fingers[ev.index] = ev.position
+	if _fingers.size() != 2:
+		return
+	var k := _fingers.keys()
+	var apart: float = _fingers[k[0]].distance_to(_fingers[k[1]])
+	if apart > 40.0:
+		_zoom(was[k[0]].distance_to(was[k[1]]) / apart)
+	if aim_view and state == State.AIM:
+		look_yaw -= ev.relative.x * 0.002
+		look_pitch = clamp(look_pitch + ev.relative.y * 0.0015, -0.3, 1.2)
+	elif not aim_view:
+		cam_yaw -= ev.relative.x * 0.002
+		cam_pitch = clamp(cam_pitch + ev.relative.y * 0.0015, 0.15, 1.5)
 
 
 func _on_key(ev: InputEventKey) -> void:
@@ -1205,6 +1266,8 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 	var r := ev.relative
 	var balls_run := aim_view and not watching and (state == State.PLAYBACK or state == State.WAIT)
 	if touch_ui:
+		if _fingers.size() > 1:
+			return
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and balls_run:
 			_turn_head(r)
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
@@ -1342,6 +1405,7 @@ func _play(cfg: Dictionary) -> void:
 		_capture_mouse()
 		state = State.AIM
 		if cfg.get("drill", "") != "":
+			practice = tutorial if cfg["drill"] == Tutorial.LESSON["id"] else drills
 			practice.start(cfg["drill"])
 		else:
 			_rerack()
@@ -1596,6 +1660,7 @@ func _capture_mouse() -> void:
 # ---- practice -------------------------------------------------------------------
 func _leave_practice() -> void:
 	practice.stop()
+	practice = drills
 	editor.visible = false
 	watching = false
 
@@ -1664,6 +1729,8 @@ func _toggle_place() -> void:
 ## Input while placing; true when it was used.
 func _place_input(ev: InputEvent) -> bool:
 	if ev is InputEventMouseMotion:
+		if touch_ui and _fingers.size() > 1:
+			return true
 		if touch_ui:
 			if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
 				if aim_view:   # the view goes with the ball: move it by the drag

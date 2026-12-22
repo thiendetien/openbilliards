@@ -20,6 +20,7 @@ const DEFAULTS := {
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",
+	"game/taught": false,          # has been through the tutorial
 	"match/race": 5,
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",

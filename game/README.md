@@ -84,7 +84,8 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | H | ẩn / hiện bảng hướng dẫn |
 
 **Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô bi cái + thanh nâng cơ góc trái dưới,
-ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
+ô *KÉO CƠ* mép phải (vuốt xuống lùi cơ, đẩy lên để đánh). Thanh có vạch ở đáy: ngắm tinh.
+Hai ngón: chụm để phóng to / thu nhỏ, rê để nhìn quanh. Xem thử trên PC: thêm `-- --touch`. Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
@@ -104,6 +105,11 @@ Máy không có vật lý riêng: mỗi cú nó cân nhắc đều được lõi
 của cấp đó, rồi chọn cú có kết quả trung bình tốt nhất. Cấp thấp ngắm lệch hơn và không tính
 bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
 `cargo test --release --manifest-path crates/pool-godot/Cargo.toml ladder -- --ignored --nocapture`.
+
+## Hướng dẫn
+
+`scripts/tutorial.gd`: bốn bài ngắn (ngắm, đánh, kéo bi cái lùi, đặt bi cái) rồi tóm tắt luật. Nó thay chỗ
+`main.practice` khi đang chạy. Test: `godot --path game --script res://tests/tutorial_test.gd`.
 
 ## Luyện tập
 

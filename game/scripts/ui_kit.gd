@@ -22,6 +22,7 @@ const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 
 static var _theme: Theme
+static var fake_inset := Vector2.ZERO   # to look at a notch on a PC
 
 
 ## The nine-ball laid flat: ivory above and below a yellow band.
@@ -71,6 +72,19 @@ static func box(color: Color, radius := 4, border := Color.TRANSPARENT, pad := 1
 ## A small panel over the table.
 static func plate(pad := 16) -> StyleBoxFlat:
 	return box(Color(PANEL, 0.94), 6, Color.TRANSPARENT, pad)
+
+
+## Space to leave at the sides and at the bottom for a notch and the home bar, in
+## canvas units. Both sides alike: the phone can be held either way round.
+static func safe_inset() -> Vector2:
+	if fake_inset != Vector2.ZERO or not OS.has_feature("mobile"):
+		return fake_inset
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if screen.y <= 0.0 or not safe.has_area():
+		return Vector2.ZERO
+	var unit := maxf(720.0 / screen.y, 1280.0 / screen.x)      # stretch: canvas_items, expand
+	return Vector2(maxf(safe.position.x, screen.x - safe.end.x), maxf(screen.y - safe.end.y, 0.0)) * unit
 
 
 static func theme() -> Theme:

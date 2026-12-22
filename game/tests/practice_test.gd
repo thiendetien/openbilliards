@@ -79,7 +79,7 @@ func _init() -> void:
 		await process_frame
 	check("then the playing cue", main.cue_id == "play")
 
-	# over a ball with the jump cue, then the usual cue and angle come back
+	# over a ball with the jump cue, then the usual cue comes back, level
 	main.practice._lay({1: Vector2(0.0, -0.6)}, Vector2(0.0, -0.9))
 	main.phi = PI * 0.5
 	main._begin_aim()
@@ -92,7 +92,7 @@ func _init() -> void:
 	check("it jumps the ball", ball[1] > -0.5 and is_equal_approx(ball[main.ball_ids.find(1) * 8 + 1], -0.6))
 	while main.state == main.State.PLAYBACK:
 		await process_frame
-	check("back to the playing cue", main.cue_id == "play" and main.elev_deg == 3.0)
+	check("back to the playing cue, level again", main.cue_id == "play" and main.elev_deg == 0.0)
 
 	for k in 3:
 		var ev := InputEventKey.new()
