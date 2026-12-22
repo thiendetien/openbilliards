@@ -80,7 +80,7 @@ var power := 4.0             # cue speed m/s (slider mode)
 var cue_id := "play"         # the cue in hand: play, break or jump (cues.rs)
 var _shot_cue := "play"
 var _racked := false         # practice: nobody has broken this rack yet
-var _new_shot := true        # the usual cue is picked up for every new shot
+var _new_shot := true        # every new shot: the usual cue, the tip in the middle
 var _play_elev := 0.0        # the elevation to go back to after the jump cue
 var elev_deg := 0.0          # requested elevation
 var min_elev := 0.0          # kernel clearance floor for the current aim
@@ -670,6 +670,8 @@ func _pick_up_cue() -> void:
 	if _new_shot:
 		_new_shot = false
 		_take_cue(_usual_cue())
+		if not args.has("spin"):
+			spin_widget.set_spin(0.0, 0.0)   # every shot starts from the middle of the ball
 
 
 ## Work out where the rails and balls let the cue go and redraw the aim guides.

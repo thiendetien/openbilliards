@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# look_test.gd — the first-person view with the ball in hand and while the balls run.
+# look_test.gd — the first-person view with the ball in hand and while the balls run,
+# and what the next shot starts from.
 #   godot --path game --script res://tests/look_test.gd   (needs a window; SHOTS=dir saves pictures)
 extends SceneTree
 
@@ -57,6 +58,7 @@ func _init() -> void:
 	_ok("Tab still shows the whole table", _view().z < -0.8)
 	main._set_aim_view(true)
 	main._toggle_place()
+	main.spin_widget.set_spin(0.2, -0.4)
 	main._fire(6.0)
 	main._follow_until = 0.0
 	var eye: Vector3 = main._cam_goal().origin
@@ -78,5 +80,6 @@ func _init() -> void:
 			main.ui.close_dialog()
 			main._answer_push(false)
 	_ok("the next turn looks ahead again", main.look_yaw == 0.0 and main.look_pitch == 0.0)
+	_ok("and the tip is back in the middle", main.spin_a == 0.0 and main.spin_b == 0.0)
 	print("look_test: ", "all ok" if bad == 0 else "%d bad" % bad)
 	quit(bad)
