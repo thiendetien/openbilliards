@@ -47,6 +47,7 @@ var sound: SoundBank
 var _last_samples := PackedFloat64Array()   # previous playback frame, for the rolling rumble
 var ball_r := 0.028575
 var table_len := 2.54
+var table_half := Vector2(0.635, 1.27)
 var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
 var ai: AiPlayer
@@ -96,6 +97,7 @@ var _stroke_acc := 0.0
 var NUMBER_UP := Quaternion(Vector3.RIGHT, 0.55) * Quaternion(Vector3.UP, -PI * 0.5)
 var CUE_DOTS := Quaternion(Vector3.BACK, 0.6) * Quaternion(Vector3.RIGHT, 0.45) * Quaternion(Vector3.UP, -PI * 0.25)
 var _through := 0.0             # follow-through: cue past the contact point [m]
+var _room := 0.0                # and how much of that fits before the cloth or a rail
 var _follow_until := 0.0        # follow-through tracks the hand until this time
 var _shot_phi := 0.0            # the stroke as it actually struck
 var _shot_a := 0.0
@@ -148,6 +150,7 @@ func _ready() -> void:
 
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
+	table_half = Vector2(table["width"], table["length"]) * 0.5
 	var model := _load_table_model()
 	# --cloth=id (debug) wins over the remembered choice
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
@@ -722,6 +725,7 @@ func _fire(speed: float) -> void:
 	_shot_phi = fphi
 	_shot_a = fa
 	_shot_b = fb
+	_room = CueStick.room_ahead(_shot_center, ball_r, fphi, theta, fa, fb, table_half)
 	t = 0.0
 	state = State.PLAYBACK
 	hand = Hand.NONE
@@ -837,14 +841,14 @@ func _pose_cue(delta: float) -> void:
 		var back := replay.cue_pull()
 		cue.visible = back != INF
 		if cue.visible:
-			cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, back)
+			cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, maxf(back, -_room))
 	elif follow_t >= 0.0:
 		# follow-through: the cue keeps going where the hand pushes it (mouse),
 		# then rests; on touch / release the hand is gone, so it coasts briefly
 		follow_t += delta
 		if Time.get_ticks_msec() / 1000.0 > _follow_until and _through < 0.02:
 			_through = min(_through + delta * 0.3, 0.02)
-		cue.pose(_shot_center, ball_r, _shot_phi, theta, _shot_a, _shot_b, -_through)
+		cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, -minf(_through, _room))
 		if follow_t > 1.2:
 			follow_t = -1.0
 			cue.visible = false

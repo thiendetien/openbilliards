@@ -57,13 +57,17 @@ impl Cue {
         ShotParams { v0, ..s }
     }
 
-    /// The rod against the rails as the game draws them; it may lie on a rail.
+    /// The rod against the rails as the game draws them; it may lie on a rail. A
+    /// cushion is lowest at its nose, and behind a pocket stands a solid casting, so
+    /// the pockets are no way through.
     fn rod(self) -> CueGeometry {
         CueGeometry {
             cue_len: if self == Self::Jump { 1.023 } else { 1.489 },
-            rail_top: 0.0423,
-            frame_top: 0.0433,
-            rail_clear: 0.0003,
+            rail_top: 0.0384,
+            frame_top: 0.0445,
+            mouths: None,
+            // the break cue is thicker than the kernel thinks
+            rail_clear: if self == Self::Break { 0.0018 } else { 0.0005 },
             ..CueGeometry::default()
         }
     }

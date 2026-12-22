@@ -195,6 +195,24 @@ static func contact_point(center: Vector3, r: float, phi: float, theta: float, a
 	return center + (right * aa + up * bb - t * depth) * r
 
 
+## How far past the contact point the tip can go before it digs into the cloth or
+## runs into a rail. `half`: half the playing area.
+static func room_ahead(center: Vector3, r: float, phi: float, theta: float, a: float, b: float, half: Vector2) -> float:
+	const TIP := 0.0072             # its radius and a hair of air
+	const RAIL := 0.0445            # top of the pocket castings
+	var t := strike_dir(phi, theta)
+	var tip := contact_point(center, r, phi, theta, a, b)
+	var room := INF
+	if t.z < -0.001:
+		room = (tip.z - TIP) / -t.z
+	for i in 2:
+		if absf(t[i]) > 0.001:
+			var nose := (half[i] - TIP - tip[i] * signf(t[i])) / absf(t[i])
+			if tip.z + t.z * (nose + 0.15) < RAIL + TIP:   # too low to pass over it
+				room = minf(room, nose)
+	return maxf(room, 0.0)
+
+
 func pose(center: Vector3, r: float, phi: float, theta: float, a: float, b: float, pull: float) -> void:
 	var t := strike_dir(phi, theta)
 	var tip := contact_point(center, r, phi, theta, a, b) - t * (pull + 0.002)
