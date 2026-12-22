@@ -307,7 +307,7 @@ def main():
     m_dia = material("BS_Diamond", (0.93, 0.93, 0.95), 0.2, 0.3)
 
     # --- pocket cutters: union of the pocket circle and both facing strips --
-    mouths = [mouth_parts(t, cx, cy, r * 1.05) for cx, cy, r in pockets]
+    mouths = [mouth_parts(t, cx, cy, r) for cx, cy, r in pockets]   # exactly the cloth hole: the wall drops straight from the cloth edge
     # only the pocket circle is grown (the liner rim shows inside it); the
     # facing strips are cut exactly, the game's cushion fills them edge to edge
     # Diamond-style U slot: parallel sides as wide as the pocket circle, round
@@ -319,7 +319,7 @@ def main():
         d = (-math.copysign(1, cx), -math.copysign(1, cy)) if abs(cy) > 0.5 else (-math.copysign(1, cx), 0.0)
         return [slot(cx, cy, d[0], d[1], rc, 0.14)] + m[1:]
     u_sets = [u_parts(m, cx, cy) for m, (cx, cy, r) in zip(mouths, pockets)]
-    cutter = join([union_slab("cut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in u_sets], "Cutters")
+    cutter = join([union_slab("cut", [hull_offset(pt, 0.001) for pt in us], -1.0, 1.0) for us in u_sets], "Cutters")   # 1 mm behind the liner wall: no ledge, no z-fight
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
     cap = slab("Cap", rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
@@ -357,9 +357,9 @@ def main():
     # slim rail the side pockets reach almost to the edge): cut with the
     # cutters clipped to a 6 mm shell inside the outline (the side pockets of the
     # kernel reach to about 9 mm from the edge)
-    body_cut = cutter.copy()
-    body_cut.data = cutter.data.copy()
-    bpy.context.collection.objects.link(body_cut)
+    # the body is cut 4 mm wider than the liner wall, so the black liner always
+    # sits in front of it (an exactly coincident cut z-fights: white stripes)
+    body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in u_sets], "BodyCut")
     inner_shell = BODY_INSET + 0.004   # a 4 mm wall inside the body face, which sits BODY_INSET in from the cap edge
     inside = slab("inside", rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
     boolean(body_cut, inside, "INTERSECT")
@@ -378,7 +378,7 @@ def main():
         # black rubber liner around the U: its top 4 mm show as the rim inside
         # the casting cut (flush with the casting, never proud of the cushion;
         # the part over the cushion rectangle is clipped away below)
-        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in us], -0.17, rail_top + 0.0004, m_pocket)
+        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in us], -0.17, rail_top - 0.0008, m_pocket)   # top hidden just under the casting
         inner_c = union_slab("cupin", [hull(pt) for pt in us], -0.155, 1.0)
         boolean(outer_c, inner_c, "DIFFERENCE")
         remove(inner_c)
