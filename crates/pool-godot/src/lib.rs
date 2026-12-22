@@ -15,6 +15,8 @@ mod ai;
 #[cfg(test)]
 mod ai_test;
 mod layout;
+#[cfg(test)]
+mod physics_test;
 mod preview;
 mod sound;
 
