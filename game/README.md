@@ -136,6 +136,13 @@ Hàm `equip` trong `crates/pool-godot/src/lib.rs` chọn thông số cho lõi:
 Một chỗ trong lõi đã sửa, `sim/event_loop.rs`: trước đây bi chạm băng khi hở nỉ dù chỉ 0,1 mm bị ép
 xuống mặt đá rồi hất bay khỏi bàn; giờ bi thấp hơn mép băng bật như bi đang lăn.
 
+## Điểm đánh, bi sát băng
+
+`crates/pool-godot/src/cues.rs`: cơ gần như nằm ngang (tối đa 5°). Băng hay bi khác nằm dưới cơ thì đầu cơ
+**tự lên cao trên mặt bi** như ngoài đời, hết chỗ lên (0,6 R) mới phải nâng đuôi cơ. Muốn đánh thấp hơn
+thì người chơi tự nâng cơ. Máy đánh theo cùng quy tắc. Bi cái cách băng dưới 5 cm, cú 6 m/s: trước đây 81 %
+bay khỏi bàn (cơ bị nâng tới 39° mà vẫn đánh giữa tâm), giờ 0 %.
+
 ## Test
 
 ```bash

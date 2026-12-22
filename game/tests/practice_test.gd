@@ -29,8 +29,8 @@ func find_shot(id: String, s: Dictionary) -> Dictionary:
 			var v := 1.2 + n * 0.4
 			for k in 17:
 				var phi := aim + deg_to_rad((k - 8) * 0.15)
-				var elev := maxf(main.sim.min_elevation_deg(phi, 0.0, b), 0.0)
-				if main.sim.shoot(v, phi, deg_to_rad(elev), 0.0, b) != "":
+				var at: PackedFloat64Array = main.sim.address(phi, 0.0, b, 0.0)
+				if main.sim.shoot(v, phi, deg_to_rad(at[1]), 0.0, at[0]) != "":
 					continue
 				var e: PackedFloat64Array = main.sim.sample(main.sim.duration())
 				var i: int = main.ball_ids.find(1) * 8
@@ -68,6 +68,19 @@ func _init() -> void:
 	main.undo()
 	main.undo()
 	check("undo", main.sim.rest_samples() == before and main.state == main.State.AIM)
+
+	# against the rail the tip goes up the ball, and only a raised cue brings it down
+	main.practice._lay({1: Vector2(0.3, 0.5)}, Vector2(-0.6055, 0.5))
+	main.phi = 0.0
+	main._begin_aim()
+	main.elev_slider.value = 0.0
+	main.spin_widget.set_spin(0.0, 0.0)
+	var up: float = main.tip_b
+	main.elev_slider.value = 60.0
+	check("against the rail the tip is at %.2f, cue raised: %.2f" % [up, main.tip_b], up > 0.5 and main.tip_b == 0.0)
+	main.elev_slider.value = 0.0
+	main._fresh_rack()
+	main._begin_aim()
 
 	# free placement
 	main._toggle_edit()

@@ -2,7 +2,8 @@
 #
 # spin_widget.gd — the cue-ball face: drag the red dot to set the tip offset
 # (a = right english, b = follow, units of R). The dashed ring is the miscue
-# limit; the dot cannot leave it. Double-click / double-tap centres it.
+# limit; the dot cannot leave it. Double-click / double-tap centres it. The grey
+# part is what a rail or a ball under the cue keeps the tip from.
 class_name SpinWidget
 extends Control
 
@@ -11,6 +12,8 @@ signal changed(a: float, b: float)
 const MISCUE_R := 0.62          # commanded offset cap (R), inside the kernel's ≈0.686
 var a := 0.0
 var b := 0.0
+var _tip := 0.0                 # height the tip is really at
+var _floor := -1.0              # lowest it can be, -1: anywhere
 var _drag := false
 
 
@@ -25,8 +28,16 @@ func set_spin(na: float, nb: float) -> void:
 		v = v.normalized() * MISCUE_R
 	a = v.x
 	b = v.y
+	_tip = b
 	queue_redraw()
 	changed.emit(a, b)
+
+
+func show_tip(tip: float, lowest: float) -> void:
+	if tip != _tip or lowest != _floor:
+		_tip = tip
+		_floor = lowest
+		queue_redraw()
 
 
 func _gui_input(ev: InputEvent) -> void:
@@ -56,9 +67,15 @@ func _draw() -> void:
 	var r: float = min(size.x, size.y) * 0.5 - 4.0
 	draw_circle(c, r + 3, Color(0, 0, 0, 0.45))
 	draw_circle(c, r, Color(0.95, 0.94, 0.89))
+	if _floor > -1.0:
+		var from := asin(-_floor)   # screen angles: y down
+		var cap := PackedVector2Array()
+		for i in 33:
+			cap.append(c + Vector2.from_angle(lerpf(from, PI - from, i / 32.0)) * r)
+		draw_colored_polygon(cap, Color(0.25, 0.25, 0.28, 0.45))
 	draw_arc(c, r * MISCUE_R, 0, TAU, 64, Color(0.6, 0.2, 0.2, 0.6), 1.5, true)
 	draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(0, 0, 0, 0.18), 1.0)
 	draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(0, 0, 0, 0.18), 1.0)
-	var dot := c + Vector2(a, -b) * r
+	var dot := c + Vector2(a, -_tip) * r
 	draw_circle(dot, 9, Color(0.82, 0.08, 0.08))
 	draw_circle(dot, 3, Color(1, 1, 1, 0.8))

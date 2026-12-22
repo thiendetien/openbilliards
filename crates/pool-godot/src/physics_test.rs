@@ -11,6 +11,7 @@ use pool_core::{
     simulate, BallState, Event, EventKind, MotionState, ShotParams, ShotRecord, SimOptions, SystemState, Vec3, G,
 };
 
+use crate::cues::Cue;
 use crate::{equip, layout};
 
 const TABLE: &str = "pool_pro_9ft";
@@ -504,5 +505,80 @@ fn a_slightly_raised_cue_keeps_the_ball_on_the_table() {
         s.theta = f64::from(round % 5).to_radians();
         let rec = simulate(&sys, &s, &options).unwrap();
         assert!(!rec.events.iter().any(|e| matches!(e.kind, EventKind::BallOffTable { .. })), "{s:?} {balls:?}");
+    }
+}
+
+fn flies(rec: &ShotRecord) -> bool {
+    rec.events.iter().any(|e| matches!(e.kind, EventKind::BallOffTable { .. }))
+}
+
+/// The stroke as this cue really makes it when the player asks for the height b.
+fn addressed(cue: Cue, sys: &SystemState, s: ShotParams, raised: f64) -> ShotParams {
+    let (b, deg) = cue.address(sys, s.phi, s.a, s.b, raised).unwrap();
+    ShotParams { b, theta: deg.max(raised).to_radians(), ..s }
+}
+
+#[test]
+fn a_ball_near_the_rail_is_struck_above_centre() {
+    let (sys, _) = table(&[(0, -0.635 + R + 0.0005, 0.5)]);
+    assert!(addressed(Cue::Play, &sys, shot(5.0, 0.0, 0.0, 0.0), 0.0).b > 0.55);
+    let mut dice = Dice(5);
+    for n in 0..1500 {
+        let mut balls = dice.layout(5);
+        balls.truncate(1);
+        balls[0] = (0, -0.635 + R + dice.roll(0.0005, 0.05), dice.roll(0.2, 0.9));
+        let (sys, options) = table(&balls);
+        let want = shot(dice.roll(1.0, 7.0), dice.roll(-1.2, 1.2), 0.0, dice.roll(-0.3, 0.3));
+        let s = addressed(Cue::Play, &sys, want, 0.0);
+        assert!(s.b >= want.b && s.theta.to_degrees() < 10.0, "{n}: {s:?}");
+        assert!(!flies(&simulate(&sys, &s, &options).unwrap()), "{n}: {s:?}");
+    }
+}
+
+#[test]
+fn only_a_raised_cue_reaches_low_on_the_ball_near_a_rail() {
+    let (sys, _) = table(&[(0, -0.635 + R + 0.05, 0.5)]);
+    let mut last = 1.0;
+    for raised in [0.0, 10.0, 15.0, 22.0] {
+        let (b, deg) = Cue::Play.address(&sys, 0.0, 0.0, -0.3, raised).unwrap();
+        println!("raised {raised:>4} deg: tip at {b:+.2} R, needs {deg:.1} deg");
+        assert!(b < last && b >= -0.3);
+        last = b;
+    }
+    assert_eq!(last, -0.3);
+    // in the open nothing moves the tip
+    let (sys, _) = table(&[(0, 0.0, -0.3)]);
+    assert_eq!(Cue::Play.address(&sys, FRAC_PI_2, 0.2, -0.5, 0.0).unwrap().0, -0.5);
+}
+
+#[test]
+fn the_break_cue_hits_harder_and_squirts_more() {
+    let (sys, table_options) = table(&[(0, 0.0, -0.635)]);
+    let leave = |cue: Cue, v0: f64, a: f64| {
+        let rec = simulate(&sys, &cue.stroke(shot(v0, FRAC_PI_2, a, 0.0)), &cue.options(&table_options)).unwrap();
+        let v = post(&rec.events[0], 0).unwrap().vel;
+        (speed(v), heading(v).abs())
+    };
+    for v0 in [2.0, 5.0, 8.0, 9.0] {
+        println!("hand {v0} m/s: play {:.2}, break {:.2}, jump {:.2} m/s", leave(Cue::Play, v0, 0.0).0, leave(Cue::Break, v0, 0.0).0, leave(Cue::Jump, v0, 0.0).0);
+    }
+    let gain = leave(Cue::Break, 8.0, 0.0).0 / leave(Cue::Play, 8.0, 0.0).0;
+    assert!((1.04..1.10).contains(&gain), "{gain}");
+    let (most, playing) = (leave(Cue::Break, 9.0, 0.0).0, leave(Cue::Play, 9.0, 0.0).0);
+    assert!(most <= playing * 1.02 && most >= playing, "{most} {playing}");
+    let (dull, stiff) = (leave(Cue::Play, 5.0, 0.4).1, leave(Cue::Break, 5.0, 0.4).1);
+    println!("squirt at 0.4 R: play {dull:.2} deg, break {stiff:.2} deg");
+    assert!(stiff > dull * 1.5);
+}
+
+#[test]
+fn the_jump_cue_clears_a_ball_in_the_way() {
+    let (sys, options) = table(&[(0, 0.0, -0.9), (5, 0.0, -0.6)]);
+    let cue = Cue::Jump;
+    for v0 in [3.0, 3.5, 4.0, 4.5] {
+        let s = addressed(cue, &sys, shot(v0, FRAC_PI_2, 0.0, 0.0), 40.0);
+        let rec = simulate(&sys, &cue.stroke(s), &cue.options(&options)).unwrap();
+        let past = position(&rec, 5, 0.45) == position(&rec, 5, 0.0) && position(&rec, 0, 0.45).y > -0.5;
+        assert!(past && !flies(&rec), "{v0} m/s");
     }
 }

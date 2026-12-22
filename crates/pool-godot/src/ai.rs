@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use pool_core::{simulate, EventKind, MotionState, ShotParams, ShotRecord, SimOptions, SystemState};
 
+use crate::cues::Cue;
 use crate::{layout, rest_state};
 
 /// One playing strength. Errors are standard deviations.
@@ -342,19 +343,23 @@ struct Thinker<'a> {
 }
 
 impl Thinker<'_> {
-    /// The flattest cue the rails and the other balls allow.
-    fn flat(&self, sys: &SystemState, mut s: ShotParams) -> ShotParams {
-        s.theta = 0.0;
-        let deg = pool_core::shot_min_elevation_deg(sys, &s, &pool_core::CueGeometry::default()).unwrap_or(5.0);
-        s.theta = (deg.max(0.0) + 0.05).min(80.0).to_radians();
+    /// The hand's address: tip and elevation as the rails and the other balls allow.
+    fn held(&self, sys: &SystemState, mut s: ShotParams) -> ShotParams {
+        let (b, deg) = self.cue().address(sys, s.phi, s.a, s.b, 0.0).unwrap_or((s.b, 5.0));
+        s.b = b;
+        s.theta = (deg + 0.05).min(80.0).to_radians();
         s
+    }
+
+    fn cue(&self) -> Cue {
+        if self.task.is_break { Cue::Break } else { Cue::Play }
     }
 
     fn play(&self, sys: &SystemState, s: &ShotParams) -> Option<ShotRecord> {
         if self.stop.load(Ordering::Relaxed) {
             return None;
         }
-        simulate(sys, &self.flat(sys, *s), &self.task.options).ok()
+        simulate(sys, &self.cue().stroke(self.held(sys, *s)), &self.cue().options(&self.task.options)).ok()
     }
 
     fn table(&self, place: Option<P>) -> SystemState {
@@ -557,7 +562,7 @@ impl Thinker<'_> {
         let cue = cue_of(&bs).unwrap_or(want);
         let head = bs.iter().filter(|b| b.0 != 0).min_by(|a, b| a.1 .1.total_cmp(&b.1 .1));
         let phi = head.map_or(PI / 2.0, |h| angle(sub(h.1, cue)));
-        let shot = stroke(7.2 + 1.3 * self.task.level.plan, phi, 0.0, -0.05);
+        let shot = stroke(6.8 + 1.2 * self.task.level.plan, phi, 0.0, -0.05);
         Try { place, shot, value: 0.5, from: LOOSE }
     }
 
@@ -588,7 +593,7 @@ impl Thinker<'_> {
             return None;
         }
         let best = best?;
-        let shot = self.flat(&self.table(best.place), shaky(&best.shot, l, &mut rng));
+        let shot = self.held(&self.table(best.place), shaky(&best.shot, l, &mut rng));
         Some(Decision { place: best.place, shot, push, chance })
     }
 }

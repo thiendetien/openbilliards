@@ -74,7 +74,8 @@ var power := 4.0             # cue speed m/s (slider mode)
 var elev_deg := 0.0          # requested elevation
 var min_elev := 0.0          # kernel clearance floor for the current aim
 var spin_a := 0.0
-var spin_b := 0.0
+var spin_b := 0.0            # the height asked for
+var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
 var aim_back := 0.85          # eye distance from the cue ball [m]
 var view_pitch := 0.30        # eye angle above the cloth [rad]
@@ -573,6 +574,7 @@ func _build_hud() -> void:
 		"   Giữ Shift khi đẩy: lực giảm một nửa (đánh nhẹ)   ·   [ / ]: độ nhạy lực   ·   S thay chuột trái",
 		"   Sau khi chạm bi, đẩy tiếp chuột = cơ đi theo (follow-through)",
 		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
+		"   Bi cái sát băng: cơ tự lên trên tâm bi, vùng xám là chỗ băng chặn — muốn đánh thấp hơn thì nâng cơ",
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
@@ -625,12 +627,16 @@ func _theta_deg() -> float:
 	return max(elev_deg, min_elev)
 
 
-## Recompute the kernel clearance floor and redraw the aim guides.
+## Work out where the rails and balls let the cue go and redraw the aim guides.
 func _aim_changed() -> void:
 	if (state != State.AIM and state != State.AI) or ball_nodes.is_empty():
 		return
-	var m: float = sim.min_elevation_deg(phi, spin_a, spin_b)
-	min_elev = max(m, 0.0)
+	var at: PackedFloat64Array = sim.address(phi, spin_a, spin_b, elev_deg)
+	tip_b = at[0]
+	min_elev = at[1]
+	var low := -sqrt(maxf(SpinWidget.MISCUE_R ** 2 - spin_a ** 2, 0.0))
+	at = sim.address(phi, spin_a, low, elev_deg)
+	spin_widget.show_tip(tip_b, at[0] if at[0] > low else -1.0)
 	aim_guide.changed()
 
 
@@ -656,17 +662,19 @@ func _fresh_rack() -> void:
 func _fire(speed: float) -> void:
 	if state != State.AIM:
 		return
+	if not watching:   # the computer's shot is already worked out
+		_aim_changed()
 	var theta := deg_to_rad(_theta_deg())
 	var fphi := phi
 	var fa := spin_a
-	var fb := spin_b
+	var fb := tip_b
 	var err: String = sim.shoot(speed, fphi, theta, fa, fb)
 	if err != "":
 		push_warning("shot rejected: " + err)
 		hud.text = "Cú đánh bị từ chối: " + err
 		return
 	if flow == null:
-		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": fb, "elev": elev_deg})
+		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg})
 	shot_base.assign(ball_base)
 	_shot_center = ball_nodes[0].position
 	_shot_theta = theta
@@ -731,7 +739,7 @@ func _process(delta: float) -> void:
 	hud.text = "%d fps   |   %s   |   nâng %.1f°%s   |   xoáy ngang %+.2f, dọc %+.2f%s" % [
 		Engine.get_frames_per_second(),
 		"ĐANG CHẠY" if state == State.PLAYBACK else _mode_hint(),
-		_theta_deg(), floor_note, spin_a, spin_b,
+		_theta_deg(), floor_note, spin_a, tip_b,
 		("" if shoot_style != "slider" else "   |   lực %.1f m/s" % power),
 	]
 
@@ -769,7 +777,7 @@ func _pose_cue(delta: float) -> void:
 	var theta := deg_to_rad(_theta_deg())
 	if state == State.AIM or (state == State.AI and ai.has_cue()):
 		cue.visible = true
-		cue.pose(center, ball_r, phi, theta, spin_a, spin_b, pull)
+		cue.pose(center, ball_r, phi, theta, spin_a, tip_b, pull)
 	elif state == State.REPLAY:
 		var back := replay.cue_pull()
 		cue.visible = back != INF
@@ -1066,7 +1074,8 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if Input.is_key_pressed(KEY_E):
 		if state == State.AIM:
-			spin_widget.set_spin(spin_a + r.x * 0.004, spin_b - r.y * 0.004)
+			var from := maxf(spin_b, tip_b) if r.y < 0.0 else spin_b   # up: from where the tip is seen
+			spin_widget.set_spin(spin_a + r.x * 0.004, from - r.y * 0.004)
 		return
 	if Input.is_key_pressed(KEY_R):
 		if state == State.AIM:
@@ -1249,6 +1258,8 @@ func can_replay() -> bool:
 ## The computer has settled on its shot: show the tip offset and the cue angle.
 func show_ai_aim(shot: PackedFloat64Array) -> void:
 	spin_widget.set_spin(shot[6], shot[7])
+	tip_b = shot[7]
+	spin_widget.show_tip(tip_b, -1.0)
 	elev_deg = rad_to_deg(shot[5])
 	min_elev = 0.0
 

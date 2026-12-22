@@ -86,7 +86,7 @@ func _process(_delta: float) -> void:
 	if not (line or ghost or track != "off"):
 		return
 	var v: float = main.power if main.shoot_style == "slider" else SPEED
-	var p: PackedFloat64Array = main.sim.preview(v, main.phi, deg_to_rad(main._theta_deg()), main.spin_a, main.spin_b)
+	var p: PackedFloat64Array = main.sim.preview(v, main.phi, deg_to_rad(main._theta_deg()), main.spin_a, main.tip_b)
 	if p.is_empty():
 		return
 	var hit := p[0] > 0.0

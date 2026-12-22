@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use pool_core::{simulate, MotionState, SimOptions, SystemState};
 
+use crate::cues::Cue;
 use crate::ai::{think, Goal, Hand, Level, Task, LEVELS};
 use crate::{equip, layout, rest_state};
 
@@ -52,7 +53,8 @@ fn game(levels: [Level; 2], breaker: usize, seed: u64, tally: &mut [Tally; 2]) -
             assert!(hand != Hand::None && layout::place(&mut sys, 0, x, y));
             assert!(hand != Hand::Kitchen || y <= -sys.table.length / 4.0);
         }
-        let rec = simulate(&sys, &d.shot, &options).expect("a playable shot");
+        let cue = if task.is_break { Cue::Break } else { Cue::Play };
+        let rec = simulate(&sys, &cue.stroke(d.shot), &cue.options(&options)).expect("a playable shot");
         let call = if d.push { r#"{"kind":"push"}"# } else { "null" };
         let j = pool_rules::judge_json("nineball-v2", &state, &rec.to_json(), call).unwrap();
         let j: serde_json::Value = serde_json::from_str(&j).unwrap();

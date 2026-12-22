@@ -14,6 +14,7 @@
 mod ai;
 #[cfg(test)]
 mod ai_test;
+mod cues;
 mod layout;
 #[cfg(test)]
 mod physics_test;
@@ -79,6 +80,7 @@ fn rules_out(r: Result<String, pool_rules::RulesError>) -> GString {
 pub struct PoolSim {
     system: Option<SystemState>,
     options: SimOptions,
+    cue: cues::Cue,
     record: Option<ShotRecord>,
     sampler: Option<Sampler>,
     scratch: Vec<BallSample>,
@@ -113,9 +115,9 @@ fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimE
         spec.cushion_model_id = t.recommended_cushion_model_id.clone();
     }
     let mut kit = catalog.resolve(&spec)?;
-    // The kernel throws a ball that meets a rail even 0.1 mm off the cloth down at
-    // the slate, and from there over the rail. A cue raised 2 deg to clear the rail
-    // behind makes such hops, so let the cloth swallow the low ones.
+    // The nearly level cue still points down 1-4 deg, and at break speed that makes
+    // the cue ball hop just above the noses and leave the table. Let the cloth
+    // swallow the hops that low.
     kit.options.bt_min_bounce_height = 0.012;
     kit.options.bb_hop_min_height = 0.005;
     Ok(kit)
@@ -127,6 +129,7 @@ impl IRefCounted for PoolSim {
         Self {
             system: None,
             options: SimOptions::realistic(),
+            cue: cues::Cue::Play,
             record: None,
             sampler: None,
             scratch: Vec::new(),
@@ -293,7 +296,7 @@ impl PoolSim {
         };
         self.shot_seed = self.shot_seed.wrapping_add(1);
         let shot = ShotParams { v0, phi, theta, a, b, seed: self.shot_seed };
-        match simulate(system, &shot, &self.options) {
+        match simulate(system, &self.cue.stroke(shot), &self.cue.options(&self.options)) {
             Ok(record) => {
                 self.sampler = Some(record.sampler());
                 self.record = Some(record);
@@ -380,15 +383,20 @@ impl PoolSim {
             .map_or(-1, |b| i64::from(b.0))
     }
 
-    /// Lowest cue elevation [deg] at which the cue rod clears the rails and
-    /// every other ball for this aim and tip offset (the kernel's own
-    /// clearance envelope, default 58" cue). -1 when it cannot be computed.
+    /// The cue in the player's hands: "play", "break" or "jump" (cues.rs).
     #[func]
-    fn min_elevation_deg(&self, phi: f64, a: f64, b: f64) -> f64 {
-        let Some(system) = &self.system else { return -1.0 };
-        let shot = ShotParams { v0: 1.0, phi, theta: 0.0, a, b, seed: 0 };
-        pool_core::shot_min_elevation_deg(system, &shot, &pool_core::CueGeometry::default())
-            .unwrap_or(-1.0)
+    fn take_cue(&mut self, id: GString) {
+        self.cue = cues::Cue::from_id(&id.to_string());
+    }
+
+    /// Where the tip goes when the player asks for the offset (a, b) with the cue
+    /// raised to `raised` degrees: `[b, lowest elevation in degrees]`. Rails and
+    /// balls under the cue push the tip up the ball first, then lift the butt.
+    #[func]
+    fn address(&self, phi: f64, a: f64, b: f64, raised: f64) -> PackedFloat64Array {
+        let at = self.system.as_ref().and_then(|s| self.cue.address(s, phi, a, b, raised));
+        let (b, deg) = at.unwrap_or((b, 0.0));
+        PackedFloat64Array::from([b, deg].as_slice())
     }
 
     /// What the aiming guides draw for this shot (layout in preview.rs); the table
@@ -397,7 +405,7 @@ impl PoolSim {
     fn preview(&self, v0: f64, phi: f64, theta: f64, a: f64, b: f64) -> PackedFloat64Array {
         let Some(system) = &self.system else { return PackedFloat64Array::new() };
         let shot = ShotParams { v0, phi, theta, a, b, seed: 0 };
-        PackedFloat64Array::from(preview::run(system, &shot, &self.options).as_slice())
+        PackedFloat64Array::from(preview::run(system, &self.cue.stroke(shot), &self.cue.options(&self.options)).as_slice())
     }
 
     /// Let the computer choose a shot for the table as it lies (ai.rs). `goal`:
