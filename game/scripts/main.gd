@@ -24,7 +24,9 @@
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
-enum State { AIM, PLAYBACK }
+# PLACE: ball in hand · WAIT: a question or a result is on screen
+enum State { AIM, PLAYBACK, PLACE, WAIT }
+enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
 const V_MAX := 9.0
@@ -44,6 +46,14 @@ var _last_samples := PackedFloat64Array()   # previous playback frame, for the r
 var ball_r := 0.028575
 var table_len := 2.54
 var state := State.AIM
+var flow: MatchFlow            # the match being played; null: free practice
+var ui: GameUi
+var hand := Hand.NONE          # the shooter may still move the cue ball
+var _place_want := Vector2.ZERO
+var ball_base: Array[Quaternion] = []   # how each ball lay when the current shot began
+var show_stats := false        # F3: fps and shot numbers
+var push_btn: Button
+var hand_btn: Button
 var t := 0.0
 var phi := PI * 0.5          # aim azimuth, kernel frame (+y = toward rack)
 var power := 4.0             # cue speed m/s (slider mode)
@@ -76,7 +86,7 @@ var stroke_mode := true      # true: stroke pad, false: power slider + button
 var pull := 0.0
 var follow_t := -1.0         # >= 0 while the strike follow-through animates
 var cam: Camera3D
-var cam_yaw := 0.0
+var cam_yaw := PI * 0.5      # overhead: the table lies across the screen, head end left
 var cam_pitch := 0.72
 var cam_dist := 3.45
 var aim_line: MeshInstance3D
@@ -126,6 +136,7 @@ func _ready() -> void:
 	sound = SoundBank.new()
 	kroot.add_child(sound)
 	_build_hud()
+	_reset_orientation()
 	_apply_samples(sim.rest_samples())
 	if args.has("spin"):
 		var sp := String(args["spin"]).split(",")
@@ -146,8 +157,11 @@ func _ready() -> void:
 		power = 8.0
 		phi = PI * 0.5
 		_fire(power)
-	elif args.has("screenshot"):
-		await get_tree().create_timer(0.3).timeout
+		return
+	if args.get("mode", "hotseat") == "hotseat":
+		start_match(MatchFlow.new(sim))
+	if args.has("screenshot"):
+		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
 
 
@@ -384,14 +398,15 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
-	hud.anchor_right = 1.0          # wraps before it runs under the buttons
 	hud.offset_left = 16
 	hud.offset_top = 12
-	hud.offset_right = -530
+	hud.offset_right = 312
 	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_theme_font_size_override("font_size", 18)
+	hud.add_theme_font_size_override("font_size", 16)
 	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	layer.add_child(hud)
+	ui = GameUi.new()
+	add_child(ui)
 
 	# top-right: view / mode / re-rack
 	var top := HBoxContainer.new()
@@ -449,6 +464,22 @@ func _build_hud() -> void:
 		elev_deg = v
 		_aim_changed())
 	spin_box.add_child(elev_slider)
+
+	# above the cue-ball face: what the rules allow right now
+	var calls := VBoxContainer.new()
+	calls.anchor_top = 1.0
+	calls.anchor_bottom = 1.0
+	calls.offset_left = 16
+	calls.offset_top = -330
+	calls.offset_bottom = -210
+	calls.alignment = BoxContainer.ALIGNMENT_END
+	calls.theme = UiKit.theme()
+	layer.add_child(calls)
+	hand_btn = UiKit.button("Đặt lại bi cái", func(): _toggle_place(), 190, 50)
+	calls.add_child(hand_btn)
+	push_btn = UiKit.button("Đẩy bi (push-out)", func(): _toggle_push(), 190, 50)
+	push_btn.toggle_mode = true
+	calls.add_child(push_btn)
 
 	# right edge: stroke pad
 	stroke_pad = StrokePad.new()
@@ -508,6 +539,7 @@ func _build_hud() -> void:
 		"Giữ R + rê chuột dọc: nâng / hạ cơ",
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
+		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
 		"C: đổi màu nỉ (hoặc Esc rồi bấm nút Màu nỉ)",
 		"Tab: toàn bàn   ·   Esc: hiện chuột   ·   H: ẩn / hiện bảng này",
 	])
@@ -559,12 +591,18 @@ func _aim_changed() -> void:
 
 
 func _rerack() -> void:
-	if state != State.AIM:
+	if flow or state == State.PLAYBACK:
 		return
+	_fresh_rack()
+	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
+	_begin_aim()
+
+
+func _fresh_rack() -> void:
 	_new_rack(randi())
+	_reset_orientation()
 	_apply_samples(sim.rest_samples())
 	phi = PI * 0.5
-	_aim_changed()
 
 
 func _fire(speed: float) -> void:
@@ -585,6 +623,7 @@ func _fire(speed: float) -> void:
 	_shot_b = fb
 	t = 0.0
 	state = State.PLAYBACK
+	hand = Hand.NONE
 	sound.begin(sim.sound_cues())
 	_last_samples = sim.sample(0.0)
 	shot_count += 1
@@ -608,16 +647,7 @@ func _process(delta: float) -> void:
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
 		if t >= dur + 0.25:
-			sound.stop()
-			sim.commit_shot()
-			var rest := sim.rest_samples()
-			if rest[7] == 4.0:   # cue ball pocketed → back to the head spot
-				sim.place_cue_ball(0.0, -table_len * 0.25)
-				rest = sim.rest_samples()
-			_apply_samples(rest)
-			state = State.AIM
-			aim_line.visible = true
-			_aim_changed()
+			_settle()
 		if args.has("screenshot") and t > float(args.get("shot_at", "1.2")):
 			_save_screenshot(args["screenshot"])
 
@@ -627,6 +657,12 @@ func _process(delta: float) -> void:
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 
+	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
+	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
+	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
+	if not show_stats:
+		hud.text = "" if state == State.PLAYBACK else _mode_hint()
+		return
 	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
 	hud.text = "%d fps   |   %s   |   nâng %.1f°%s   |   xoáy ngang %+.2f, dọc %+.2f%s" % [
 		Engine.get_frames_per_second(),
@@ -697,13 +733,31 @@ func _apply_samples(s: PackedFloat64Array) -> void:
 			sh.position = Vector3(s[o], s[o + 1], 0.0006)
 			sh.scale = Vector3.ONE * (1.0 + lift * 6.0)
 			sh.transparency = clamp(lift * 4.0, 0.0, 0.9)
-		n.quaternion = Quaternion(s[o + 4], s[o + 5], s[o + 6], s[o + 3]).normalized()
+		n.quaternion = _spun(s, i) * ball_base[i]
+
+
+func _spun(s: PackedFloat64Array, i: int) -> Quaternion:
+	var o := i * 8
+	return Quaternion(s[o + 4], s[o + 5], s[o + 6], s[o + 3]).normalized()
+
+
+## The kernel counts rotation from the start of each shot; carry it over so a ball
+## stays as it came to rest instead of snapping back to how it was racked.
+func _keep_orientation() -> void:
+	var s: PackedFloat64Array = sim.sample(sim.duration())
+	for i in ball_base.size():
+		ball_base[i] = (_spun(s, i) * ball_base[i]).normalized()
+
+
+func _reset_orientation() -> void:
+	ball_base.clear()
+	for i in ball_nodes.size():
 		if i == 0:  # cue ball: dots showing to the player, not edge-on
-			n.quaternion *= CUE_DOTS
-		else:       # racked with the numbers up, tipped toward the breaker
-			n.quaternion *= NUMBER_UP
-			if ball_ids[i] >= 9:   # roll stripes about the number so the black shows
-				n.quaternion *= Quaternion(Vector3.RIGHT, 1.0)
+			ball_base.append(CUE_DOTS)
+		elif ball_ids[i] < 9:   # racked with the numbers up, tipped toward the breaker
+			ball_base.append(NUMBER_UP)
+		else:       # roll stripes about the number so the black shows
+			ball_base.append(NUMBER_UP * Quaternion(Vector3.RIGHT, 1.0))
 
 
 func _cue_pos() -> Vector2:
@@ -738,6 +792,13 @@ func _mode_hint() -> String:
 		return "NÂNG CƠ"
 	if Input.is_key_pressed(KEY_V):
 		return "NHÌN QUANH"
+	if state == State.PLACE:
+		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
+		if touch_ui:
+			return "ĐẶT BI CÁI (%s): kéo bi, rồi bấm Đặt xong" % where
+		return "ĐẶT BI CÁI (%s): rê chuột, bấm chuột trái để đặt" % where
+	if state == State.WAIT:
+		return ""
 	if not aim_view:
 		return "TOÀN BÀN (Tab để về góc cơ)"
 	if touch_ui:
@@ -747,7 +808,7 @@ func _mode_hint() -> String:
 
 
 func _cam_goal() -> Transform3D:
-	if aim_view and not ball_nodes.is_empty():
+	if aim_view and state != State.PLACE and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
@@ -758,21 +819,20 @@ func _cam_goal() -> Transform3D:
 		var look_k := c + d * (0.12 + aim_back * 0.25) + Vector3(0, 0, ball_r * 0.5)
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
 	var target := Vector3.ZERO
+	var pitch := cam_pitch if state != State.PLACE else maxf(cam_pitch, 1.1)
 	if args.has("target"):   # debug: --target=x,y (kernel metres) for close-ups
 		var tp := String(args["target"]).split(",")
 		target = kroot.to_global(Vector3(float(tp[0]), float(tp[1]), 0.0))
-	var off := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch)) * cam_dist
+	var off := Vector3(sin(cam_yaw) * cos(pitch), sin(pitch), cos(cam_yaw) * cos(pitch)) * cam_dist
 	return Transform3D.IDENTITY.translated(target + off).looking_at(target, Vector3.UP)
-
-
-func _update_camera() -> void:
-	pass   # the camera eases toward _cam_goal() every frame
 
 
 # ---- input ------------------------------------------------------------------
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey:
 		_on_key(ev)
+		return
+	if state == State.PLACE and _place_input(ev):
 		return
 	if ev is InputEventMouseButton:
 		if ev.pressed and not touch_ui and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -839,6 +899,12 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_SPACE:
 			if not stroke_mode:
 				_fire(power)
+		KEY_B:
+			_toggle_place()
+		KEY_P:
+			_toggle_push()
+		KEY_F3:
+			show_stats = not show_stats
 
 
 func _on_motion(ev: InputEventMouseMotion) -> void:
@@ -944,19 +1010,210 @@ func _zoom(f: float) -> void:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
 
 
-func _aim_at(screen: Vector2) -> void:
-	var from := cam.project_ray_origin(screen)
-	var dir := cam.project_ray_normal(screen)
-	var plane := Plane(Vector3.UP, ball_r)   # world: the ball-centre plane
-	var hit = plane.intersects_ray(from, dir)
+## Where a screen point meets the ball-centre plane, in kernel metres (INF: nowhere).
+func _on_cloth(screen: Vector2) -> Vector2:
+	var hit = Plane(Vector3.UP, ball_r).intersects_ray(cam.project_ray_origin(screen), cam.project_ray_normal(screen))
 	if hit == null:
-		return
+		return Vector2.INF
 	var k := kroot.to_local(hit)
+	return Vector2(k.x, k.y)
+
+
+func _aim_at(screen: Vector2) -> void:
+	var k := _on_cloth(screen)
 	var c := _cue_pos()
-	if Vector2(k.x, k.y).distance_to(c) < ball_r * 1.5:
+	if k == Vector2.INF or k.distance_to(c) < ball_r * 1.5:
 		return
 	phi = atan2(k.y - c.y, k.x - c.x)
 	_aim_changed()
+
+
+# ---- match ------------------------------------------------------------------
+func start_match(f: MatchFlow) -> void:
+	flow = f
+	_start_rack()
+
+
+func _start_rack() -> void:
+	flow.start_rack()
+	_fresh_rack()
+	ui.board.show_flow(flow)
+	ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván · %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+	_begin_turn(Hand.KITCHEN)
+
+
+func _begin_turn(h: Hand) -> void:
+	hand = h
+	push_btn.set_pressed_no_signal(false)
+	_capture_mouse()
+	_aim_at_ball(flow.on_ball())
+	if hand != Hand.NONE:
+		_begin_place()
+	else:
+		_begin_aim()
+
+
+func _begin_aim() -> void:
+	state = State.AIM
+	aim_line.visible = true
+	_aim_changed()
+
+
+## The shot has run out: referee it, tidy the table and pass the turn.
+func _settle() -> void:
+	sound.stop()
+	follow_t = -1.0
+	_keep_orientation()
+	if flow == null:
+		sim.commit_shot()
+		_return_cue_ball()
+		_apply_samples(sim.rest_samples())
+		hand = Hand.ANYWHERE
+		_begin_aim()
+		return
+	var who: String = flow.names[flow.shooter()]
+	var r := flow.settle()
+	_return_cue_ball()
+	_apply_samples(sim.rest_samples())
+	ui.board.queue_redraw()
+	state = State.WAIT
+	if r["winner"] >= 0:
+		_rack_over(r)
+		return
+	if r["ask"]:
+		_ask_push(who)
+		return
+	var next: String = flow.names[flow.shooter()]
+	if not r["fouls"].is_empty():
+		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
+		var sub := "%s được đặt bi tự do" % next
+		if flow.fouls_of(1 - flow.shooter()) == 2:
+			sub += " · %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
+		ui.announce("LỖI: " + ", ".join(why), sub, Color(1.0, 0.45, 0.38), 3.5)
+	elif not r["potted"].is_empty():
+		var ids: Array = r["potted"].map(func(b): return str(b))
+		ui.announce("Vào bi " + ", ".join(ids), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
+	else:
+		ui.announce("Lượt của %s" % next)
+	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
+
+
+func _rack_over(r: Dictionary) -> void:
+	var w: String = flow.names[r["winner"]]
+	var how: String = {
+		"nine-ball-pocketed": "Bi 9 vào lỗ hợp lệ",
+		"three-consecutive-fouls": "Đối thủ phạm ba lỗi liên tiếp",
+	}.get(r["by"], "")
+	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
+	if flow.match_winner() >= 0:
+		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch]])
+	else:
+		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack]])
+
+
+func _rematch() -> void:
+	flow.score = [0, 0]
+	_start_rack()
+
+
+func _ask_push(pusher: String) -> void:
+	var other: String = flow.names[1 - flow.shooter()]
+	ui.ask("%s đã đẩy bi" % pusher, "%s chọn: tự đánh, hay bắt %s đánh tiếp?" % [other, pusher], [
+		["%s đánh" % other, _answer_push.bind(false)],
+		["%s đánh tiếp" % pusher, _answer_push.bind(true)],
+	])
+
+
+func _answer_push(pusher_shoots: bool) -> void:
+	flow.answer_push(pusher_shoots)
+	ui.board.queue_redraw()
+	ui.announce("Lượt của %s" % flow.names[flow.shooter()])
+	_begin_turn(Hand.NONE)
+
+
+func _toggle_push() -> void:
+	if state != State.AIM or flow == null or not flow.can_push():
+		return
+	flow.push = not flow.push
+	push_btn.set_pressed_no_signal(flow.push)
+	if flow.push:
+		ui.announce("Đẩy bi", "Cú này không cần chạm bi hay băng, đối thủ chọn ai đánh tiếp")
+
+
+## A pocketed cue ball comes back near the head spot, wherever there is room.
+func _return_cue_ball() -> void:
+	if sim.rest_samples()[7] != 4.0:
+		return
+	var head := Vector2(0.0, -table_len * 0.25)
+	for k in 400:   # a widening spiral
+		var p := head + Vector2.from_angle(k * 2.4) * ball_r * 0.5 * sqrt(k)
+		if sim.spot_free(0, p.x, p.y) and sim.place_ball(0, p.x, p.y):
+			return
+
+
+func _aim_at_ball(id: int) -> void:
+	var i := ball_ids.find(id)
+	if i <= 0 or not ball_nodes[i].visible:
+		return
+	var d := ball_nodes[i].position - ball_nodes[0].position
+	phi = atan2(d.y, d.x)
+
+
+func _capture_mouse() -> void:
+	if not touch_ui and not args.has("screenshot"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# ---- ball in hand -------------------------------------------------------------
+func _begin_place() -> void:
+	state = State.PLACE
+	aim_line.visible = false
+	_place_want = _cue_pos()
+
+
+func _toggle_place() -> void:
+	if state == State.PLACE:
+		if flow:
+			_aim_at_ball(flow.on_ball())
+		_begin_aim()
+	elif state == State.AIM and hand != Hand.NONE and not _stroking:
+		_begin_place()
+
+
+## Input while placing; true when it was used.
+func _place_input(ev: InputEvent) -> bool:
+	if ev is InputEventMouseMotion:
+		if touch_ui:
+			if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_place_at(_on_cloth(ev.position))
+			return true
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return false
+		var right := Vector2(cos(cam_yaw), sin(cam_yaw))
+		_place_at(_place_want + (right * ev.relative.x + right.orthogonal() * ev.relative.y) * 0.0016)
+		return true
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if touch_ui:
+			if ev.pressed:
+				_place_at(_on_cloth(ev.position))
+			return true
+		if ev.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_toggle_place()
+			return true
+	return false
+
+
+## The ball follows the hand and stops at rails, other balls and the head string.
+func _place_at(p: Vector2) -> void:
+	if p == Vector2.INF:
+		return
+	var lim := Vector2(table_len * 0.25, table_len * 0.5) - Vector2.ONE * (ball_r + 0.0005)
+	p = p.clamp(-lim, lim)
+	if hand == Hand.KITCHEN:
+		p.y = minf(p.y, -table_len * 0.25)
+	_place_want = p
+	if sim.spot_free(0, p.x, p.y) and sim.place_ball(0, p.x, p.y):
+		_apply_samples(sim.rest_samples())
 
 
 # ---- self-test: drive the PC stroke with synthetic input ----------------------
