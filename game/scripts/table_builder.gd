@@ -346,7 +346,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 			cup.rotation = Vector3(PI * 0.5, 0, 0)
 			parent.add_child(cup)
 
-		# 5) apron, legs, floor
+		# 5) apron, legs
 		var apron := MeshInstance3D.new()
 		var ab := BoxMesh.new()
 		ab.size = Vector3(outer_w - 0.04, outer_l - 0.04, 0.16)
@@ -365,15 +365,6 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 				leg.material_override = wood
 				leg.position = Vector3(sx * (outer_w * 0.5 - 0.15), sy * (outer_l * 0.5 - 0.2), -0.23 - (BED_HEIGHT - 0.2) * 0.5)
 				parent.add_child(leg)
-	var floor_mi := MeshInstance3D.new()
-	var fp := PlaneMesh.new()
-	fp.size = Vector2(14, 14)
-	floor_mi.mesh = fp
-	floor_mi.material_override = _mat(Color(0.09, 0.07, 0.06), 0.7)
-	floor_mi.position = Vector3(0, 0, -BED_HEIGHT)
-	floor_mi.rotation = Vector3(PI * 0.5, 0, 0)   # plane normal Y → kernel Z
-	parent.add_child(floor_mi)
-
 	if decor:   # the .glb table model brings its own diamonds
 		# 6) diamonds inlaid in the rail caps (sights at 1/8 of the length, 1/4 of the width)
 		var dmat := _mat(Color(0.93, 0.91, 0.84), 0.25)

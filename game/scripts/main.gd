@@ -353,6 +353,10 @@ func _build_env() -> void:
 	lamp = ArenaLamp.new()
 	kroot.add_child(lamp)
 
+	var room := ArenaRoom.new()
+	room.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
+	add_child(room)
+
 	cam = Camera3D.new()
 	cam.fov = 42
 	add_child(cam)

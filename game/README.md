@@ -120,6 +120,13 @@ vô địch giải trước. Vô địch thì được cơ (`DESIGNS` trong `cue
 chỉ khác màu sắc, không đổi lực hay độ chính xác. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
 giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
 
+## Phòng đấu
+
+`scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
+đèn hắt, sinh bằng code. Không dùng đèn thật: ánh sáng hắt từ đèn bàn, bóng bàn trên thảm và
+đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
+Camera xa nhất 6 m vẫn nằm trong rào.
+
 ## Test
 
 ```bash
