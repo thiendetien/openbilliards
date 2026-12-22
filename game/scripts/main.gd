@@ -452,6 +452,9 @@ func _build_hud() -> void:
 	menu.quit_to_home.connect(go_home)
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
+	menu.ball_sound_picked.connect(func(id: String):
+		sound.use(id)
+		sound.demo())
 	menu.command.connect(func(cb: String):
 		_resume()
 		call(cb))
@@ -606,6 +609,7 @@ func _set_cloth(index: int) -> void:
 ## Bring everything in line with GameSettings.
 func _apply_settings() -> void:
 	GameSettings.apply_volume()
+	sound.use(GameSettings.read("sound/balls"))
 	GameSettings.apply_graphics(get_viewport(), env, lamp)
 	aim_sens = GameSettings.read("control/aim")
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
