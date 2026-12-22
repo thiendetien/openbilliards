@@ -773,7 +773,7 @@ func _process(delta: float) -> void:
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
-	cam.fov = lerpf(cam.fov, AIM_FOV if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
+	cam.fov = lerpf(cam.fov, _aim_fov() if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
 	var free: bool = flow == null and practice.drill.is_empty()
@@ -869,7 +869,10 @@ var _shot_center := Vector3.ZERO
 
 # Behind the cue a longer lens from further back: distances and angles read true,
 # the balls ahead do not shrink away.
-const AIM_FOV := 32.0
+const AIM_FOV := 32.0        # from AIM_FAR behind the ball, widening to
+const AIM_FOV_NEAR := 45.0   # this at AIM_NEAR, or nothing round the ball is left in view
+const AIM_FAR := 1.13
+const AIM_NEAR := 0.65
 const TABLE_FOV := 42.0
 
 
@@ -989,6 +992,10 @@ func _narrow() -> float:
 ## Seen from behind the cue ball (not from above, from the menu or in a replay).
 func _at_the_cue() -> bool:
 	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+
+
+func _aim_fov() -> float:
+	return clampf(remap(aim_back, AIM_NEAR, AIM_FAR, AIM_FOV_NEAR, AIM_FOV), 28.0, 50.0)
 
 
 func _cam_goal() -> Transform3D:

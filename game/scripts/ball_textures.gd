@@ -11,8 +11,8 @@ extends RefCounted
 
 # sampled from photos of a real tournament set (sRGB, as lit from above)
 const COLORS := {
-	1: Color8(236, 162, 4), 2: Color8(4, 60, 170), 3: Color8(194, 8, 42),
-	4: Color8(222, 38, 112), 5: Color8(92, 46, 148), 6: Color8(8, 150, 112),
+	1: Color8(236, 162, 4), 2: Color8(6, 48, 192), 3: Color8(208, 10, 26),
+	4: Color8(234, 72, 138), 5: Color8(98, 40, 190), 6: Color8(8, 150, 112),
 	7: Color8(204, 96, 22), 8: Color8(10, 10, 12),
 }
 const IVORY := Color8(232, 224, 192)

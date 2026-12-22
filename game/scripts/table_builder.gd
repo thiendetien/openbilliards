@@ -18,40 +18,53 @@ const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
 const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
-const CUSHION_UNDERCUT := 0.006 # its foot stands this far back; less than any jaw radius, or it folds [m]
+const CUSHION_UNDERCUT := 0.015 # its foot stands this far back: the front leans over the bed [m]
+const TWILL_SIZE := 0.024       # one repeat of the weave [m]
 const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
-static var _cloth: StandardMaterial3D          # bed
-static var _cushion_cloth: StandardMaterial3D
+static var _cloth: ShaderMaterial          # bed
+static var _cushion_cloth: ShaderMaterial
 
 
-## The weave is a grey texture; the colour is the albedo tint, so it can change live.
-static func cloth_material() -> StandardMaterial3D:
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-	noise.frequency = 0.9
-	var tex := NoiseTexture2D.new()
-	tex.width = 256
-	tex.height = 256
-	tex.seamless = true
-	tex.noise = noise
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.90, 0.90, 0.90))
-	ramp.set_color(1, Color(1.0, 1.0, 1.0))
-	tex.color_ramp = ramp
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.uv1_scale = Vector3(60, 60, 1)
-	m.roughness = 0.97
-	m.metallic_specular = 0.2
+## The weave is a grey texture; the colour is a tint, so it can change live.
+static func cloth_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/cloth.gdshader")
+	m.set_shader_parameter("weave", _twill())
+	m.set_shader_parameter("repeat_m", TWILL_SIZE)
 	return m
 
 
+## Worsted cloth from close by, a twill: every thread runs over two and dives under
+## the third, one step further along than its neighbour, which draws slanting ribs.
+## Far away the mipmaps melt it into a plain colour.
+static func _twill() -> ImageTexture:
+	const N := 512
+	const THREADS := 30
+	var img := Image.create(N, N, false, Image.FORMAT_L8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for y in N:
+		for x in N:
+			var u := float(x) / N * THREADS
+			var v := float(y) / N * THREADS
+			var i := int(u)
+			var at := fposmod(v + i, 3.0)                 # along the thread: 0..2 on top
+			var round_u := 1.0 - pow(absf(u - i - 0.5) * 2.0, 2.0)
+			var g := 0.70
+			if at < 2.1:
+				g += 0.30 * sqrt(maxf(round_u, 0.0)) * (1.0 - pow(absf(at / 2.1 - 0.5) * 2.0, 4.0))
+			g += rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(g, g, g))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
 static func set_cloth_color(color: Color) -> void:
-	_cloth.albedo_color = color
-	_cushion_cloth.albedo_color = color.darkened(0.08)
+	_cloth.set_shader_parameter("tint", color)
+	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))
 
 
 static func wood_material() -> StandardMaterial3D:
@@ -157,7 +170,9 @@ static func _extrude(st: SurfaceTool, polys: Array, z0: float, z1: float, walls:
 			var p0: Vector2 = poly[idx[i]]
 			var p1: Vector2 = poly[idx[i + 1]]
 			var p2: Vector2 = poly[idx[i + 2]]
-			st.add_vertex(Vector3(p0.x, p0.y, z1)); st.add_vertex(Vector3(p2.x, p2.y, z1)); st.add_vertex(Vector3(p1.x, p1.y, z1))
+			for p in [p0, p2, p1]:
+				st.set_uv(p)
+				st.add_vertex(Vector3(p.x, p.y, z1))
 		var n: int = poly.size()
 		for i in n:
 			var a: Vector2 = poly[i]
@@ -179,9 +194,8 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var w: float = table["width"]
 	var l: float = table["length"]
 	_cloth = cloth_material()
-	_cushion_cloth = cloth_material()
+	_cushion_cloth = _cloth.duplicate()   # shares the weave
 	set_cloth_color(cloth_color)
-	_cushion_cloth.cull_mode = BaseMaterial3D.CULL_DISABLED   # swept jaw faces wind either way
 	var wood := wood_material()
 
 	var nose_h := 0.0
@@ -240,6 +254,21 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	cm.mesh = st.commit()
 	cm.material_override = _cushion_cloth
 	parent.add_child(cm)
+	var sst := SurfaceTool.new()
+	sst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for chain in _rail_chains(table):
+		_foot_shadow(sst, chain)
+	var sm := MeshInstance3D.new()
+	sm.mesh = sst.commit()
+	var shade := StandardMaterial3D.new()
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.vertex_color_use_as_albedo = true
+	shade.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shade.render_priority = -1        # under the balls' own shadows
+	sm.material_override = shade
+	sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(sm)
 
 	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present
 		# 3) wood rails: four pieces around the cushions, pocket mouths cut out
@@ -330,9 +359,10 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector
 	if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
 		var tv := b; b = c; c = tv
 		var tn := nb; nb = nc; nc = tn
-	st.set_normal(na); st.add_vertex(a)
-	st.set_normal(nb); st.add_vertex(b)
-	st.set_normal(nc); st.add_vertex(c)
+	# the weave seen from above; down a front it would smear, so height counts too
+	st.set_normal(na); st.set_uv(Vector2(a.x + a.z, a.y + a.z)); st.add_vertex(a)
+	st.set_normal(nb); st.set_uv(Vector2(b.x + b.z, b.y + b.z)); st.add_vertex(b)
+	st.set_normal(nc); st.set_uv(Vector2(c.x + c.z, c.y + c.z)); st.add_vertex(c)
 
 
 ## For every main rail segment: the nose polyline from one pocket facing's free
@@ -381,11 +411,54 @@ static func _rail_chains(table: Dictionary) -> Array:
 	return chains
 
 
-## A profile normal in space, leaning up a little: the bright bed lights the front
+## A profile normal in space, leaning up by `lift`: the bright bed lights the front
 ## of a cushion from below, which the renderer does not work out, and without it the
 ## front is a black band.
-static func _bend(out: Vector2, n: Vector2) -> Vector3:
-	return Vector3(out.x * n.x, out.y * n.x, n.y + 0.75 * absf(n.x)).normalized()
+static func _bend(out: Vector2, n: Vector2, lift: float) -> Vector3:
+	return Vector3(out.x * n.x, out.y * n.x, n.y + lift * absf(n.x)).normalized()
+
+
+## Where the foot of a cushion stands: `d` behind the nose line everywhere. Round a
+## jaw tighter than that the feet of rail and facing meet in a corner.
+static func _feet(P: Array[Vector2], p1: Vector2, om: Vector2, d: float) -> Array[Vector2]:
+	var n := P.size()
+	var feet: Array[Vector2] = []
+	for i in n:
+		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+		var v := P[i] + Vector2(t.y, -t.x) * d
+		if n > 4:
+			var near := i < n / 2
+			var a := P[0] if near else P[n - 2]
+			var b := P[1] if near else P[n - 1]
+			var f := (b - a).normalized()
+			var fo := Vector2(f.y, -f.x)
+			if minf((v - p1).dot(om), (v - a).dot(fo)) < d * 0.98:
+				var corner: Variant = Geometry2D.line_intersects_line(p1 + om * d, om.orthogonal(), a + fo * d, f)
+				if corner != null:
+					v = corner
+		feet.append(v)
+	return feet
+
+
+## The dark line where a cushion meets the bed: no light gets in under the nose.
+static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
+	var P: Array[Vector2] = []
+	for q in chain["pts"]:
+		if P.is_empty() or P[P.size() - 1].distance_to(q) > 1e-6:
+			P.append(q)
+	var n := P.size()
+	var om: Vector2 = chain["out_main"]
+	var rows: Array = [_feet(P, chain["p1"], om, CUSHION_UNDERCUT), P, []]
+	for i in n:
+		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+		rows[2].append(P[i] - Vector2(t.y, -t.x) * 0.016)
+	var dark := [0.62, 0.30, 0.0]
+	for i in n - 1:
+		for k in 2:
+			for c in [[i, k], [i + 1, k], [i + 1, k + 1], [i, k], [i + 1, k + 1], [i, k + 1]]:
+				var v: Vector2 = rows[c[1]][c[0]]
+				st.set_color(Color(0, 0, 0, dark[c[1]]))
+				st.add_vertex(Vector3(v.x, v.y, 0.0005))
 
 
 ## The front of one strip, and the flat top from there back to the rail. The top
@@ -408,12 +481,13 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 	var rings: Array = []
 	var outs: Array = []
 	var backs: Array[Vector3] = []
+	var feet := _feet(P, p1, om, CUSHION_UNDERCUT)
 	for i in n:
 		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
 		var o := Vector2(t.y, -t.x)            # away from the playing area
 		var ring: Array[Vector3] = []
 		for pr in pts:
-			var v: Vector2 = P[i] + o * pr.x
+			var v: Vector2 = P[i] + o * pr.x if pr.y > 0.0 else feet[i]
 			var deep := (v - p1).dot(om)
 			if deep > back_d:
 				v -= om * (deep - back_d)          # never behind the rail's back line
@@ -431,10 +505,11 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 		var oa: Vector2 = outs[i]
 		var ob: Vector2 = outs[i + 1]
 		for k in m - 1:
-			var na := _bend(oa, normals[k])
-			var nb := _bend(ob, normals[k])
-			var na1 := _bend(oa, normals[k + 1])
-			var nb1 := _bend(ob, normals[k + 1])
+			var lift := 0.42 if k == 0 else 0.62   # darker towards the foot
+			var na := _bend(oa, normals[k], lift)
+			var nb := _bend(ob, normals[k], lift)
+			var na1 := _bend(oa, normals[k + 1], 0.62)
+			var nb1 := _bend(ob, normals[k + 1], 0.62)
 			_tri(st, A[k], B[k], B[k + 1], na, nb, nb1)
 			_tri(st, A[k], B[k + 1], A[k + 1], na, nb1, na1)
 		_tri(st, A[m - 1], B[m - 1], backs[i + 1], top, top, top)

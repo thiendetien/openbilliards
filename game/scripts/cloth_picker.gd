@@ -13,7 +13,7 @@ const COLORS := [
 	["charcoal", "Đen than", Color(0.125, 0.128, 0.135)],
 	["slate", "Xám đá", Color(0.18, 0.19, 0.205)],
 	["tournament_blue", "Xanh thi đấu", Color(0.065, 0.185, 0.30)],
-	["powder_blue", "Xanh nhẹ", Color(0.225, 0.31, 0.375)],
+	["powder_blue", "Xanh nhẹ", Color(0.21, 0.345, 0.43)],
 	["electric_blue", "Xanh tươi", Color(0.0, 0.26, 0.50)],
 	["green", "Xanh lá", Color(0.045, 0.20, 0.13)],
 	["burgundy", "Đỏ mận", Color(0.225, 0.05, 0.07)],

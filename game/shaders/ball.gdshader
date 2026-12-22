@@ -60,6 +60,9 @@ void fragment() {
 		float bar = abs(edge + lamp_bar * 0.5) - lamp_bar * 0.5;   // < 0 on the frame
 		// only the two long bars, short of the corners: a whole ring hides the number
 		bar = max(bar, abs(hit.y) - lamp_half.y * 0.62);
+		// made of three panels each
+		float part = lamp_half.y * 0.62 * 2.0 / 3.0;
+		bar = max(bar, 0.035 - abs(abs(hit.y) - part * 0.5));
 		float soft = clamp(fwidth(bar), 0.02, 0.3);
 		col = mix(col, vec3(1.0), 0.7 * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.08) * exp(-max(bar, 0.0) * 5.0);   // haze round the bars
