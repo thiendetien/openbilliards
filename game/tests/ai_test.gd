@@ -15,6 +15,7 @@ func _init() -> void:
 	root.add_child(main)
 	while main.flow == null:
 		await process_frame
+	main.set_process_unhandled_input(false)   # a key meant for another window must not pause it
 	main.flow.race = 3
 	Stats.path = "user://stats_test.cfg"   # seat 0 stands in for the player
 	Stats.reset()
@@ -36,7 +37,7 @@ func _init() -> void:
 			main.ui.close_dialog()
 			main._start_rack()
 		if idle > 90.0:
-			printerr("stuck in state ", main.state, " step ", main.ai.step)
+			printerr("stuck in state ", main.state, " step ", main.ai.step, " menu open ", main.menu.is_open(), " t ", main.t, " of ", main.sim.show_until())
 			quit(1)
 			return
 	print("AI MATCH shots ", shots, " racks ", racks, " score ", main.flow.score)
