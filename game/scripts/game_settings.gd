@@ -17,7 +17,7 @@ const DEFAULTS := {
 	"video/graphics": "auto",      # auto | low | medium | high
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/fps": false,
-	"table/cloth": "charcoal",
+	"table/cloth": "light_grey",
 	"table/cue": "ebony",
 	"match/race": 5,
 	"match/ai_level": 2,

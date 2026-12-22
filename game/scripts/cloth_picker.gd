@@ -7,11 +7,11 @@ extends PanelContainer
 
 signal picked(index: int)
 
-# id (saved), name shown, albedo. Dark charcoal first: the default.
+# id (saved), name shown, albedo. The first is the default.
 const COLORS := [
+	["light_grey", "Xám nhạt", Color(0.30, 0.307, 0.32)],
 	["charcoal", "Đen than", Color(0.125, 0.128, 0.135)],
 	["slate", "Xám đá", Color(0.18, 0.19, 0.205)],
-	["light_grey", "Xám nhạt", Color(0.30, 0.307, 0.32)],
 	["tournament_blue", "Xanh thi đấu", Color(0.065, 0.185, 0.30)],
 	["powder_blue", "Xanh nhẹ", Color(0.225, 0.31, 0.375)],
 	["electric_blue", "Xanh tươi", Color(0.05, 0.24, 0.42)],
