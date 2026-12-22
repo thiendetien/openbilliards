@@ -263,6 +263,13 @@ func _build_env() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.85, 0.82, 0.76)
 	e.ambient_light_energy = 0.42   # room bounce: rails, body and far end stay readable
+	# polished surfaces (balls) reflect a lamp-lit room; the background stays flat
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/room_sky.gdshader")
+	e.sky = Sky.new()
+	e.sky.sky_material = sky_mat
+	e.sky.radiance_size = Sky.RADIANCE_SIZE_256
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = 1.1
 	e.glow_enabled = true
@@ -289,6 +296,7 @@ func _build_env() -> void:
 		spot.spot_angle_attenuation = 0.5
 		spot.spot_attenuation = 0.35
 		spot.light_energy = 2.1
+		spot.light_specular = 0.25     # the highlight comes from the lamp reflection (sky)
 		spot.shadow_bias = 0.008       # small: the shadow must touch the ball
 		spot.shadow_normal_bias = 0.6
 		spot.light_color = Color(1.0, 0.96, 0.88)
@@ -312,11 +320,11 @@ func _build_balls(tex: Dictionary) -> void:
 		n.mesh = mesh
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = tex[id]
-		m.roughness = 0.08
-		m.metallic_specular = 0.7
-		m.clearcoat_enabled = true
-		m.clearcoat = 1.0
-		m.clearcoat_roughness = 0.03
+		# phenolic resin: toned-down albedo (the lamps are strong, full white
+		# burns out) and a mirror-smooth surface that shows the lamp
+		m.albedo_color = Color(0.62, 0.62, 0.62)
+		m.roughness = 0.05
+		m.metallic_specular = 0.6
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)

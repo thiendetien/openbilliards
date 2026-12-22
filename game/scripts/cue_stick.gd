@@ -35,7 +35,7 @@ func _ready() -> void:
 		cm.rings = 1
 		mi.mesh = cm
 		var m := StandardMaterial3D.new()
-		m.albedo_color = s[3]
+		m.albedo_color = (s[3] as Color).darkened(0.3)   # the lamps are strong: avoid burn-out
 		m.roughness = s[4]
 		m.metallic = s[5]
 		if s == SEGMENTS[2] or s == SEGMENTS[4] or s == SEGMENTS[6]:
