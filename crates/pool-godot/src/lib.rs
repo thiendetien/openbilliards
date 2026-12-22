@@ -19,6 +19,7 @@ mod layout;
 #[cfg(test)]
 mod physics_test;
 mod preview;
+mod rack;
 mod sound;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,11 +150,13 @@ impl PoolSim {
         GString::from(KERNEL_VERSION)
     }
 
-    /// Fresh seeded 9-ball rack (cue ball 0 behind the head string, the
-    /// kernel's own rack builder). Same seed → bit-identical rack.
+    /// Fresh seeded 9-ball rack, set down by hand (rack.rs), cue ball 0 behind the
+    /// head string. Same seed → bit-identical rack.
     #[func]
     fn new_rack(&mut self, seed: i64) {
-        self.system = Some(SystemState::nine_ball_rack(seed as u64));
+        let mut s = SystemState::nine_ball_rack(seed as u64);
+        rack::by_hand(&mut s, seed as u64);
+        self.system = Some(s);
         self.options = SimOptions::realistic();
         self.forget_shots();
         self.shot_seed = seed as u64;
@@ -166,7 +169,9 @@ impl PoolSim {
     fn new_rack_on(&mut self, table_id: GString, seed: i64) -> GString {
         match equip(&table_id.to_string()) {
             Ok(r) => {
-                self.system = Some(r.nine_ball_rack(seed as u64));
+                let mut s = r.nine_ball_rack(seed as u64);
+                rack::by_hand(&mut s, seed as u64);
+                self.system = Some(s);
                 self.options = r.options;
                 self.forget_shots();
                 self.shot_seed = seed as u64;
@@ -532,6 +537,46 @@ mod tests {
         }
         assert!(hard[2] > 0.9 && soft[2] < 0.45, "tip {} {}", soft[2], hard[2]);
         assert!(hard[7] > 2.0 * soft[7], "rack {} {}", soft[7], hard[7]);
+    }
+
+    /// The same stroke on fresh racks must not play the same break.
+    #[test]
+    fn no_two_racks_break_alike() {
+        let ends = |hand: bool| -> Vec<Vec<Vec3>> {
+            (1..=12)
+                .map(|seed| {
+                    let kit = equip("pool_pro_9ft").unwrap();
+                    let mut sys = kit.nine_ball_rack(seed);
+                    if hand {
+                        rack::by_hand(&mut sys, seed);
+                        let mut again = kit.nine_ball_rack(seed);
+                        rack::by_hand(&mut again, seed);
+                        assert_eq!(format!("{sys:?}"), format!("{again:?}"), "seeded");
+                    }
+                    let at = |id: u8| sys.balls.iter().find(|b| b.id.0 == id).unwrap().state.pos;
+                    let len = |a: Vec3, b: Vec3| (a.x - b.x).hypot(a.y - b.y);
+                    let r = sys.balls[0].params.r;
+                    assert!(len(at(1), Vec3::new(0.0, sys.table.length / 4.0, r)) < 0.002, "1 in front");
+                    assert!((len(at(1), at(9)) - 4.0 * r * 0.75f64.sqrt()).abs() < 1e-3, "9 in the middle");
+                    let touching = (2..=8).filter(|&i| len(at(1), at(i)) < 2.0 * r + 1e-5).count();
+                    assert_eq!(touching, 2, "the front stays tight");
+                    let s = ShotParams { v0: 9.0, phi: std::f64::consts::FRAC_PI_2, theta: 0.02, a: 0.0, b: 0.0, seed: 1 };
+                    let rec = simulate(&sys, &s, &kit.options).unwrap();
+                    let end = rest_state(&rec, &rec.sampler());
+                    end.balls.iter().map(|b| b.state.pos).collect()
+                })
+                .collect()
+        };
+        let apart = |racks: &[Vec<Vec3>], ball: usize| {
+            let mean = |f: &dyn Fn(&Vec3) -> f64| racks.iter().map(|r| f(&r[ball])).sum::<f64>() / racks.len() as f64;
+            let (mx, my) = (mean(&|p| p.x), mean(&|p| p.y));
+            mean(&|p| (p.x - mx).hypot(p.y - my))
+        };
+        let (kernel, hand) = (ends(false), ends(true));
+        for ball in 0..10 {
+            println!("ball {ball}: kernel {:.2} m, by hand {:.2} m", apart(&kernel, ball), apart(&hand, ball));
+        }
+        assert!((0..10).all(|b| apart(&hand, b) > 0.15), "every ball ends somewhere else");
     }
 
     #[test]
