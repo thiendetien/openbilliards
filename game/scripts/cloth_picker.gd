@@ -27,25 +27,22 @@ var _swatches: Array[Button] = []
 
 func _ready() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	var pad := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 10)
-	pad.add_child(grid)
-	add_child(pad)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	add_child(grid)
 	for i in COLORS.size():
 		var b := Button.new()
 		b.text = COLORS[i][1]
 		if not unlocked(i):
 			b.text += "\n%s" % Cup.CUPS[Cup.giving("cloth", COLORS[i][0])]["name"]
 			b.disabled = true
-		b.custom_minimum_size = Vector2(150, 60)
+		b.custom_minimum_size = Vector2(169, 52)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 17)
-		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		b.add_theme_constant_override("outline_size", 5)
+		b.add_theme_font_size_override("font_size", 20)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_constant_override("line_spacing", -4)
 		b.pressed.connect(func(): picked.emit(i))
 		grid.add_child(b)
 		_swatches.append(b)
@@ -54,14 +51,16 @@ func _ready() -> void:
 ## Marks the swatch in use.
 func select(index: int) -> void:
 	for i in _swatches.size():
-		var box := StyleBoxFlat.new()
 		var c: Color = COLORS[i][2]
+		c = Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)   # about how the lamp shows it
 		if not unlocked(i):
-			c = c.darkened(0.5)
-		box.bg_color = Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)   # about how the lamp shows it
-		box.set_corner_radius_all(6)
-		box.set_border_width_all(3)
-		box.border_color = Color.WHITE if i == index else Color(1, 1, 1, 0.12)
+			c = c.darkened(0.45)
+		var box := UiKit.box(c, 4, UiKit.IVORY)
+		box.set_border_width_all(3 if i == index else 0)
+		var ink := UiKit.INK if c.get_luminance() > 0.42 else UiKit.IVORY
+		for part in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_swatches[i].add_theme_color_override(part, ink)
+		_swatches[i].add_theme_color_override("font_disabled_color", Color(UiKit.IVORY, 0.65))
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			_swatches[i].add_theme_stylebox_override(st, box)
 

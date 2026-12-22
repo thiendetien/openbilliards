@@ -155,17 +155,17 @@ func _set_pull(p: float) -> void:
 
 
 func _draw() -> void:
-	var r := Rect2(Vector2.ZERO, size)
-	draw_rect(r, Color(0, 0, 0, 0.35))
-	draw_rect(r, Color(1, 1, 1, 0.25), false, 2.0)
-	var top := 24.0
-	draw_line(Vector2(8, top), Vector2(size.x - 8, top), Color(1, 1, 1, 0.5), 2.0)
-	var fill := _pull / PULL_MAX * (size.y - top - 8)
-	draw_rect(Rect2(Vector2(size.x * 0.5 - 6, top), Vector2(12, fill)), Color(0.95, 0.75, 0.2, 0.85))
-	var f := get_theme_default_font()
-	draw_string(f, Vector2(0, 16), "KÉO CƠ", HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 1, 1, 0.8))
-	if _last_speed > 0.0:
-		draw_string(f, Vector2(0, size.y - 10), "%.1f m/s" % _last_speed, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 1, 1, 0.8))
+	draw_style_box(UiKit.plate(), Rect2(Vector2.ZERO, size))
+	var x := size.x * 0.5
+	var top := 58.0
+	var foot := size.y - 44.0
+	draw_line(Vector2(x, top), Vector2(x, foot), UiKit.WELL, 10.0)
+	draw_circle(Vector2(x, top - 16), 15, UiKit.IVORY, true, -1, true)   # the cue ball, and the cue drawn back from it
+	var tip := top + 4.0 + _pull / PULL_MAX * (foot - top) * 0.75
+	draw_line(Vector2(x, tip), Vector2(x, foot), UiKit.GOLD if _active else UiKit.DIM, 8.0)
+	draw_line(Vector2(x, tip), Vector2(x, tip + 7), Color("4a90d0"), 8.0)
+	var text := "%.1f m/s" % _last_speed if _last_speed > 0.0 else "Kéo cơ"
+	draw_string(UiKit.HEAD, Vector2(0, size.y - 14), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, UiKit.IVORY)
 
 
 ## Put the cue down without a strike, whatever the hand is doing.

@@ -90,7 +90,7 @@ var view_pitch := 0.30        # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
 var touch_ui := false
-var help_label: Label
+var help_label: Control
 var _stroke_acc := 0.0
 ## turns a ball mesh so one of its number spots (mesh +X) faces up
 var NUMBER_UP := Quaternion(Vector3.RIGHT, 0.55) * Quaternion(Vector3.UP, -PI * 0.5)
@@ -118,8 +118,9 @@ var cue: CueStick
 var hud: Label
 var spin_widget: SpinWidget
 var elev_slider: VSlider
+var elev_label: Label
 var stroke_pad: StrokePad
-var slider_box: HBoxContainer
+var slider_box: PanelContainer
 var rerack_btn: Button
 var edit_btn: Button
 var undo_btn: Button
@@ -196,6 +197,7 @@ func _ready() -> void:
 			_play({"mode": "ai", "race": 5, "names": ["Người chơi 1", "Máy"], "ai": [lv if args.has("both") else 0, lv]})
 		_:   # debug: --mode=home|setup|settings|pause shows that screen
 			go_home()
+			menu._tab = args.get("tab", "play")
 			match args["mode"]:
 				"setup": menu.hotseat()
 				"versus": menu.versus()
@@ -430,10 +432,9 @@ func _build_hud() -> void:
 	hud = Label.new()
 	hud.offset_left = 16
 	hud.offset_top = 12
-	hud.offset_right = 312
-	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_theme_font_size_override("font_size", 16)
-	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	hud.theme = UiKit.theme()
+	hud.add_theme_stylebox_override("normal", UiKit.plate())
+	hud.add_theme_font_size_override("font_size", 18)
 	layer.add_child(hud)
 	ui = GameUi.new()
 	add_child(ui)
@@ -482,32 +483,41 @@ func _build_hud() -> void:
 	top.add_child(UiKit.button("Menu", _pause, 80, 50))
 
 	# bottom-left: cue-ball face + elevation
-	var spin_box := HBoxContainer.new()
+	var spin_box := UiKit.hbox(14)
 	spin_box.anchor_top = 1.0
 	spin_box.anchor_bottom = 1.0
 	spin_box.offset_left = 16
-	spin_box.offset_right = 260
-	spin_box.offset_top = -196
+	spin_box.offset_top = -186
 	spin_box.offset_bottom = -16
-	spin_box.add_theme_constant_override("separation", 10)
+	spin_box.theme = UiKit.theme()
 	layer.add_child(spin_box)
 	spin_widget = SpinWidget.new()
-	spin_widget.custom_minimum_size = Vector2(170, 170)
 	spin_widget.changed.connect(func(a, b):
 		spin_a = a
 		spin_b = b
 		_aim_changed())
 	spin_box.add_child(spin_widget)
+	spin_widget.custom_minimum_size = Vector2(170, 170)   # (its _ready sets another)
+	var tilt := PanelContainer.new()
+	tilt.add_theme_stylebox_override("panel", UiKit.plate(10))
+	spin_box.add_child(tilt)
+	var tilt_col := UiKit.vbox(2)
+	tilt.add_child(tilt_col)
 	elev_slider = VSlider.new()
 	elev_slider.min_value = 0
 	elev_slider.max_value = ELEV_MAX
 	elev_slider.step = 0.5
-	elev_slider.custom_minimum_size = Vector2(36, 170)
+	elev_slider.custom_minimum_size = Vector2(44, 100)
+	elev_slider.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	elev_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	elev_slider.focus_mode = Control.FOCUS_NONE
 	elev_slider.value_changed.connect(func(v):
 		elev_deg = v
 		_aim_changed())
-	spin_box.add_child(elev_slider)
+	tilt_col.add_child(elev_slider)
+	elev_label = UiKit.label("0°", 22, UiKit.IVORY, UiKit.HEAD)
+	elev_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tilt_col.add_child(elev_label)
 
 	# above the cue-ball face: what the rules allow right now
 	var calls := VBoxContainer.new()
@@ -521,7 +531,7 @@ func _build_hud() -> void:
 	layer.add_child(calls)
 	hand_btn = UiKit.button("Đặt lại bi cái", func(): _toggle_place(), 190, 50)
 	calls.add_child(hand_btn)
-	push_btn = UiKit.button("Đẩy bi (push-out)", func(): _toggle_push(), 190, 50)
+	push_btn = UiKit.button("Gọi đẩy bi", func(): _toggle_push(), 190, 50)
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
 	cue_btn = UiKit.button("", _next_cue, 190, 50)
@@ -542,21 +552,19 @@ func _build_hud() -> void:
 	layer.add_child(stroke_pad)
 
 	# bottom-centre: power slider + shoot (slider mode)
-	slider_box = HBoxContainer.new()
-	slider_box.anchor_left = 0.5
-	slider_box.anchor_right = 0.5
-	slider_box.anchor_top = 1.0
-	slider_box.anchor_bottom = 1.0
-	slider_box.offset_left = -260
-	slider_box.offset_right = 260
-	slider_box.offset_top = -80
-	slider_box.offset_bottom = -20
-	slider_box.add_theme_constant_override("separation", 14)
+	slider_box = PanelContainer.new()
+	slider_box.theme = UiKit.theme()
+	slider_box.add_theme_stylebox_override("panel", UiKit.plate(20))
+	slider_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	slider_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	slider_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	slider_box.offset_bottom = -16
 	layer.add_child(slider_box)
-	var lbl := Label.new()
-	lbl.text = "Lực"
-	lbl.add_theme_font_size_override("font_size", 20)
-	slider_box.add_child(lbl)
+	var power_row := UiKit.hbox(16)
+	slider_box.add_child(power_row)
+	power_row.add_child(UiKit.label("Lực", 23, UiKit.IVORY, UiKit.HEAD))
+	var power_label := UiKit.label("%.1f m/s" % power, 23, UiKit.IVORY, UiKit.HEAD)
+	power_label.custom_minimum_size.x = 76
 	var ps := HSlider.new()
 	ps.min_value = V_MIN
 	ps.max_value = V_MAX
@@ -567,39 +575,16 @@ func _build_hud() -> void:
 	ps.focus_mode = Control.FOCUS_NONE
 	ps.value_changed.connect(func(v):
 		power = v
+		power_label.text = "%.1f m/s" % v
 		aim_guide.changed())
-	slider_box.add_child(ps)
-	slider_box.theme = UiKit.theme()
-	slider_box.add_child(UiKit.primary("ĐÁNH", func(): _fire(power), 130))
+	power_row.add_child(ps)
+	power_row.add_child(power_label)
+	power_row.add_child(UiKit.primary("Đánh", func(): _fire(power), 130))
 
-	help_label = Label.new()
-	help_label.text = "\n".join([
-		"ĐIỀU KHIỂN (PC)",
-		"Rê chuột ngang: ngắm   (giữ Shift: ngắm tinh)",
-		"Rê chuột dọc: nghiêng góc nhìn",
-		"GIỮ CHUỘT TRÁI để đánh (T đổi kiểu):",
-		"   • Đẩy cơ: kéo chuột về phía bạn (lùi cơ) rồi đẩy ra — đẩy càng nhanh càng mạnh",
-		"   • Kéo-thả: kéo chuột về càng xa càng mạnh, thả nút chuột là đánh",
-		"   Cơ đứng sẵn cách bi 1,5 cm: chỉ cần đẩy nhẹ tới là đánh. Thả nút khi tay đang đẩy cũng là đánh",
-		"   Giữ Shift khi đẩy: lực giảm một nửa (đánh nhẹ)   ·   [ / ]: độ nhạy lực   ·   S thay chuột trái",
-		"   Sau khi chạm bi, đẩy tiếp chuột = cơ đi theo (follow-through)",
-		"Giữ E + rê chuột: chọn điểm đánh trên bi cái (xoáy)",
-		"   Bi cái sát băng: cơ tự lên trên tâm bi, vùng xám là chỗ băng chặn — muốn đánh thấp hơn thì nâng cơ",
-		"Giữ R + rê chuột dọc: nâng / hạ cơ",
-		"1: cơ đánh   ·   2: cơ phá   ·   3: cơ nhảy",
-		"Giữ V + rê chuột: nhìn quanh bàn",
-		"Lăn chuột: phóng to / thu nhỏ",
-		"X: xem lại cú vừa rồi (quay chậm, bốn góc máy)",
-		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
-		"Luyện tập — Z: đánh lại cú vừa rồi   ·   L: tự xếp bi",
-		"N: tia ngắm   ·   G: bi ma   ·   K: đường bi chạy   ·   C: đổi màu nỉ",
-		"Tab: toàn bàn   ·   Esc: menu tạm dừng   ·   H: ẩn / hiện bảng này",
-	])
-	help_label.position = Vector2(16, 72)
-	help_label.add_theme_font_size_override("font_size", 17)
-	help_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	help_label.visible = false   # H shows it; the status line carries the hint
-	layer.add_child(help_label)
+	help_label = KeyHelp.new()
+	help_label.visible = false   # H shows it
+	help_label.z_index = 10   # over the scoreboard and the calls
+	ui.add_child(help_label)
 	# PC plays with the mouse alone: the touch widgets stay for phones/tablets
 	if not touch_ui:
 		spin_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -724,7 +709,7 @@ func _fire(speed: float) -> void:
 	var err: String = sim.shoot(speed, fphi, theta, fa, fb)
 	if err != "":
 		push_warning("shot rejected: " + err)
-		hud.text = "Cú đánh bị từ chối: " + err
+		_say("Cú đánh bị từ chối: " + err)
 		return
 	if flow == null:
 		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked})
@@ -790,16 +775,28 @@ func _process(delta: float) -> void:
 	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
 	cue_btn.text = CUE_NAMES[cue_id] + ("" if touch_ui else "  (1 2 3)")
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
+	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
-		hud.text = "" if state == State.PLAYBACK else _mode_hint()
+		_say("" if state == State.PLAYBACK else _mode_hint())
 		return
 	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
-	hud.text = "%d fps   |   %s   |   nâng %.1f°%s   |   xoáy ngang %+.2f, dọc %+.2f%s" % [
-		Engine.get_frames_per_second(),
-		"ĐANG CHẠY" if state == State.PLAYBACK else _mode_hint(),
-		_theta_deg(), floor_note, spin_a, tip_b,
-		("" if shoot_style != "slider" else "   |   lực %.1f m/s" % power),
-	]
+	_say("%d fps\nNâng cơ %.1f°%s\nXoáy ngang %+.2f, dọc %+.2f%s\n%s" % [
+		Engine.get_frames_per_second(), _theta_deg(), floor_note, spin_a, tip_b,
+		("" if shoot_style != "slider" else "\nLực %.1f m/s" % power),
+		"Bi đang chạy" if state == State.PLAYBACK else _mode_hint(),
+	])
+
+
+## The status plate: as small as its text, away when there is none.
+func _say(text: String) -> void:
+	hud.visible = text != ""
+	if text == hud.text:
+		return
+	var wide := UiKit.BODY.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > 264.0
+	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
+	hud.text = text
+	hud.custom_minimum_size.x = 296.0 if wide else 0.0
+	hud.reset_size.call_deferred()   # the height, once it knows its lines
 
 
 ## "Tự động" graphics: a device that cannot keep up drops one level.
@@ -924,31 +921,30 @@ func _mode_hint() -> String:
 		return _hint
 	if _stroking:
 		if shoot_style == "drag":
-			return "KÉO-THẢ: lực %.1f m/s — thả chuột để đánh" % _drag_speed()
-		return "ĐẨY CƠ: lùi %.0f cm · tay %.1f m/s" % [pull * 100.0, stroke_pad.live_speed()]
+			return "Lực %.1f m/s, thả chuột để đánh" % _drag_speed()
+		return "Lùi cơ %.0f cm, tay %.1f m/s" % [pull * 100.0, stroke_pad.live_speed()]
 	if Input.is_key_pressed(KEY_E):
-		return "XOÁY"
+		return "Chọn điểm đánh"
 	if Input.is_key_pressed(KEY_R):
-		return "NÂNG CƠ"
+		return "Nâng, hạ cơ"
 	if Input.is_key_pressed(KEY_V):
-		return "NHÌN QUANH"
+		return "Nhìn quanh bàn"
 	if state == State.PLACE:
 		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
 		if touch_ui:
-			return "ĐẶT BI CÁI (%s): kéo bi, rồi bấm Đặt xong" % where
-		return "ĐẶT BI CÁI (%s): rê chuột, bấm chuột trái để đặt" % where
+			return "Đặt bi cái (%s): kéo bi, rồi bấm Đặt xong" % where
+		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt" % where
 	if state == State.EDIT:
-		return "XẾP BI"
+		return "Kéo bi để xếp"
 	if ai.step != AiPlayer.Step.IDLE:
 		return ai.hint()
 	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
-		return "TOÀN BÀN (Tab để về góc cơ)"
+		return "Tab: về góc cơ"
 	if touch_ui:
-		return "NGẮM"
-	return "NGẮM  ·  giữ chuột trái để đánh (%s, T đổi)  ·  độ nhạy %.1f  ·  H: hướng dẫn" % [
-		"đẩy cơ" if shoot_style == "stroke" else "kéo-thả", stroke_pad.sensitivity]
+		return ""
+	return "H: phím điều khiển"
 
 
 func _cam_goal() -> Transform3D:
@@ -1054,7 +1050,7 @@ func _on_key(ev: InputEventKey) -> void:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
 			GameSettings.write("control/style", shoot_style)
 			_apply_settings()
-			_flash("Kiểu đánh: " + ("KÉO-THẢ (kéo về rồi thả chuột)" if shoot_style == "drag" else "ĐẨY CƠ (kéo về rồi đẩy ra)"))
+			_flash("Kiểu đánh: " + ("kéo-thả (kéo về rồi thả chuột)" if shoot_style == "drag" else "đẩy cơ (kéo về rồi đẩy ra)"))
 		KEY_BRACKETLEFT:
 			stroke_pad.sensitivity = max(0.5, stroke_pad.sensitivity - 0.1)
 			GameSettings.write("control/stroke", stroke_pad.sensitivity)
@@ -1225,6 +1221,7 @@ func _aim_at(screen: Vector2) -> void:
 func _play(cfg: Dictionary) -> void:
 	menu.close()
 	hud_layer.visible = true
+	ui.hush()
 	cam_yaw = PI * 0.5
 	flow = null
 	_leave_practice()
@@ -1254,6 +1251,7 @@ func go_home() -> void:
 	_leave_practice()
 	state = State.MENU
 	hud_layer.visible = false
+	help_label.visible = false
 	aim_guide.visible = false
 	follow_t = -1.0
 	ui.close_dialog()
@@ -1284,7 +1282,7 @@ func _start_rack() -> void:
 		stats.start_rack()
 	_fresh_rack()
 	ui.board.show_flow(flow)
-	ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván · %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+	ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
 	_begin_turn(Hand.KITCHEN)
 
 
@@ -1386,8 +1384,8 @@ func _settle() -> void:
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
 		var sub := "%s được đặt bi tự do" % next
 		if flow.fouls_of(1 - flow.shooter()) == 2:
-			sub += " · %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
-		ui.announce("LỖI: " + ", ".join(why), sub, Color(1.0, 0.45, 0.38), 3.5)
+			sub += ". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
+		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
 	elif not r["potted"].is_empty():
 		var ids: Array = r["potted"].map(func(b): return str(b))
 		ui.announce("Vào bi " + ", ".join(ids), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
@@ -1407,16 +1405,16 @@ func _rack_over(r: Dictionary) -> void:
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()
 		var cup: String = Cup.CUPS[run["cup"]]["name"]
-		var title := "VÀO %s" % Cup.ROUNDS[run["round"]].to_upper()
+		var title := "Vào %s" % Cup.ROUNDS[run["round"]].to_lower()
 		if run.get("out", false):
-			title = "DỪNG BƯỚC Ở %s" % Cup.ROUNDS[run["round"]].to_upper()
+			title = "Dừng bước ở %s" % Cup.ROUNDS[run["round"]].to_lower()
 		elif Cup.finished():
-			title = "VÔ ĐỊCH %s" % cup.to_upper()
+			title = "Vô địch %s" % cup
 			if Cup.wins(run["cup"]) == 1:
 				line += "\nPhần thưởng: %s (chọn trong Cài đặt)" % Cup.prizes(run["cup"])
 		ui.ask(title, line, [["Xem nhánh đấu", _to_bracket], again])
 	elif flow.match_winner() >= 0:
-		ui.ask("%s THẮNG TRẬN" % w.to_upper(), line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])
+		ui.ask("%s thắng trận" % w, line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])
 	else:
 		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], again, ["Về menu", go_home]])
 

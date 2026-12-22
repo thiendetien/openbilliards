@@ -41,7 +41,8 @@ var _zone := {}                 # {at: Vector2, r: float}
 var _turn := 0                  # tells a late timer that the drill has moved on
 var _ring: MeshInstance3D
 var _panel: PanelContainer
-var _label: Label
+var _name: Label
+var _facts: Array[Label] = []   # try, points, record
 
 
 func _init(p_main: Node3D) -> void:
@@ -61,13 +62,18 @@ func _ready() -> void:
 	main.kroot.add_child(_ring)
 	_panel = PanelContainer.new()
 	_panel.theme = UiKit.theme()
-	_panel.add_theme_stylebox_override("panel", UiKit.box(Color(0.04, 0.045, 0.055, 0.82), 12, Color.TRANSPARENT, 20))
+	_panel.add_theme_stylebox_override("panel", UiKit.plate(20))
 	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.offset_top = 12
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label = UiKit.label("", 20)
-	_panel.add_child(_label)
+	var row := UiKit.hbox(28)
+	_panel.add_child(row)
+	_name = UiKit.label("", 28, UiKit.IVORY, UiKit.TITLE)
+	row.add_child(_name)
+	for i in 3:
+		_facts.append(UiKit.label("", 19, UiKit.GOLD if i == 1 else UiKit.DIM))
+		row.add_child(_facts[i])
 	main.hud_layer.add_child(_panel)
 	stop()
 
@@ -93,7 +99,7 @@ func start(id: String) -> void:
 	attempt = 0
 	points = 0
 	_next_try()
-	main.ui.announce(drill["name"], drill["about"], Color.WHITE, 6.0)
+	main.ui.announce(drill["name"], drill["about"], false, 6.0)
 
 
 func stop() -> void:
@@ -247,7 +253,7 @@ func _end_try(gain: int, text: String) -> void:
 	points += gain
 	attempt += 1
 	main.state = main.State.WAIT
-	main.ui.announce(text, "", Color.WHITE if gain > 0 or text.ends_with("!") else Color(1.0, 0.6, 0.5), 1.4)
+	main.ui.announce(text, "", gain == 0 and not text.ends_with("!"), 1.4)
 	_show_score()
 	var turn := _turn
 	await get_tree().create_timer(1.5).timeout
@@ -270,8 +276,11 @@ func _end_try(gain: int, text: String) -> void:
 
 func _show_score() -> void:
 	_panel.visible = true
-	_label.text = "%s   ·   lượt %d/%d   ·   %d điểm   ·   kỷ lục %d" % [
-		drill["name"], mini(attempt + 1, drill["tries"]), drill["tries"], points, best(drill["id"])]
+	_name.text = drill["name"]
+	_facts[0].text = "Lượt %d/%d" % [mini(attempt + 1, drill["tries"]), drill["tries"]]
+	_facts[1].text = "%d điểm" % points
+	_facts[2].text = "Kỷ lục %d" % best(drill["id"])
+	_panel.reset_size()
 
 
 func _draw_zone() -> void:

@@ -8,7 +8,7 @@ extends CanvasLayer
 var board: Scoreboard
 var _banner: Label
 var _banner_sub: Label
-var _banner_box: Control
+var _banner_box: PanelContainer
 var _tween: Tween
 var _dialog: Control
 
@@ -18,32 +18,34 @@ func _init() -> void:
 	board = Scoreboard.new()
 	board.visible = false
 	add_child(board)
-	var v := UiKit.vbox(2)
-	v.anchor_left = 0.0
-	v.anchor_right = 1.0
-	v.offset_top = 118
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner = _shadowed(UiKit.label("", 34))
-	_banner_sub = _shadowed(UiKit.label("", 20, Color(1, 1, 1, 0.85)))
-	v.add_child(_banner)
-	v.add_child(_banner_sub)
-	v.modulate.a = 0.0
-	_banner_box = v
-	add_child(v)
+	_banner_box = PanelContainer.new()
+	_banner_box.theme = UiKit.theme()
+	_banner_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner_box.offset_top = 112
+	_banner_box.modulate.a = 0.0
+	var v := UiKit.vbox(-2)
+	_banner = UiKit.label("", 38, UiKit.IVORY, UiKit.TITLE)
+	_banner_sub = UiKit.label("", 19)
+	for l: Label in [_banner, _banner_sub]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	_banner_box.add_child(v)
+	for c: Control in [_banner_box, v]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_banner_box)
 
 
-func _shadowed(l: Label) -> Label:
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
-	l.add_theme_constant_override("outline_size", 8)
-	return l
-
-
-func announce(text: String, sub := "", color := Color.WHITE, secs := 2.6) -> void:
+## `bad`: a foul or a miss.
+func announce(text: String, sub := "", bad := false, secs := 2.6) -> void:
 	_banner.text = text
-	_banner.add_theme_color_override("font_color", color)
 	_banner_sub.text = sub
+	_banner_sub.visible = sub != ""
+	var back := UiKit.plate(26)
+	if bad:
+		back.bg_color = Color(UiKit.RED, 0.96)
+	_banner_box.add_theme_stylebox_override("panel", back)
+	_banner_box.reset_size()
 	if _tween:
 		_tween.kill()
 	_banner_box.modulate.a = 1.0
@@ -52,16 +54,22 @@ func announce(text: String, sub := "", color := Color.WHITE, secs := 2.6) -> voi
 	_tween.tween_property(_banner_box, "modulate:a", 0.0, 0.5)
 
 
+func hush() -> void:
+	if _tween:
+		_tween.kill()
+	_banner_box.modulate.a = 0.0
+
+
 ## A modal question. `choices` = [[text, callable], ...]; the first is the main one.
 func ask(title: String, text: String, choices: Array) -> void:
 	close_dialog()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var v := UiKit.vbox(16)
-	var head := UiKit.label(title, 30, UiKit.GOLD)
+	var head := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
 	if text != "":
-		var body := UiKit.label(text, 20, Color(1, 1, 1, 0.85))
+		var body := UiKit.label(text, 20, UiKit.DIM)
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(body)
 	var row := UiKit.hbox()
@@ -71,7 +79,7 @@ func ask(title: String, text: String, choices: Array) -> void:
 		var act := func():
 			close_dialog()
 			cb.call()
-		row.add_child(UiKit.primary(choices[i][0], act, 190) if i == 0 else UiKit.button(choices[i][0], act, 190))
+		row.add_child(UiKit.primary(choices[i][0], act, 190) if i == 0 else UiKit.button(choices[i][0], act, 170, 62))
 	v.add_child(row)
 	_dialog = overlay(v)
 

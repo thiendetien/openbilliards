@@ -25,12 +25,12 @@ func _init(p_main: Node3D) -> void:
 func hint() -> String:
 	match step:
 		Step.THINK:
-			return "MÁY ĐANG TÍNH..."
+			return "Máy đang tính"
 		Step.JUDGE:
-			return "MÁY ĐANG XEM THẾ BI..."
+			return "Máy đang xem thế bi"
 		Step.PLACE:
-			return "MÁY ĐẶT BI CÁI"
-	return "MÁY ĐANG NGẮM"
+			return "Máy đặt bi cái"
+	return "Máy đang ngắm"
 
 
 ## The cue is in its hands.

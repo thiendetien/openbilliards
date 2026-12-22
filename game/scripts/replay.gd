@@ -37,7 +37,7 @@ func _init(p_main: Node3D) -> void:
 func _ready() -> void:
 	var panel := PanelContainer.new()
 	panel.theme = UiKit.theme()
-	panel.add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 14, Color(1, 1, 1, 0.08), 18))
+	panel.add_theme_stylebox_override("panel", UiKit.plate(20))
 	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -54,14 +54,14 @@ func _ready() -> void:
 	v.add_child(_bar)
 	var row := UiKit.hbox(8)
 	v.add_child(row)
-	_pause_btn = UiKit.button("Dừng", toggle_pause, 96, 50)
+	_pause_btn = UiKit.button("Dừng", toggle_pause, 96, 46)
 	row.add_child(_pause_btn)
 	_gap(row)
 	_radio(row, SPEEDS, func(s): _speed = s, 58)
 	_gap(row)
 	_view_btns = _radio(row, VIEWS, func(w): _view = w, 104)
 	_gap(row)
-	row.add_child(UiKit.button("Đóng", close, 90, 50))
+	row.add_child(UiKit.button("Đóng", close, 90, 46))
 
 
 func _gap(row: Container) -> void:
@@ -71,17 +71,9 @@ func _gap(row: Container) -> void:
 
 
 func _radio(row: Container, options: Array, pick: Callable, w: int) -> Dictionary:
-	var group := ButtonGroup.new()
-	var out := {}
-	for o in options:
-		var b := UiKit.button(o[1], pick.bind(o[0]), w, 50)
-		b.toggle_mode = true
-		b.button_group = group
-		b.add_theme_font_size_override("font_size", 18)
-		b.set_pressed_no_signal(out.is_empty())
-		row.add_child(b)
-		out[o[0]] = b
-	return out
+	var track := PanelContainer.new()
+	row.add_child(track)
+	return UiKit.segments(track, options, options[0][0], pick, w, 46)
 
 
 ## `then` runs after closing (the rack-over dialog comes back).

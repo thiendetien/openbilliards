@@ -5,10 +5,13 @@
 class_name Scoreboard
 extends Control
 
-const W := 580.0
-const H := 50.0
+const W := 640.0
+const H := 54.0
+const PLATE := Vector2(56, 44)     # a score
 
 var flow: MatchFlow
+var _on := UiKit.NineBall.new()    # whose turn it is
+var _off := UiKit.box(UiKit.RAISED)
 
 
 func _init() -> void:
@@ -51,24 +54,22 @@ static func draw_ball(on: CanvasItem, font: Font, c: Vector2, r: float, id: int)
 func _draw() -> void:
 	if flow == null:
 		return
-	var f := get_theme_default_font()
-	draw_style_box(UiKit.box(Color(0.04, 0.045, 0.055, 0.82), 12), Rect2(0, 0, W, H))
+	draw_style_box(UiKit.plate(), Rect2(0, 0, W, H))
 	var mid := W * 0.5
-	draw_style_box(UiKit.box(Color(1, 1, 1, 0.09), 8), Rect2(mid - 74, 5, 148, H - 10))
-	draw_string(f, Vector2(mid - 70, 35), str(flow.score[0]), HORIZONTAL_ALIGNMENT_CENTER, 48, 28)
-	draw_string(f, Vector2(mid + 22, 35), str(flow.score[1]), HORIZONTAL_ALIGNMENT_CENTER, 48, 28)
-	draw_string(f, Vector2(mid - 24, 31), "đua %d" % flow.race, HORIZONTAL_ALIGNMENT_CENTER, 48, 13, UiKit.DIM)
+	_centred(UiKit.BODY, Vector2(mid, H * 0.5), "đua %d" % flow.race, 16, UiKit.DIM)
 	for s in 2:
 		var turn := flow.shooter() == s
-		var x := 16.0 if s == 0 else mid + 84.0
-		var w := mid - 100.0
-		var align := HORIZONTAL_ALIGNMENT_LEFT if s == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		draw_string(f, Vector2(x, 32), flow.names[s], align, w, 20, UiKit.GOLD if turn else Color(1, 1, 1, 0.75))
-		if turn:
-			draw_rect(Rect2(x, H - 5, w, 3), UiKit.GOLD)
+		var out := -1.0 if s == 0 else 1.0
+		var c := Vector2(mid + out * 62.0, H * 0.5)
+		var back: StyleBox = _on if turn else _off
+		draw_style_box(back, Rect2(c - PLATE * 0.5, PLATE))
+		_centred(UiKit.TITLE, c, str(flow.score[s]), 32, UiKit.INK if turn else UiKit.IVORY)
+		var w := mid - 124.0
+		var x := 20.0 if s == 0 else mid + 104.0
+		draw_string(UiKit.HEAD, Vector2(x, 36), flow.names[s], HORIZONTAL_ALIGNMENT_LEFT if s == 0 else HORIZONTAL_ALIGNMENT_RIGHT,
+			w, 26, UiKit.IVORY if turn else UiKit.DIM)
 		for k in flow.fouls_of(s):   # fouls in a row: the third loses the rack
-			var fx := mid - 90.0 - k * 13.0 if s == 0 else mid + 90.0 + k * 13.0
-			draw_circle(Vector2(fx, 11), 4.5, Color(0.9, 0.22, 0.18), true, -1, true)
+			draw_circle(Vector2(mid + out * 104.0, H * 0.5 - 8 + k * 16.0), 5.0, UiKit.RED, true, -1, true)
 	var ids: Array = flow.on_table().map(func(b): return int(b))
 	ids.sort()
 	var on := flow.on_ball()
@@ -76,5 +77,10 @@ func _draw() -> void:
 	for i in ids.size():
 		var c := Vector2(x0 + i * 30.0, H + 20)
 		if ids[i] == on:
-			draw_circle(c, 15.5, UiKit.GOLD, true, -1, true)
-		draw_ball(self, f, c, 12.5, ids[i])
+			draw_circle(c, 16.5, UiKit.IVORY, true, -1, true)
+			draw_circle(c, 14.5, UiKit.PANEL, true, -1, true)
+		draw_ball(self, UiKit.TITLE, c, 12.5, ids[i])
+
+
+func _centred(f: Font, c: Vector2, text: String, fs: int, color: Color) -> void:
+	draw_string(f, c + Vector2(-40, (f.get_ascent(fs) - f.get_descent(fs)) * 0.5), text, HORIZONTAL_ALIGNMENT_CENTER, 80, fs, color)

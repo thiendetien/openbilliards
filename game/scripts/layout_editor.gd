@@ -24,7 +24,7 @@ class TrayBall extends Control:
 		custom_minimum_size = Vector2(52, 52)
 
 	func _draw() -> void:
-		Scoreboard.draw_ball(self, get_theme_default_font(), size * 0.5, 21.0, id)
+		Scoreboard.draw_ball(self, UiKit.TITLE, size * 0.5, 21.0, id)
 
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -35,7 +35,7 @@ class TrayBall extends Control:
 func _init(p_main: Node3D) -> void:
 	main = p_main
 	theme = UiKit.theme()
-	add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL, 14, Color(1, 1, 1, 0.08), 18))
+	add_theme_stylebox_override("panel", UiKit.plate(18))
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -44,9 +44,8 @@ func _init(p_main: Node3D) -> void:
 	add_child(h)
 	_tray = UiKit.hbox(4)
 	h.add_child(_tray)
-	h.add_child(UiKit.button("Bỏ hết", _clear, 100, 52))
+	h.add_child(UiKit.button("Bỏ hết", _clear, 100, 62))
 	var ok := UiKit.primary("Xong", func(): done.emit(), 110)
-	ok.custom_minimum_size.y = 52
 	h.add_child(ok)
 	visible = false
 
@@ -71,7 +70,7 @@ func _refresh() -> void:
 				_refresh())
 			_tray.add_child(b)
 	if _tray.get_child_count() == 0:
-		_tray.add_child(UiKit.label("Kéo bi để xếp, kéo ra ngoài bàn để bỏ", 18, UiKit.DIM))
+		_tray.add_child(UiKit.label("Kéo bi để xếp, kéo ra ngoài bàn để bỏ", 20))
 
 
 func _clear() -> void:

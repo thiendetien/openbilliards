@@ -1,17 +1,60 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # ui_kit.gd — the look of every panel and button, and small builders for them.
+# The colours are the table's: slate, chalk, ivory and the yellow of the nine-ball,
+# which is also what the main button of a screen is made of.
 class_name UiKit
 extends RefCounted
 
-const GOLD := Color(0.93, 0.74, 0.32)
-const PANEL := Color(0.055, 0.06, 0.07, 0.93)
-const DIM := Color(1, 1, 1, 0.62)
+const GOLD := Color("f5b81c")       # the nine-ball: main action, whose turn, records
+const CHALK := Color("4fa3c7")      # what is selected
+const IVORY := Color("f3efe3")      # text, score plates
+const RED := Color("d8402f")        # fouls
+const INK := Color("10191f")        # text on the bright ones
+const PANEL := Color("14232e")      # slate
+const RAISED := Color("1f3543")     # a button lying on it
+const LINE := Color("30495a")
+const WELL := Color("0c161d")       # cut into it: tracks, text fields
+const DIM := Color("9fb3bf")
+
+const BODY: Font = preload("res://assets/fonts/Barlow-Medium.ttf")
+const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
+const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 
 static var _theme: Theme
 
 
-static func box(color: Color, radius := 10, border := Color.TRANSPARENT, pad := 14) -> StyleBoxFlat:
+## The nine-ball laid flat: ivory above and below a yellow band.
+class NineBall extends StyleBox:
+	var band := GOLD
+
+	func _init(p_band := GOLD) -> void:
+		band = p_band
+		content_margin_left = 22
+		content_margin_right = 22
+		content_margin_top = 6
+		content_margin_bottom = 6
+
+	func _draw(ci: RID, rect: Rect2) -> void:
+		UiKit.box(IVORY, 5).draw(ci, rect)
+		RenderingServer.canvas_item_add_rect(ci, Rect2(rect.position + Vector2(0, 7), rect.size - Vector2(0, 14)), band)
+
+
+## The edge of a sheet: a table rail with its sights.
+class Rail extends Control:
+	func _init() -> void:
+		custom_minimum_size.x = 18
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), WELL)
+		draw_rect(Rect2(0, 0, 2, size.y), LINE)
+		for i in 7:
+			var c := Vector2(size.x * 0.5 + 1, size.y * (i + 1) / 8.0)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(3.5, 0), c + Vector2(0, 7), c + Vector2(-3.5, 0)]), IVORY)
+
+
+static func box(color: Color, radius := 4, border := Color.TRANSPARENT, pad := 14) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = color
 	b.set_corner_radius_all(radius)
@@ -25,28 +68,107 @@ static func box(color: Color, radius := 10, border := Color.TRANSPARENT, pad := 
 	return b
 
 
+## A small panel over the table.
+static func plate(pad := 16) -> StyleBoxFlat:
+	return box(Color(PANEL, 0.94), 6, Color.TRANSPARENT, pad)
+
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
 	var t := Theme.new()
+	t.default_font = BODY
 	t.default_font_size = 20
-	for c in ["Button", "OptionButton"]:
-		t.set_stylebox("normal", c, box(Color(1, 1, 1, 0.075), 10))
-		t.set_stylebox("hover", c, box(Color(1, 1, 1, 0.15), 10))
-		t.set_stylebox("pressed", c, box(Color(GOLD, 0.30), 10, GOLD))
-		t.set_stylebox("hover_pressed", c, box(Color(GOLD, 0.36), 10, GOLD))
-		t.set_stylebox("disabled", c, box(Color(1, 1, 1, 0.03), 10))
-		t.set_stylebox("focus", c, StyleBoxEmpty.new())
-	t.set_stylebox("panel", "PanelContainer", box(PANEL, 16, Color(1, 1, 1, 0.08), 28))
+	t.set_color("font_color", "Label", IVORY)
+
+	_button(t, "Button", box(RAISED), box(LINE), box(CHALK), IVORY, IVORY, INK)
+	t.set_font("font", "Button", HEAD)
+	t.set_font_size("font_size", "Button", 23)
+	t.set_stylebox("disabled", "Button", box(Color(RAISED, 0.35)))
+	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
+
+	_kind(t, "Primary", 26)
+	_button(t, "Primary", NineBall.new(), NineBall.new(GOLD.lightened(0.3)), NineBall.new(GOLD.darkened(0.15)), INK, INK, INK)
+	t.set_font("font", "Primary", TITLE)
+
+	# the home menu: words, no boxes
+	_kind(t, "Big", 36)
+	_button(t, "Big", box(Color.TRANSPARENT, 4, Color.TRANSPARENT, 22), box(RAISED, 4, Color.TRANSPARENT, 22),
+		box(LINE, 4, Color.TRANSPARENT, 22), IVORY, GOLD, GOLD)
+
+	# one line of a list
+	_kind(t, "Row", 22)
+	var line := box(Color.TRANSPARENT, 0)
+	line.border_color = LINE
+	line.border_width_bottom = 1
+	_button(t, "Row", line, box(RAISED), box(LINE), IVORY, IVORY, IVORY)
+	t.set_stylebox("disabled", "Row", line)
+
+	# one of a few, side by side in a Track
+	_kind(t, "Segment", 21)
+	_button(t, "Segment", box(Color.TRANSPARENT), box(RAISED), box(CHALK), DIM, IVORY, INK)
+	t.set_stylebox("disabled", "Segment", box(Color.TRANSPARENT))
+
+	t.set_stylebox("panel", "PanelContainer", box(PANEL, 6, Color.TRANSPARENT, 36))
+	t.set_type_variation("Track", "PanelContainer")
+	t.set_stylebox("panel", "Track", box(WELL, 5, Color.TRANSPARENT, 0))
+
+	for kind in ["HSlider", "VSlider"]:
+		var groove := box(WELL, 4, Color.TRANSPARENT, 4)   # the margins are its thickness
+		var done := box(CHALK, 4, Color.TRANSPARENT, 4)
+		for b: StyleBoxFlat in [groove, done]:
+			b.content_margin_top = 4
+			b.content_margin_bottom = 4
+		t.set_stylebox("slider", kind, groove)
+		t.set_stylebox("grabber_area", kind, done)
+		t.set_stylebox("grabber_area_highlight", kind, done)
+		t.set_icon("grabber", kind, _knob(IVORY))
+		t.set_icon("grabber_highlight", kind, _knob(Color.WHITE))
+
+	t.set_stylebox("normal", "LineEdit", box(WELL, 5))
+	t.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, 5, CHALK))
+	t.set_color("font_color", "LineEdit", IVORY)
+	t.set_color("caret_color", "LineEdit", GOLD)
 	_theme = t
 	return t
 
 
-static func button(text: String, cb: Callable, w := 0, h := 58) -> Button:
+static func _kind(t: Theme, name: String, font_size: int) -> void:
+	t.set_type_variation(name, "Button")
+	t.set_font_size("font_size", name, font_size)
+
+
+static func _button(t: Theme, kind: String, up: StyleBox, over: StyleBox, down: StyleBox, c_up: Color, c_over: Color, c_down: Color) -> void:
+	t.set_stylebox("normal", kind, up)
+	t.set_stylebox("hover", kind, over)
+	t.set_stylebox("pressed", kind, down)
+	t.set_stylebox("hover_pressed", kind, down)
+	t.set_stylebox("focus", kind, StyleBoxEmpty.new())
+	t.set_color("font_color", kind, c_up)
+	t.set_color("font_focus_color", kind, c_up)
+	t.set_color("font_hover_color", kind, c_over)
+	t.set_color("font_pressed_color", kind, c_down)
+	t.set_color("font_hover_pressed_color", kind, c_down)
+
+
+## A ball for the sliders.
+static func _knob(color: Color) -> ImageTexture:
+	const D := 26
+	var img := Image.create(D, D, false, Image.FORMAT_RGBA8)
+	for y in D:
+		for x in D:
+			var p := Vector2(x + 0.5, y + 0.5) - Vector2.ONE * D * 0.5
+			var low := clampf((p.x + p.y) / D, 0.0, 1.0) * 0.35
+			img.set_pixel(x, y, Color(color.darkened(low), clampf(D * 0.5 - p.length(), 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+
+static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
 	b.focus_mode = Control.FOCUS_NONE
+	b.theme_type_variation = kind
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	return b
@@ -54,21 +176,36 @@ static func button(text: String, cb: Callable, w := 0, h := 58) -> Button:
 
 ## The one button a screen is about.
 static func primary(text: String, cb: Callable, w := 0) -> Button:
-	var b := button(text, cb, w, 62)
-	b.add_theme_stylebox_override("normal", box(GOLD, 10))
-	b.add_theme_stylebox_override("hover", box(GOLD.lightened(0.15), 10))
-	b.add_theme_stylebox_override("pressed", box(GOLD.darkened(0.2), 10))
-	for s in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(s, Color(0.09, 0.07, 0.03))
-	return b
+	return button(text, cb, w, 62, "Primary")
 
 
-static func label(text: String, size := 20, color := Color.WHITE) -> Label:
+static func label(text: String, size := 20, color := IVORY, font: Font = null) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
+	if font:
+		l.add_theme_font_override("font", font)
 	return l
+
+
+## A few buttons of which one is on. `options` = [[value, text], ...]; returns them
+## by value. `track` is what goes on the screen.
+static func segments(track: PanelContainer, options: Array, now: Variant, pick: Callable, w := 76, h := 44) -> Dictionary:
+	track.theme_type_variation = "Track"
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := hbox(2)
+	track.add_child(row)
+	var group := ButtonGroup.new()
+	var out := {}
+	for o in options:
+		var b := button(o[1], pick.bind(o[0]), w, h, "Segment")
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(now == o[0])
+		row.add_child(b)
+		out[o[0]] = b
+	return out
 
 
 static func vbox(gap := 12) -> VBoxContainer:

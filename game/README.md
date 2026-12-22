@@ -186,3 +186,10 @@ Không đoán: lấy theo cách các game/dự án mô phỏng đã công bố.
 
 Khác pooltool có chủ ý: cơ đứng sẵn cách bi 1,5 cm và không đòi nhịp lùi 0,3 s — để đẩy nhẹ
 (cú chạm ngắn) vẫn đánh được.
+
+## Giao diện
+
+Mọi bảng, nút, thanh trượt lấy kiểu từ `scripts/ui_kit.gd`, muốn đổi màu hay font thì sửa ở đó.
+Màu lấy từ bàn bida: đá phiến (nền), lơ xanh (đang chọn), ngà (chữ), vàng bi 9 (nút chính, lượt
+đánh, kỷ lục), đỏ (lỗi). Font Barlow và Barlow Condensed, giấy phép OFL trong `assets/fonts/`.
+Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).

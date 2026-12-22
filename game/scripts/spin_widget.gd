@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# spin_widget.gd — the cue-ball face: drag the red dot to set the tip offset
-# (a = right english, b = follow, units of R). The dashed ring is the miscue
-# limit; the dot cannot leave it. Double-click / double-tap centres it. The grey
+# spin_widget.gd — the cue-ball face: drag the chalk mark to set the tip offset
+# (a = right english, b = follow, units of R). The ring is the miscue
+# limit; the mark cannot leave it. Double-click / double-tap centres it. The grey
 # part is what a rail or a ball under the cue keeps the tip from.
 class_name SpinWidget
 extends Control
@@ -65,17 +65,17 @@ func _set_from(p: Vector2) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var r: float = min(size.x, size.y) * 0.5 - 4.0
-	draw_circle(c, r + 3, Color(0, 0, 0, 0.45))
-	draw_circle(c, r, Color(0.95, 0.94, 0.89))
+	draw_circle(c, r + 4, UiKit.PANEL, true, -1, true)
+	draw_circle(c, r, UiKit.IVORY, true, -1, true)
 	if _floor > -1.0:
 		var from := asin(-_floor)   # screen angles: y down
 		var cap := PackedVector2Array()
 		for i in 33:
 			cap.append(c + Vector2.from_angle(lerpf(from, PI - from, i / 32.0)) * r)
-		draw_colored_polygon(cap, Color(0.25, 0.25, 0.28, 0.45))
-	draw_arc(c, r * MISCUE_R, 0, TAU, 64, Color(0.6, 0.2, 0.2, 0.6), 1.5, true)
-	draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(0, 0, 0, 0.18), 1.0)
-	draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(0, 0, 0, 0.18), 1.0)
+		draw_colored_polygon(cap, Color(UiKit.PANEL, 0.5))
+	draw_arc(c, r * MISCUE_R, 0, TAU, 64, Color(UiKit.RED, 0.7), 1.5, true)
+	draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(UiKit.PANEL, 0.22), 1.0)
+	draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(UiKit.PANEL, 0.22), 1.0)
 	var dot := c + Vector2(a, -_tip) * r
-	draw_circle(dot, 9, Color(0.82, 0.08, 0.08))
-	draw_circle(dot, 3, Color(1, 1, 1, 0.8))
+	draw_circle(dot, 10, Color("1f62a8"), true, -1, true)
+	draw_circle(dot, 6.5, Color("4a90d0"), true, -1, true)
