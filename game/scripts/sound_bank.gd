@@ -7,9 +7,6 @@ class_name SoundBank
 extends Node3D
 
 const POCKET := 3
-const CLICK := 1
-# what ball on ball sounds like, the player's choice: folder in assets/sfx, name shown
-const BALLS := [["clack", "Bi thật"], ["real", "Thu ở bàn"], ["dry", "Khô"], ["clear", "Trong"], ["full", "Dày"]]
 # prefix, clip count, tier starts (clip indices), tier limits (strength), level, exponent
 const KINDS := [
 	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
@@ -29,8 +26,6 @@ var _gully: Array[AudioStream] = []
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next := 0
 var _roll: AudioStreamPlayer
-var _balls := ""                # the set in use
-var _demo := 0
 var _cues := PackedFloat64Array()
 var _at := 0
 var played := 0
@@ -40,11 +35,9 @@ func _ready() -> void:
 	_room()
 	for k in KINDS:
 		var list: Array[AudioStream] = []
-		if not k[0] in ["click", "break"]:   # those come with use()
-			for i in k[1]:
-				list.append(load("res://assets/sfx/%s.wav" % ("thud" if k[0] == "thud" else "%s-%02d" % [k[0], i])))
+		for i in k[1]:
+			list.append(load("res://assets/sfx/%s.wav" % ("thud" if k[0] == "thud" else "%s-%02d" % [k[0], i])))
 		_clips.append(list)
-	use(GameSettings.read("sound/balls"))
 	for i in range(4, 7):
 		_gully.append(load("res://assets/sfx/pocket-%02d.wav" % i))
 	for i in VOICES:
@@ -64,33 +57,6 @@ func _ready() -> void:
 	_roll.stream = loop
 	_roll.volume_db = -80
 	add_child(_roll)
-
-
-## Which of BALLS is heard.
-func use(id: String) -> void:
-	if id == _balls:
-		return
-	if not BALLS.any(func(b): return b[0] == id):
-		id = GameSettings.DEFAULTS["sound/balls"]
-	_balls = id
-	for n in KINDS.size():
-		var k: Array = KINDS[n]
-		if k[0] in ["click", "break"]:
-			var list: Array[AudioStream] = []
-			for i in k[1]:
-				list.append(load("res://assets/sfx/%s/%s-%02d.wav" % [id, k[0], i]))
-			_clips[n] = list
-
-
-## A soft, a medium and a hard hit, to choose by ear.
-func demo() -> void:
-	_demo += 1
-	var mine := _demo
-	for s in [0.2, 0.45, 0.9]:
-		_play(CLICK, s, Vector3.ZERO)
-		await get_tree().create_timer(0.45).timeout
-		if mine != _demo:   # another one was picked meanwhile
-			return
 
 
 ## The hall answers softly, and a break's many clicks at once must not crackle.

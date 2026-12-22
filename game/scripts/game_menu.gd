@@ -11,7 +11,6 @@ signal quit_to_home
 signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
-signal ball_sound_picked(id: String)
 
 const RACES := [3, 5, 7, 9]
 
@@ -325,12 +324,6 @@ func settings(from: Callable) -> void:
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
-			var balls := PanelContainer.new()
-			UiKit.segments(balls, SoundBank.BALLS, GameSettings.read("sound/balls"), func(id):
-				GameSettings.write("sound/balls", id)
-				ball_sound_picked.emit(id), 96)
-			_row(v, "Tiếng bi chạm", balls)
-			v.add_child(UiKit.label("Bấm vào từng kiểu để nghe thử: nhẹ, vừa, mạnh.", 17, UiKit.DIM))
 		"gear":
 			_gear(v)
 

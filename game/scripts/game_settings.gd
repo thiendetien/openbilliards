@@ -8,7 +8,6 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"sound/volume": 0.8,
-	"sound/balls": "clack",        # see sound_bank.gd BALLS
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.4,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider
