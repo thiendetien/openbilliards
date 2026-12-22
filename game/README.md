@@ -77,6 +77,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | X | xem lại cú vừa rồi: 1×/½×/¼×, góc 1–4, ←/→ tua, Cách để dừng |
 | Z | luyện tập: đánh lại cú vừa rồi |
 | L | luyện tập: tự xếp bi (kéo bi; kéo ra ngoài bàn để bỏ) |
+| F | luyện tập: xếp lại bi, làm lại bài tập |
 | N / G / K | tia ngắm / bi ma / đường bi chạy (tắt, ngắn, dài) |
 | C | đổi màu nỉ |
 | F3 | FPS và số liệu cú đánh |

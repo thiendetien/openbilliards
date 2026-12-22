@@ -28,6 +28,7 @@ const KEYS := [
 		["C", "đổi màu nỉ"],
 		["Z", "đánh lại cú vừa rồi (đánh tự do)"],
 		["L", "tự xếp bi (đánh tự do)"],
+		["F", "xếp lại bi, làm lại bài tập"],
 		["Esc", "tạm dừng"],
 		["H", "đóng bảng này"],
 	]],

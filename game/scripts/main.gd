@@ -466,8 +466,10 @@ func _build_hud() -> void:
 	replay = Replay.new(self)
 	add_child(replay)
 
-	# top-right: view / re-rack (practice) / menu
+	# top-right: view / re-rack (practice) / menu. For fingers only: on a PC the mouse
+	# is busy aiming and every button has a key (see _keys_now).
 	var top := HBoxContainer.new()
+	top.visible = touch_ui
 	top.anchor_left = 1.0
 	top.anchor_right = 1.0
 	top.offset_left = -740
@@ -529,6 +531,7 @@ func _build_hud() -> void:
 
 	# above the cue-ball face: what the rules allow right now
 	var calls := VBoxContainer.new()
+	calls.visible = touch_ui
 	calls.anchor_top = 1.0
 	calls.anchor_bottom = 1.0
 	calls.offset_left = 16
@@ -785,7 +788,7 @@ func _process(delta: float) -> void:
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	cue_btn.visible = not watching and state in [State.AIM, State.PLACE]
-	cue_btn.text = CUE_NAMES[cue_id] + ("" if touch_ui else "  (1 2 3)")
+	cue_btn.text = CUE_NAMES[cue_id]
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -958,7 +961,20 @@ func _mode_hint() -> String:
 		return "Tab: về góc cơ"
 	if touch_ui:
 		return ""
-	return "H: phím điều khiển"
+	return _keys_now()
+
+
+## PC: the cue in hand and the keys that matter for this very shot.
+func _keys_now() -> String:
+	var lines := PackedStringArray()
+	if state == State.AIM:
+		lines.append(CUE_NAMES[cue_id] + " (1 2 3)")
+		if hand != Hand.NONE:
+			lines.append("B: đặt lại bi cái")
+		if flow != null and flow.can_push():
+			lines.append("P: thôi đẩy bi" if flow.push else "P: gọi đẩy bi")
+	lines.append("H: phím điều khiển")
+	return "\n".join(lines)
 
 
 ## How much farther the camera stands on a screen squarer than 16:9 (a tablet), to
@@ -1121,6 +1137,9 @@ func _on_key(ev: InputEventKey) -> void:
 			undo()
 		KEY_L:
 			_toggle_edit()
+		KEY_F:
+			if state in [State.AIM, State.PLACE] and not _stroking:
+				_rerack()
 		KEY_F3:
 			show_stats = not show_stats
 
