@@ -790,13 +790,13 @@ func _process(delta: float) -> void:
 ## The status plate: as small as its text, away when there is none.
 func _say(text: String) -> void:
 	hud.visible = text != ""
+	hud.reset_size()   # every frame: a wrapped label knows its height one frame late
 	if text == hud.text:
 		return
 	var wide := UiKit.BODY.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > 264.0
 	hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
 	hud.text = text
 	hud.custom_minimum_size.x = 296.0 if wide else 0.0
-	hud.reset_size.call_deferred()   # the height, once it knows its lines
 
 
 ## "Tự động" graphics: a device that cannot keep up drops one level.
@@ -947,6 +947,13 @@ func _mode_hint() -> String:
 	return "H: phím điều khiển"
 
 
+## How much farther the camera stands on a screen squarer than 16:9 (a tablet), to
+## keep the whole table in it.
+func _narrow() -> float:
+	var s := get_viewport().get_visible_rect().size
+	return maxf(1.0, 16.0 / 9.0 * s.y / s.x)
+
+
 func _cam_goal() -> Transform3D:
 	if state == State.REPLAY:
 		var v := replay.camera()
@@ -973,7 +980,7 @@ func _cam_goal() -> Transform3D:
 	if args.has("target"):   # debug: --target=x,y (kernel metres) for close-ups
 		var tp := String(args["target"]).split(",")
 		target = kroot.to_global(Vector3(float(tp[0]), float(tp[1]), 0.0))
-	var off := Vector3(sin(cam_yaw) * cos(pitch), sin(pitch), cos(cam_yaw) * cos(pitch)) * cam_dist
+	var off := Vector3(sin(cam_yaw) * cos(pitch), sin(pitch), cos(cam_yaw) * cos(pitch)) * cam_dist * _narrow()
 	return Transform3D.IDENTITY.translated(target + off).looking_at(target, Vector3.UP)
 
 
