@@ -18,7 +18,12 @@ const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later
 const PULL_MAX := 0.30          # longest backswing [m]
 const V_MIN := 0.1            # softest stroke [m/s] (a gentle touch shot)
 const V_MAX := 10.0
-const WINDOW_S := 0.06
+const WINDOW_S := 0.05          # fit window before the strike [s] (VP4 "accum time",
+                                # ShootersPool ~5x a 5-10 ms sample period)
+# input curve, cue speed = INPUT_M * hand speed + INPUT_C (ShootersPool exposes
+# the same two parameters as inputCurve_m / inputCurve_c)
+const INPUT_M := 1.0
+const INPUT_C := 0.0
 const ADDRESS := 0.015          # the cue starts this far behind the ball [m]: a
                                 # forward push alone strikes, no backswing needed
 const RELEASE_MIN_V := 0.12     # letting go while pushing faster than this strikes
@@ -90,15 +95,35 @@ func move_stroke(y: float) -> void:
 		_set_pull(clamp(pull, 0.0, PULL_MAX))
 
 
-## Hand speed over the forward-moving tail of the window (a pause at the end
-## of the backswing must not dilute it) [m/s, after gain].
-func _forward_speed(t: float, pull: float) -> float:
+## Forward hand speed [m/s, after gain and input curve]: least-squares slope of
+## cue position over time ("velocity best fit", as VP4 does) over the samples of
+## the last WINDOW_S that belong to the forward run since the backswing apex (a
+## pause at the apex must not dilute it). One noisy mouse report cannot swing a
+## fit the way it swings a two-point difference.
+func _forward_speed(_t: float, _pull: float) -> float:
 	var k := _samples.size() - 1
 	while k > 0 and _samples[k - 1][1] >= _samples[k][1]:
 		k -= 1
-	var s0: Array = _samples[k]
-	var dt: float = max(t - s0[0], 1e-3)
-	return max(0.0, (s0[1] - pull) / dt * SPEED_GAIN * sensitivity * fine)
+	var n := _samples.size() - k
+	if n < 2:
+		return 0.0
+	var mt := 0.0
+	var mp := 0.0
+	for i in range(k, _samples.size()):
+		mt += _samples[i][0]
+		mp += _samples[i][1]
+	mt /= n
+	mp /= n
+	var num := 0.0
+	var den := 0.0
+	for i in range(k, _samples.size()):
+		var dt: float = _samples[i][0] - mt
+		num += dt * (_samples[i][1] - mp)
+		den += dt * dt
+	if den <= 1e-12:
+		return 0.0
+	var hand: float = max(0.0, -num / den) * SPEED_GAIN * sensitivity * fine
+	return INPUT_M * hand + (INPUT_C if hand > 0.0 else 0.0)
 
 
 func _strike(v: float) -> void:

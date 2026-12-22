@@ -74,3 +74,17 @@ Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy c�
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
 giới hạn 0,1–10 m/s; cơ đứng sẵn cách bi 1,5 cm nên đẩy nhẹ tới là đánh, thả nút khi tay đang đẩy cũng là đánh, Shift khi đẩy = nửa lực. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.
+
+## Cơ chế đánh bằng chuột — dựa trên đâu
+
+Không đoán: lấy theo cách các game/dự án mô phỏng đã công bố.
+
+| Nguồn | Cơ chế | Dùng trong game |
+|---|---|---|
+| pooltool (`ani/modes/stroke.py`, `objects/cue/render.py`) — dự án gốc của lõi vật lý | chuột tương đối, vị trí cơ = cộng dồn dy × độ nhạy, kẹp tốc độ mỗi khung; **đánh khi đầu cơ chạm bi**; V0 = tốc độ trung bình 0,1 s trước khi chạm; đòi ≥ 0,3 s nhịp lùi để loại chạm vô tình | cơ đi theo tay 1:1, đánh khi chạm bi |
+| Virtual Pool 4 (VP4 Mouse Setup) | lấy mẫu chuột 500–1000 Hz, *Accum Time* + **Velocity Best Fit** (khớp đường thẳng qua các mẫu), thông số *Shooting* | tốc độ = độ dốc bình phương tối thiểu trong 50 ms cuối của đoạn đang đẩy tới |
+| ShootersPool (changelog 1.9) | RAW input, lấy mẫu 5–10 ms, tích lũy ~5× chu kỳ mẫu, đường cong đầu vào `inputCurve_m`, `inputCurve_c` | `INPUT_M`, `INPUT_C` trong `stroke_pad.gd` |
+| Snooker JS (roboeggs) | trung bình vận tốc 5 khung cuối lúc thả, nhân hệ số | thả nút khi đang đẩy = đánh với tốc độ hiện tại |
+
+Khác pooltool có chủ ý: cơ đứng sẵn cách bi 1,5 cm và không đòi nhịp lùi 0,3 s — để đẩy nhẹ
+(cú chạm ngắn) vẫn đánh được.
