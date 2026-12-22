@@ -73,6 +73,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | P | gọi đẩy bi (push-out) sau cú phá |
 | Z | luyện tập: đánh lại cú vừa rồi |
 | L | luyện tập: tự xếp bi (kéo bi; kéo ra ngoài bàn để bỏ) |
+| N / G / K | tia ngắm / bi ma / đường bi chạy (tắt, ngắn, dài) |
 | C | đổi màu nỉ |
 | F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
@@ -84,6 +85,13 @@ Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy c�
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
 giới hạn 0,1–10 m/s; cơ đứng sẵn cách bi 1,5 cm nên đẩy nhẹ tới là đánh, thả nút khi tay đang đẩy cũng là đánh, Shift khi đẩy = nửa lực. Độ nâng không thể thấp hơn mức lõi tính để cơ không chạm băng/bi.
 Test đo lực: `godot --headless --path game --script res://tests/stroke_test.gd`.
+
+## Hỗ trợ ngắm
+
+Ba thứ bật tắt riêng trong Cài đặt: **tia ngắm** (tới chỗ chạm), **bi ma** (vị trí bi cái lúc chạm)
+và **đường bi chạy** (vàng: bi mục tiêu, xanh: bi cái; *Ngắn* 30 cm, *Dài* tới lần chạm kế tiếp).
+Tất cả là kết quả lõi chạy thử (`PoolSim.preview`), nên có cả xoáy và lệch do ma sát. Lực thật chỉ
+biết lúc đánh, nên đường chạy tính với cú vừa (2,5 m/s), riêng kiểu *Thanh lực* lấy đúng lực đã chọn.
 
 ## Máy đánh
 

@@ -15,6 +15,7 @@ mod ai;
 #[cfg(test)]
 mod ai_test;
 mod layout;
+mod preview;
 mod sound;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -364,6 +365,15 @@ impl PoolSim {
         let shot = ShotParams { v0: 1.0, phi, theta: 0.0, a, b, seed: 0 };
         pool_core::shot_min_elevation_deg(system, &shot, &pool_core::CueGeometry::default())
             .unwrap_or(-1.0)
+    }
+
+    /// What the aiming guides draw for this shot (layout in preview.rs); the table
+    /// and the last shot are untouched.
+    #[func]
+    fn preview(&self, v0: f64, phi: f64, theta: f64, a: f64, b: f64) -> PackedFloat64Array {
+        let Some(system) = &self.system else { return PackedFloat64Array::new() };
+        let shot = ShotParams { v0, phi, theta, a, b, seed: 0 };
+        PackedFloat64Array::from(preview::run(system, &shot, &self.options).as_slice())
     }
 
     /// Let the computer choose a shot for the table as it lies (ai.rs). `goal`:

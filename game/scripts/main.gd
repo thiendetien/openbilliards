@@ -98,7 +98,7 @@ var cam: Camera3D
 var cam_yaw := PI * 0.5      # overhead: the table lies across the screen, head end left
 var cam_pitch := 0.72
 var cam_dist := 3.45
-var aim_line: MeshInstance3D
+var aim_guide: AimGuide
 var cue: CueStick
 var hud: Label
 var spin_widget: SpinWidget
@@ -139,7 +139,8 @@ func _ready() -> void:
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
-	_build_aim_line()
+	aim_guide = AimGuide.new(self)
+	kroot.add_child(aim_guide)
 	cue = CueStick.new()
 	kroot.add_child(cue)
 	sound = SoundBank.new()
@@ -398,17 +399,6 @@ func _build_balls(tex: Dictionary) -> void:
 		ball_shadows.append(sh)
 
 
-func _build_aim_line() -> void:
-	aim_line = MeshInstance3D.new()
-	aim_line.mesh = ImmediateMesh.new()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1, 1, 1, 0.55)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	aim_line.material_override = m
-	kroot.add_child(aim_line)
-
-
 # ---- HUD ------------------------------------------------------------------
 func _build_hud() -> void:
 	touch_ui = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or args.has("touch")
@@ -547,7 +537,9 @@ func _build_hud() -> void:
 	ps.custom_minimum_size = Vector2(280, 56)
 	ps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ps.focus_mode = Control.FOCUS_NONE
-	ps.value_changed.connect(func(v): power = v)
+	ps.value_changed.connect(func(v):
+		power = v
+		aim_guide.changed())
 	slider_box.add_child(ps)
 	slider_box.theme = UiKit.theme()
 	slider_box.add_child(UiKit.primary("ĐÁNH", func(): _fire(power), 130))
@@ -569,7 +561,7 @@ func _build_hud() -> void:
 		"Lăn chuột: phóng to / thu nhỏ",
 		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
 		"Luyện tập — Z: đánh lại cú vừa rồi   ·   L: tự xếp bi",
-		"C: đổi màu nỉ",
+		"N: tia ngắm   ·   G: bi ma   ·   K: đường bi chạy   ·   C: đổi màu nỉ",
 		"Tab: toàn bàn   ·   Esc: menu tạm dừng   ·   H: ẩn / hiện bảng này",
 	])
 	help_label.position = Vector2(16, 72)
@@ -598,6 +590,7 @@ func _apply_settings() -> void:
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
 	shoot_style = GameSettings.read("control/style")
 	show_stats = GameSettings.read("video/fps")
+	aim_guide.changed()
 	stroke_pad.visible = shoot_style != "slider" and touch_ui
 	slider_box.visible = shoot_style == "slider"
 
@@ -619,7 +612,7 @@ func _aim_changed() -> void:
 		return
 	var m: float = sim.min_elevation_deg(phi, spin_a, spin_b)
 	min_elev = max(m, 0.0)
-	_update_aim_line()
+	aim_guide.changed()
 
 
 func _rerack() -> void:
@@ -665,7 +658,7 @@ func _fire(speed: float) -> void:
 	sound.begin(sim.sound_cues())
 	_last_samples = sim.sample(0.0)
 	shot_count += 1
-	aim_line.visible = false
+	aim_guide.visible = false
 	follow_t = 0.0
 	pull = 0.0
 	_through = 0.0
@@ -826,19 +819,6 @@ func _cue_pos() -> Vector2:
 	return Vector2(p.x, p.y)
 
 
-func _update_aim_line() -> void:
-	var im := aim_line.mesh as ImmediateMesh
-	im.clear_surfaces()
-	var c := _cue_pos()
-	var dir := Vector2(cos(phi), sin(phi))
-	var z := ball_r
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	im.surface_add_vertex(Vector3(c.x, c.y, z))
-	var e := c + dir * 2.5
-	im.surface_add_vertex(Vector3(e.x, e.y, z))
-	im.surface_end()
-
-
 # ---- camera -----------------------------------------------------------------
 func _mode_hint() -> String:
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
@@ -991,6 +971,12 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_P:
 			if state == State.AIM:
 				_toggle_push()
+		KEY_N:
+			_flash(aim_guide.toggle("line"))
+		KEY_G:
+			_flash(aim_guide.toggle("ghost"))
+		KEY_K:
+			_flash(aim_guide.toggle("track"))
 		KEY_Z:
 			undo()
 		KEY_L:
@@ -1151,7 +1137,7 @@ func go_home() -> void:
 	_leave_practice()
 	state = State.MENU
 	hud_layer.visible = false
-	aim_line.visible = false
+	aim_guide.visible = false
 	follow_t = -1.0
 	ui.close_dialog()
 	ui.board.show_flow(null)
@@ -1191,7 +1177,7 @@ func _begin_turn(h: Hand) -> void:
 	watching = flow.ai[flow.shooter()] > 0
 	if watching:
 		state = State.AI
-		aim_line.visible = false
+		aim_guide.visible = false
 		ai.take_turn()
 		return
 	if was:   # back to the player's own cue
@@ -1226,7 +1212,7 @@ func ai_strike(shot: PackedFloat64Array) -> void:
 
 func _begin_aim() -> void:
 	state = State.AIM
-	aim_line.visible = true
+	aim_guide.visible = true
 	_aim_changed()
 
 
@@ -1381,7 +1367,7 @@ func _toggle_edit() -> void:
 		_begin_aim()
 	elif flow == null and practice.drill.is_empty() and (state == State.AIM or state == State.PLACE) and not _stroking:
 		state = State.EDIT
-		aim_line.visible = false
+		aim_guide.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		editor.open()
 
@@ -1389,7 +1375,7 @@ func _toggle_edit() -> void:
 # ---- ball in hand -------------------------------------------------------------
 func _begin_place() -> void:
 	state = State.PLACE
-	aim_line.visible = false
+	aim_guide.visible = false
 	_place_want = _cue_pos()
 
 
