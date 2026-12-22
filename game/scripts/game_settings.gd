@@ -32,9 +32,9 @@ static func _file() -> ConfigFile:
 	return _cfg
 
 
-static func read(key: String) -> Variant:
+static func read(key: String, missing: Variant = null) -> Variant:
 	var k := key.split("/")
-	return _file().get_value(k[0], k[1], DEFAULTS.get(key))
+	return _file().get_value(k[0], k[1], DEFAULTS.get(key, missing))
 
 
 static func write(key: String, value: Variant) -> void:

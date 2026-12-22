@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc};
 
 use godot::prelude::*;
 use pool_core::{
-    simulate, BallSample, MotionState, Sampler, ShotParams, ShotRecord, SimOptions, SystemState,
+    simulate, BallSample, EventKind, MotionState, Sampler, ShotParams, ShotRecord, SimOptions, SystemState,
     Vec3, KERNEL_VERSION,
 };
 
@@ -79,6 +79,10 @@ pub struct PoolSim {
     record: Option<ShotRecord>,
     sampler: Option<Sampler>,
     scratch: Vec<BallSample>,
+    /// The last committed shot, kept for the replay.
+    played: Option<ShotRecord>,
+    /// The table before each committed shot of this rack.
+    past: Vec<SystemState>,
     shot_seed: u64,
     thinking: Option<Thinking>,
     base: Base<RefCounted>,
@@ -105,6 +109,8 @@ impl IRefCounted for PoolSim {
             record: None,
             sampler: None,
             scratch: Vec::new(),
+            played: None,
+            past: Vec::new(),
             shot_seed: 0,
             thinking: None,
             base,
@@ -125,8 +131,7 @@ impl PoolSim {
     fn new_rack(&mut self, seed: i64) {
         self.system = Some(SystemState::nine_ball_rack(seed as u64));
         self.options = SimOptions::realistic();
-        self.record = None;
-        self.sampler = None;
+        self.forget_shots();
         self.shot_seed = seed as u64;
     }
 
@@ -140,8 +145,7 @@ impl PoolSim {
             Ok(r) => {
                 self.system = Some(r.nine_ball_rack(seed as u64));
                 self.options = r.options;
-                self.record = None;
-                self.sampler = None;
+                self.forget_shots();
                 self.shot_seed = seed as u64;
                 GString::new()
             }
@@ -307,9 +311,48 @@ impl PoolSim {
     fn commit_shot(&mut self) {
         if let (Some(r), Some(s)) = (&self.record, &self.sampler) {
             self.system = Some(rest_state(r, s));
+            self.past.push(r.initial.clone());
+            self.played = self.record.take();
         }
         self.record = None;
         self.sampler = None;
+    }
+
+    /// Put the table back as it was before the last shot of this rack. false = no such shot.
+    #[func]
+    fn undo_shot(&mut self) -> bool {
+        let Some(before) = self.past.pop() else { return false };
+        self.system = Some(before);
+        true
+    }
+
+    /// Make the last committed shot the current one again, for duration / sample /
+    /// sound_cues, until replay_end. false = nothing to replay.
+    #[func]
+    fn replay_begin(&mut self) -> bool {
+        self.record = self.played.clone();
+        self.sampler = self.record.as_ref().map(ShotRecord::sampler);
+        self.record.is_some()
+    }
+
+    #[func]
+    fn replay_end(&mut self) {
+        self.record = None;
+        self.sampler = None;
+    }
+
+    /// The first ball the cue ball met in the last shot (before commit_shot), -1 for none.
+    #[func]
+    fn first_hit(&self) -> i64 {
+        let events = self.record.iter().flat_map(|r| &r.events);
+        events
+            .filter_map(|e| match e.kind {
+                EventKind::BallBall { b1, b2 } if b1.0 == 0 => Some(b2),
+                EventKind::BallBall { b1, b2 } if b2.0 == 0 => Some(b1),
+                _ => None,
+            })
+            .next()
+            .map_or(-1, |b| i64::from(b.0))
     }
 
     /// Lowest cue elevation [deg] at which the cue rod clears the rails and
@@ -399,6 +442,15 @@ impl PoolSim {
             Some(r) => GString::from(serde_json::to_string(&r.events).unwrap_or_default().as_str()),
             None => GString::from("[]"),
         }
+    }
+}
+
+impl PoolSim {
+    fn forget_shots(&mut self) {
+        self.record = None;
+        self.sampler = None;
+        self.played = None;
+        self.past.clear();
     }
 }
 

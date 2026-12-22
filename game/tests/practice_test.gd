@@ -1,0 +1,94 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# practice_test.gd — every one-shot drill can be done (some shot found by the kernel
+# scores), a drill plays through to its result, and undo / free placement work.
+#   godot --path game --script res://tests/practice_test.gd   (needs a window)
+extends SceneTree
+
+const TIPS := {"straight": [0.0], "cut": [0.0], "stop": [-0.4, -0.2, 0.0], "follow": [0.2, 0.4], "draw": [-0.5, -0.3]}
+
+var main: Node3D
+var bad := 0
+
+
+func check(what: String, ok: bool) -> void:
+	print(what, ": ", "ok" if ok else "BAD")
+	if not ok:
+		bad += 1
+
+
+## A shot that scores on the table as it lies, or {} — aimed around the ghost ball.
+func find_shot(id: String, s: Dictionary) -> Dictionary:
+	var ball: Vector2 = s["balls"][1]
+	var side := signf(ball.x) if absf(ball.x) > 0.001 else (1.0 if s["cue"].x < 0.0 else -1.0)
+	var corner := Vector2(Practice.CORNER.x * side, Practice.CORNER.y)
+	var ghost: Vector2 = ball - (corner - ball).normalized() * main.ball_r * 2.0
+	var aim: float = (ghost - s["cue"]).angle()
+	for b in TIPS[id]:
+		for n in 13:
+			var v := 1.2 + n * 0.4
+			for k in 17:
+				var phi := aim + deg_to_rad((k - 8) * 0.15)
+				var elev := maxf(main.sim.min_elevation_deg(phi, 0.0, b), 0.0)
+				if main.sim.shoot(v, phi, deg_to_rad(elev), 0.0, b) != "":
+					continue
+				var e: PackedFloat64Array = main.sim.sample(main.sim.duration())
+				var i: int = main.ball_ids.find(1) * 8
+				if e[7] == 4.0 or e[i + 7] != 4.0:
+					continue
+				if s["zone"].is_empty() or Vector2(e[0], e[1]).distance_to(s["zone"]["at"]) <= s["zone"]["r"]:
+					return {"v": v, "phi": phi, "b": b}
+	return {}
+
+
+func _init() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	while main.state != main.State.MENU:
+		await process_frame
+	for d in Practice.DRILLS:
+		if d["run"] != "":
+			continue
+		var missing := []
+		for i in d["tries"]:
+			var s := Practice.shot_setup(d["id"], i, main.ball_r)
+			main.practice._lay(s["balls"], s["cue"])
+			if find_shot(d["id"], s).is_empty():
+				missing.append(i + 1)
+		check("drill %s, no shot for %s" % [d["id"], missing], missing.is_empty())
+
+	# free practice: two shots, then back twice
+	main._play({"mode": "practice"})
+	var before: PackedFloat64Array = main.sim.rest_samples()
+	Engine.time_scale = 12.0
+	for v in [7.0, 2.0]:
+		main._fire(v)
+		while main.state == main.State.PLAYBACK:
+			await process_frame
+	main.undo()
+	main.undo()
+	check("undo", main.sim.rest_samples() == before and main.state == main.State.AIM)
+
+	# free placement
+	main._toggle_edit()
+	main.editor._pick(Vector2(main.ball_nodes[1].position.x, main.ball_nodes[1].position.y))
+	main.editor._drag(Vector2(0.3, 0.1))
+	var p: Vector3 = main.ball_nodes[1].position
+	check("drag", main.state == main.State.EDIT and Vector2(p.x, p.y).distance_to(Vector2(0.3, 0.1)) < 1e-4)
+	main._toggle_edit()
+
+	# a whole drill, every shot found by the kernel
+	var old := Practice.best("stop")
+	main.practice.start("stop")
+	while not main.ui.dialog_open():
+		if main.state == main.State.AIM:
+			var s := Practice.shot_setup("stop", main.practice.attempt, main.ball_r)
+			var shot := find_shot("stop", s)
+			main.phi = shot["phi"]
+			main.spin_a = 0.0
+			main.spin_b = shot["b"]
+			main._fire(shot["v"])
+		await process_frame
+	check("a perfect round scores %d" % main.practice.points, main.practice.points == 10)
+	GameSettings.write("drill/stop", old)
+	quit(1 if bad else 0)

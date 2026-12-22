@@ -8,7 +8,7 @@ extends CanvasLayer
 signal play(cfg: Dictionary)        # {mode, race, names, ...}
 signal resume
 signal quit_to_home
-signal rerack
+signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
 
@@ -46,7 +46,7 @@ func home() -> void:
 	v.add_child(_gap(10))
 	v.add_child(UiKit.primary("Đấu với máy", versus, 320))
 	v.add_child(UiKit.button("Hai người chơi", hotseat, 320))
-	v.add_child(UiKit.button("Luyện tập", func(): play.emit({"mode": "practice"}), 320))
+	v.add_child(UiKit.button("Luyện tập", practice, 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(home), 320))
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		v.add_child(UiKit.button("Thoát", func(): get_tree().quit(), 320))
@@ -88,14 +88,53 @@ func hotseat() -> void:
 		play.emit({"mode": "hotseat", "race": GameSettings.read("match/race"), "names": out})))
 
 
-func pause(practice: bool) -> void:
+func practice() -> void:
+	var v := _screen("Luyện tập", home, 0.35, false)
+	v.add_child(UiKit.primary("Đánh tự do", func(): play.emit({"mode": "practice"})))
+	v.add_child(UiKit.label("Bài tập tính điểm", 18, UiKit.DIM))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	for d in Practice.DRILLS:
+		var b := UiKit.button("", func(): play.emit({"mode": "practice", "drill": d["id"]}), 470, 78)
+		var pad := MarginContainer.new()
+		pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for side in ["left", "right"]:
+			pad.add_theme_constant_override("margin_" + side, 16)
+		b.add_child(pad)
+		var col := UiKit.vbox(0)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_child(col)
+		var head := UiKit.hbox(8)
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_l := UiKit.label(d["name"], 20)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_l)
+		var rec := Practice.best(d["id"])
+		head.add_child(UiKit.label("%d / %d" % [rec, Practice.top_score(d)], 18, UiKit.GOLD if rec > 0 else UiKit.DIM))
+		col.add_child(head)
+		var about := UiKit.label(d["about"], 14, UiKit.DIM)
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(about)
+		grid.add_child(b)
+
+
+## `kind`: "match", "free" practice or a "drill".
+func pause(kind: String) -> void:
 	in_match = true
 	var go := func(): resume.emit()
 	var v := _screen("Tạm dừng", go, 0.55)
 	v.add_child(UiKit.primary("Chơi tiếp", go, 320))
-	if practice:
-		v.add_child(UiKit.button("Xếp lại bi", func(): rerack.emit(), 320))
-	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(practice)), 320))
+	for c in {
+		"free": [["Đánh lại cú vừa rồi", "undo"], ["Tự xếp bi", "_toggle_edit"], ["Xếp lại bi", "_rerack"], ["Bài tập", "pick_drill"]],
+		"drill": [["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
+	}.get(kind, []):
+		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
+	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Về menu chính", func(): quit_to_home.emit(), 320))
 
 

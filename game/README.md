@@ -71,6 +71,8 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
 | B | đặt lại bi cái khi được đặt bi tự do |
 | P | gọi đẩy bi (push-out) sau cú phá |
+| Z | luyện tập: đánh lại cú vừa rồi |
+| L | luyện tập: tự xếp bi (kéo bi; kéo ra ngoài bàn để bỏ) |
 | C | đổi màu nỉ |
 | F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
@@ -90,14 +92,21 @@ của cấp đó, rồi chọn cú có kết quả trung bình tốt nhất. C�
 bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
 `cargo test --release --manifest-path crates/pool-godot/Cargo.toml ladder -- --ignored --nocapture`.
 
+## Luyện tập
+
+Đánh tự do (xếp bi tùy ý, đánh lại cú vừa rồi) và 8 bài tập tính điểm, giữ kỷ lục từng bài.
+Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
+`practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
+
 ## Test
 
 ```bash
 cargo test --release --manifest-path crates/pool-godot/Cargo.toml
 godot --path game --script res://tests/match_test.gd   # một trận toàn cú ngẫu nhiên
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
+godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
 ```
-Hai test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).
+Ba test sau cần mở cửa sổ (không dùng `--headless`: màu bi được vẽ lúc chạy).
 Mở thẳng một chế độ: `-- --mode=practice|hotseat|ai|home` (`--ai=1..5` chọn cấp máy).
 
 ## Cơ chế đánh bằng chuột — dựa trên đâu

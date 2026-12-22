@@ -24,8 +24,8 @@
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
-# MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen
-enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI }
+# MENU: nobody plays, the camera drifts round the table · PLACE: ball in hand · WAIT: a question or a result is on screen · EDIT: laying out balls
+enum State { AIM, PLAYBACK, PLACE, WAIT, MENU, AI, EDIT }
 enum Hand { NONE, ANYWHERE, KITCHEN }
 
 const V_MIN := 0.5
@@ -49,6 +49,9 @@ var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
 var ai: AiPlayer
 var watching := false          # the computer is at the table
+var practice: Practice
+var editor: LayoutEditor
+var _past := []                # practice: how each shot of this rack was set up, for "Đánh lại"
 var ui: GameUi
 var menu: GameMenu
 var hud_layer: CanvasLayer
@@ -103,6 +106,8 @@ var elev_slider: VSlider
 var stroke_pad: StrokePad
 var slider_box: HBoxContainer
 var rerack_btn: Button
+var edit_btn: Button
+var undo_btn: Button
 var view_btn: Button
 var args := {}
 var shot_count := 0
@@ -165,7 +170,9 @@ func _ready() -> void:
 		"":
 			go_home()
 		"practice":
-			_play({"mode": "practice"})
+			_play({"mode": "practice", "drill": args.get("drill", "")})
+			if args.has("edit"):
+				_toggle_edit()
 		"hotseat":
 			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
 		"ai":   # debug: --ai=1..5 plays itself from both seats with --both
@@ -177,7 +184,8 @@ func _ready() -> void:
 				"setup": menu.hotseat()
 				"versus": menu.versus()
 				"settings": menu.settings(menu.home)
-				"pause": menu.pause(true)
+				"pause": menu.pause("free")
+				"drills": menu.practice()
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
@@ -426,15 +434,20 @@ func _build_hud() -> void:
 	menu.quit_to_home.connect(go_home)
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
-	menu.rerack.connect(func():
+	menu.command.connect(func(cb: String):
 		_resume()
-		_rerack())
+		call(cb))
+	practice = Practice.new(self)
+	add_child(practice)
+	editor = LayoutEditor.new(self)
+	editor.done.connect(func(): _toggle_edit())
+	layer.add_child(editor)
 
 	# top-right: view / re-rack (practice) / menu
 	var top := HBoxContainer.new()
 	top.anchor_left = 1.0
 	top.anchor_right = 1.0
-	top.offset_left = -520
+	top.offset_left = -640
 	top.offset_right = -16
 	top.offset_top = 12
 	top.offset_bottom = 68
@@ -444,7 +457,11 @@ func _build_hud() -> void:
 	layer.add_child(top)
 	view_btn = UiKit.button("Toàn bàn", func(): _set_aim_view(not aim_view), 110, 50)
 	top.add_child(view_btn)
-	rerack_btn = UiKit.button("Xếp lại", _rerack, 90, 50)
+	undo_btn = UiKit.button("Đánh lại", func(): undo(), 100, 50)
+	top.add_child(undo_btn)
+	edit_btn = UiKit.button("Xếp bi", func(): _toggle_edit(), 90, 50)
+	top.add_child(edit_btn)
+	rerack_btn = UiKit.button("Xếp lại", func(): _rerack(), 90, 50)
 	top.add_child(rerack_btn)
 	top.add_child(UiKit.button("Menu", _pause, 80, 50))
 
@@ -551,6 +568,7 @@ func _build_hud() -> void:
 		"Giữ V + rê chuột: nhìn quanh bàn",
 		"Lăn chuột: phóng to / thu nhỏ",
 		"B: đặt lại bi cái khi được đặt bi   ·   P: gọi đẩy bi (push-out) sau cú phá",
+		"Luyện tập — Z: đánh lại cú vừa rồi   ·   L: tự xếp bi",
 		"C: đổi màu nỉ",
 		"Tab: toàn bàn   ·   Esc: menu tạm dừng   ·   H: ẩn / hiện bảng này",
 	])
@@ -607,6 +625,9 @@ func _aim_changed() -> void:
 func _rerack() -> void:
 	if flow or state == State.PLAYBACK:
 		return
+	if not practice.drill.is_empty():
+		practice.start(practice.drill["id"])
+		return
 	_fresh_rack()
 	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
 	_begin_aim()
@@ -614,6 +635,7 @@ func _rerack() -> void:
 
 func _fresh_rack() -> void:
 	_new_rack(randi())
+	_past.clear()
 	_reset_orientation()
 	_apply_samples(sim.rest_samples())
 	phi = PI * 0.5
@@ -631,6 +653,8 @@ func _fire(speed: float) -> void:
 		push_warning("shot rejected: " + err)
 		hud.text = "Cú đánh bị từ chối: " + err
 		return
+	if flow == null:
+		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": fb, "elev": elev_deg})
 	_shot_center = ball_nodes[0].position
 	_shot_phi = fphi
 	_shot_a = fa
@@ -675,7 +699,11 @@ func _process(delta: float) -> void:
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
-	rerack_btn.visible = flow == null
+	var free: bool = flow == null and practice.drill.is_empty()
+	rerack_btn.visible = flow == null and state != State.EDIT
+	rerack_btn.text = "Xếp lại" if free else "Làm lại"
+	edit_btn.visible = free and state != State.EDIT
+	undo_btn.visible = free and state != State.EDIT and not _past.is_empty()
 	hand_btn.visible = state == State.PLACE or (state == State.AIM and hand != Hand.NONE)
 	hand_btn.text = "Đặt xong" if state == State.PLACE else "Đặt lại bi cái"
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
@@ -830,6 +858,8 @@ func _mode_hint() -> String:
 		if touch_ui:
 			return "ĐẶT BI CÁI (%s): kéo bi, rồi bấm Đặt xong" % where
 		return "ĐẶT BI CÁI (%s): rê chuột, bấm chuột trái để đặt" % where
+	if state == State.EDIT:
+		return "XẾP BI"
 	if ai.step != AiPlayer.Step.IDLE:
 		return ai.hint()
 	if state == State.WAIT or state == State.MENU:
@@ -845,7 +875,7 @@ func _mode_hint() -> String:
 func _cam_goal() -> Transform3D:
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
-	if aim_view and not watching and state != State.PLACE and state != State.MENU and not ball_nodes.is_empty():
+	if aim_view and not watching and state != State.PLACE and state != State.EDIT and state != State.MENU and not ball_nodes.is_empty():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit
 		var c := ball_nodes[0].position if state == State.AIM else _shot_center
@@ -856,7 +886,11 @@ func _cam_goal() -> Transform3D:
 		var look_k := c + d * (0.12 + aim_back * 0.25) + Vector3(0, 0, ball_r * 0.5)
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
 	var target := Vector3.ZERO
-	var pitch := cam_pitch if state != State.PLACE else maxf(cam_pitch, 1.1)
+	var pitch := cam_pitch
+	if state == State.PLACE:
+		pitch = maxf(cam_pitch, 1.1)
+	elif state == State.EDIT:   # flat view: a ball lies where the pointer is
+		pitch = 1.45
 	if args.has("target"):   # debug: --target=x,y (kernel metres) for close-ups
 		var tp := String(args["target"]).split(",")
 		target = kroot.to_global(Vector3(float(tp[0]), float(tp[1]), 0.0))
@@ -874,6 +908,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventKey:
 		_on_key(ev)
+		return
+	if state == State.EDIT:
+		editor.input(ev)
 		return
 	if state == State.PLACE and _place_input(ev):
 		return
@@ -913,7 +950,10 @@ func _on_key(ev: InputEventKey) -> void:
 		return
 	match ev.keycode:
 		KEY_ESCAPE:
-			_pause()
+			if state == State.EDIT:
+				_toggle_edit()
+			else:
+				_pause()
 		KEY_TAB:
 			_set_aim_view(not aim_view)
 		KEY_H:
@@ -951,6 +991,10 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_P:
 			if state == State.AIM:
 				_toggle_push()
+		KEY_Z:
+			undo()
+		KEY_L:
+			_toggle_edit()
 		KEY_F3:
 			show_stats = not show_stats
 
@@ -1082,11 +1126,15 @@ func _play(cfg: Dictionary) -> void:
 	hud_layer.visible = true
 	cam_yaw = PI * 0.5
 	flow = null
+	_leave_practice()
 	if cfg["mode"] == "practice":
 		ui.board.show_flow(null)
 		_capture_mouse()
 		state = State.AIM
-		_rerack()
+		if cfg.get("drill", "") != "":
+			practice.start(cfg["drill"])
+		else:
+			_rerack()
 		return
 	flow = MatchFlow.new(sim)
 	flow.race = cfg["race"]
@@ -1100,6 +1148,7 @@ func go_home() -> void:
 	ai.cancel()
 	watching = false
 	flow = null
+	_leave_practice()
 	state = State.MENU
 	hud_layer.visible = false
 	aim_line.visible = false
@@ -1118,7 +1167,7 @@ func _pause() -> void:
 	stroke_pad.cancel()
 	pull = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	menu.pause(flow == null)
+	menu.pause("match" if flow else ("free" if practice.drill.is_empty() else "drill"))
 
 
 func _resume() -> void:
@@ -1186,6 +1235,9 @@ func _settle() -> void:
 	sound.stop()
 	follow_t = -1.0
 	_keep_orientation()
+	if flow == null and not practice.drill.is_empty():
+		practice.judge(sim.first_hit())
+		return
 	if flow == null:
 		sim.commit_shot()
 		_return_cue_ball()
@@ -1287,6 +1339,51 @@ func _aim_at_ball(id: int) -> void:
 func _capture_mouse() -> void:
 	if not touch_ui and not args.has("screenshot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# ---- practice -------------------------------------------------------------------
+func _leave_practice() -> void:
+	practice.stop()
+	editor.visible = false
+	watching = false
+
+
+func pick_drill() -> void:
+	go_home()
+	menu.practice()
+
+
+## Free practice: the table, the aim and the tip as they were before the last shot.
+func undo() -> void:
+	if flow or not practice.drill.is_empty() or _past.is_empty() or not state in [State.AIM, State.PLACE, State.PLAYBACK]:
+		return
+	if state == State.PLAYBACK:   # no need to wait for the balls
+		sound.stop()
+		follow_t = -1.0
+		sim.commit_shot()
+	if not sim.undo_shot():
+		return
+	var was: Dictionary = _past.pop_back()
+	ball_base.assign(was["base"])
+	_apply_samples(sim.rest_samples())
+	phi = was["phi"]
+	spin_widget.set_spin(was["a"], was["b"])
+	elev_slider.value = was["elev"]
+	hand = Hand.ANYWHERE
+	_begin_aim()
+	_flash("Đánh lại cú vừa rồi")
+
+
+func _toggle_edit() -> void:
+	if state == State.EDIT:
+		editor.visible = false
+		_capture_mouse()
+		_begin_aim()
+	elif flow == null and practice.drill.is_empty() and (state == State.AIM or state == State.PLACE) and not _stroking:
+		state = State.EDIT
+		aim_line.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		editor.open()
 
 
 # ---- ball in hand -------------------------------------------------------------
