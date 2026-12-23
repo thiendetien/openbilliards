@@ -137,6 +137,9 @@ var _on_ball := false        # ball in hand: the finger came down on the cue bal
 const GRAB := 80.0           # that near its middle counts as on it [px]
 var place_pitch := PLACE_PITCH   # ball in hand: how steeply the player looks down on it
 const PLACE_PITCH := 0.38
+var _swiped := false         # it has moved: no tap any more
+var _finger_from := Vector2.ZERO
+const TAP_PX := 14.0         # a finger that moves less than this only taps
 var _pinched := false        # there were two of them since the first came down
 var _before := {}            # when that was, and the aim, view and ball in hand then
 var _over := 1.0             # how far a pinch has gone on past the farthest view
@@ -1128,7 +1131,7 @@ func _mode_hint() -> String:
 	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
-		return "Chạm lên bàn để ngắm" if touch_ui else "Tab: về góc cơ"
+		return "Chạm lên bàn để ngắm, vuốt để xoay" if touch_ui else "Tab: về góc cơ"
 	if touch_ui:
 		return ""
 	return _keys_now()
@@ -1298,7 +1301,7 @@ func _input(ev: InputEvent) -> void:
 	if not touch_ui:
 		return
 	if ev is InputEventScreenTouch and not ev.pressed:
-		_finger_up(ev.index)
+		_finger_up(ev.index, ev.canceled)
 	elif ev is InputEventScreenDrag and _fingers.has(ev.index):
 		_finger_drag(ev.index, ev.position)
 
@@ -1323,6 +1326,8 @@ func _finger_down(index: int, at: Vector2) -> void:
 	if _fingers.size() > 2:
 		return
 	_pinched = false
+	_swiped = false
+	_finger_from = at
 	_finger_at = Time.get_ticks_usec() / 1e6
 	_finger_speed = 0.0
 	_finger_way = Vector2.ZERO
@@ -1331,17 +1336,19 @@ func _finger_down(index: int, at: Vector2) -> void:
 	var rim := cam.unproject_position(ball + cam.global_basis.x * ball_r)
 	var middle := cam.unproject_position(ball)
 	_on_ball = at.distance_to(middle) < maxf(GRAB, middle.distance_to(rim) * 1.5)
-	if not aim_view and not watching:
-		if state == State.AIM:
-			_aim_at(at)
-		elif state == State.PLACE:
-			_place_at(_on_cloth(at))
 
 
-func _finger_up(index: int) -> void:
-	if not _fingers.erase(index):
+func _finger_up(index: int, dropped := false) -> void:
+	if not _fingers.has(index):
 		return
+	var at: Vector2 = _fingers[index]
+	_fingers.erase(index)
 	if _fingers.is_empty():
+		if not (_pinched or _swiped or dropped or aim_view or watching or menu.is_open() or stroke_pad.is_active()):
+			if state == State.AIM:   # a tap on the whole table: aim there, or put the ball there
+				_aim_at(at)
+			elif state == State.PLACE:
+				_place_at(_on_cloth(at))
 		_pinched = false
 		if state == State.AIM:
 			_look_ahead()
@@ -1358,25 +1365,30 @@ func _finger_drag(index: int, at: Vector2) -> void:
 		_one_finger(at, at - was[index])
 
 
-## Along the table it aims, up and down it tilts the view; from above it aims at the spot.
+## One finger does everything but zoom. Behind the cue it aims along the table and tilts the
+## view up and down; over the whole table it turns that. The ball in hand moves with a
+## finger that came down on it.
 func _one_finger(at: Vector2, by: Vector2) -> void:
-	if watching:
+	if not _swiped:
+		_swiped = at.distance_to(_finger_from) > TAP_PX
+	if not _at_the_cue():
+		if not _swiped:
+			return
+		if state == State.PLACE and _on_ball and not watching:
+			_place_at(_on_cloth(at))
+			return
+		cam_yaw -= by.x * 0.004
+		cam_pitch = clampf((maxf(cam_pitch, 1.1) if state == State.PLACE else cam_pitch) + by.y * 0.003, 0.15, 1.5)
 		return
 	if state == State.PLACE:
-		if aim_view and _on_ball:   # the view goes with the ball: move it by the drag
+		if _on_ball:   # the view goes with the ball: move it by the drag
 			_push_ball(by * 1.5)
-		elif aim_view:   # anywhere else: walk round it, look down on it or along the cloth
+		else:   # anywhere else: walk round it, look down on it or along the cloth
 			phi -= by.x * 0.004
 			_tilt_place(by.y * 0.003)
-		else:
-			_place_at(_on_cloth(at))
 	elif state == State.PLAYBACK or state == State.WAIT:
-		if aim_view:
-			_turn_head(by)
+		_turn_head(by)
 	elif state == State.AIM:
-		if not aim_view:
-			_aim_at(at)
-			return
 		# no finger moves dead straight: tilting the view must not nudge the aim
 		_finger_way = _finger_way * 0.8 + by.abs()
 		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
@@ -1386,8 +1398,8 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 
 
 ## Behind the cue a pinch bends down over the ball or straightens up, straight along the
-## cue line; pinching on from the farthest shows the whole table. With the ball in hand two
-## fingers together walk round it. From above, the cloth stays under the fingers.
+## cue line; pinching on from the farthest shows the whole table. From above it zooms to
+## what is between the fingers. Two fingers do nothing else.
 func _two_fingers(was: Array, now: Array) -> void:
 	var from: Vector2 = (was[0] + was[1]) * 0.5
 	var to: Vector2 = (now[0] + now[1]) * 0.5
@@ -1396,15 +1408,11 @@ func _two_fingers(was: Array, now: Array) -> void:
 	if apart > 40.0 and was[0].distance_to(was[1]) > 40.0:
 		f = was[0].distance_to(was[1]) / apart
 	if _at_the_cue():
-		if state == State.PLACE:
-			phi -= (to.x - from.x) * 0.004
 		var want := aim_back * f
 		_zoom(f)
 		_over = maxf(1.0, _over * want / EYE_FARTHEST) if want >= EYE_FARTHEST else 1.0
 		if _over > 1.3:
 			_set_aim_view(false)
-		return
-	if state == State.PLACE and aim_view:
 		return
 	var held := _under(from)
 	cam_dist = clampf(cam_dist * f, 1.2, OVERVIEW)

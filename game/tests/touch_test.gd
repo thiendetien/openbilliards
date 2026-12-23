@@ -172,6 +172,12 @@ func _init() -> void:
 	var want: Vector2 = Vector2(main.ball_nodes[main.ball_ids.find(5)].position.x, main.ball_nodes[main.ball_ids.find(5)].position.y) - main._cue_pos()
 	ok("a tap on a ball aims at it", absf(angle_difference(main.phi, want.angle())) < 0.01, "%.3f" % (main.phi - want.angle()))
 	phi = main.phi
+	var yaw: float = main.cam_yaw
+	await press(0, mid)
+	await drag(0, Vector2(90, 30))
+	await lift(0)
+	ok("one finger turns the whole table, and does not aim", absf(main.cam_yaw - yaw) > 0.2 and absf(main.phi - phi) < 1e-6)
+	main.cam_yaw = yaw
 	await frames(40)
 	var spot: Vector2 = main.cam.unproject_position(ball)
 	await spread(spot - Vector2(80, 0), spot + Vector2(80, 0), 60)
@@ -237,7 +243,7 @@ func _init() -> void:
 	for k in 8:
 		await drag(0, Vector2(12, 0), 1)
 		await drag(1, Vector2(12, 0), 1)
-	ok("two fingers walk round it", absf(main.phi - phi) > 0.1 and main._cue_pos() == cue)
+	ok("two fingers only zoom", absf(main.phi - phi) < 1e-6 and main._cue_pos() == cue)
 	await up()
 	await press(0, grip)
 	await drag(0, Vector2(0, 100))
@@ -293,6 +299,11 @@ func _init() -> void:
 	await spread(mid - Vector2(100, 0), mid + Vector2(100, 0), 60)
 	ok("a pinch while the computer plays zooms what is on screen", main.aim_back == back and main.cam_dist < dist)
 	await up()
+	yaw = main.cam_yaw
+	await press(0, mid)
+	await drag(0, Vector2(90, 0))
+	await lift(0)
+	ok("and one finger looks round", absf(main.cam_yaw - yaw) > 0.2)
 	await press(0, grip)
 	await drag(0, Vector2(0, 150))
 	ok("and its cue cannot be pulled", pad._pull == 0.0)
