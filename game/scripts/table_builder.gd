@@ -26,6 +26,7 @@ const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 static var _cloth: ShaderMaterial          # bed
 static var _cushion_cloth: ShaderMaterial
+static var _holes: Array = []                # [centre, radius] of every pocket, for _clear_holes
 
 
 ## The weave is a grey texture; the colour is a tint, so it can change live.
@@ -234,6 +235,9 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	for p in table["pockets"]:
 		pockets.append(Vector2(p["center"]["x"], p["center"]["y"]))
 		pocket_r.append(float(p["radius"]))
+	_holes.clear()
+	for i in pockets.size():
+		_holes.append([pockets[i], pocket_r[i]])
 
 	# 1) bed (slate + cloth) with the kernel's pocket circles cut out
 	var bed_holes: Array = []
@@ -482,6 +486,17 @@ static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
 				st.add_vertex(Vector3(v.x, v.y, 0.0005))
 
 
+## The facings' free ends reach over the pocket, where the bed is cut away: a
+## cushion there hangs over the hole as a loose strip of cloth. Push anything
+## inside a pocket circle out to its rim (looks only; the kernel keeps its facings).
+static func _clear_holes(v: Vector2) -> Vector2:
+	for h in _holes:
+		var d: Vector2 = v - h[0]
+		if d.length() < h[1]:
+			return h[0] + d.normalized() * h[1]
+	return v
+
+
 ## The front of one strip, and the flat top from there back to the rail. The top
 ## slopes up by `rise` to the rail, so at the pockets the facings grow taller.
 static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back_d: float, rise: float) -> void:
@@ -513,11 +528,13 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 			if deep > back_d:
 				v -= om * (deep - back_d)          # never behind the rail's back line
 			var up := rise * clampf(deep / back_d, 0.0, 1.0) if pr.y > nose_h else 0.0
+			v = _clear_holes(v)
 			ring.append(Vector3(v.x, v.y, pr.y + up))
 		rings.append(ring)
 		outs.append(o)
 		var f := Vector2(ring[m - 1].x, ring[m - 1].y)
 		f += om * (back_d - (f - p1).dot(om))
+		f = _clear_holes(f)
 		backs.append(Vector3(f.x, f.y, nose_h + CUSHION_EDGE + rise))
 	var top := Vector3(-om.x * rise / back_d, -om.y * rise / back_d, 1.0).normalized()
 	for i in n - 1:
