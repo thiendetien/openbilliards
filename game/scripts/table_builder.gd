@@ -22,6 +22,7 @@ const CUSHION_UNDERCUT := 0.022 # its foot stands this far back: the front leans
 const CORNER_CUT := 0.006       # how far the foot of a corner pocket facing stands back [m]
 const SIDE_CUT := 0.003         # and of a side pocket facing
 const FRONT_SHADE := 0.55       # the rail front, turned to the floor, against the top
+const FACING_END := CUSHION_DEPTH - 0.0005       # facings stop at the casting: past it they show in the hole
 const FACING_STEPS := 8         # pieces along a pocket facing
 const TOP_STEPS := 5            # pieces across the top of a cushion
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
@@ -67,12 +68,10 @@ static func _twill() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## The leather inside the pockets: hardly any light gets there, so one dark grey.
-static func liner_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color8(40, 40, 43)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+## The leather inside the pockets, fading into the dark further down.
+static func liner_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/liner.gdshader")
 	return m
 
 
@@ -158,6 +157,19 @@ static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Arra
 	return pts
 
 
+## Which way a pocket opens to the table.
+static func _mouth(c: Vector2) -> Vector2:
+	return Vector2(-signf(c.x), 0.0 if absf(c.y) < 0.3 else -signf(c.y)).normalized()
+
+
+## Radius of the hole in the bed toward `out`: the kernel's circle, wider beside the
+## facings of a corner pocket, or a sliver of bed shows between them and the hole.
+static func _rim(c: Vector2, r: float, out: Vector2) -> float:
+	if absf(c.y) < 0.3:
+		return r
+	return r * (1.0 + 0.06 * smoothstep(PI * 0.30, PI * 0.46, absf(out.angle_to(_mouth(c)))))
+
+
 ## The cloth rolling over the rounded edge of a pocket, where the bed reaches it. The
 ## roll gets thinner towards the facings, or its ends stick out beside them as horns.
 ## At the side pockets the cloth goes on down the slate: there one sees under the facings.
@@ -165,12 +177,12 @@ static func _lip(st: SurfaceTool, c: Vector2, r: float, bed: Vector2) -> void:
 	const SIDES := 96
 	const STEPS := 5
 	var side := absf(c.y) < 0.3
-	var mouth := Vector2(-signf(c.x), 0.0) if side else Vector2(-signf(c.x), -signf(c.y)).normalized()
+	var mouth := _mouth(c)
 	var at := func(i: int, k: int) -> Array:   # point, normal
 		var out := Vector2.from_angle(TAU * i / SIDES)
 		var a := PI * 0.5 * mini(k, STEPS) / STEPS
 		var wide := lerpf(POCKET_LIP, 0.0012, smoothstep(PI / 6.0, PI / 3.0, absf(out.angle_to(mouth))))
-		var p := c + out * (r - wide * sin(a))
+		var p := c + out * (_rim(c, r, out) - wide * sin(a))
 		return [Vector3(p.x, p.y, -wide * (1.0 - cos(a)) if k <= STEPS else -0.02), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
 	for i in SIDES:
 		var mid := c + Vector2.from_angle(TAU * (i + 0.5) / SIDES) * r
@@ -257,7 +269,11 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	# 1) bed (slate + cloth) with the kernel's pocket circles cut out
 	var bed_holes: Array = []
 	for i in pockets.size():
-		bed_holes.append(_circle_poly(pockets[i], pocket_r[i], 96))
+		var hole := PackedVector2Array()
+		for k in 96:
+			var out := Vector2.from_angle(TAU * k / 96)
+			hole.append(pockets[i] + out * _rim(pockets[i], pocket_r[i], out))
+		bed_holes.append(hole)
 	var bst := SurfaceTool.new()
 	bst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bst.set_smooth_group(-1)   # flat normals: no shading bleed across big triangles
@@ -295,7 +311,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var sst := SurfaceTool.new()
 	sst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for chain in _rail_chains(table):
-		_foot_shadow(sst, chain)
+		_foot_shadow(sst, chain, pockets, pocket_r)
 	var sm := MeshInstance3D.new()
 	sm.mesh = sst.commit()
 	var shade := StandardMaterial3D.new()
@@ -434,6 +450,9 @@ static func _rail_chains(table: Dictionary) -> Array:
 						var q: Vector2 = segs[sj][k]
 						if q.distance_to(e) > 1e-6 and on_arc.call(q, arc):
 							var free: Vector2 = segs[sj][1 - k]
+							var om := Vector2((p2 - p1).y, -(p2 - p1).x).normalized()
+							var from := (q - p1).dot(om)
+							free = q.lerp(free, minf(1.0, (FACING_END - from) / ((free - p1).dot(om) - from)))
 							var c: Vector2 = arc[0]
 							var a0 := (q - c).angle()
 							var sw := wrapf((e - c).angle() - a0, -PI, PI)
@@ -477,15 +496,15 @@ static func _feet(P: Array[Vector2], p1: Vector2, om: Vector2) -> Array[Vector2]
 			var corner: Variant = Geometry2D.line_intersects_line(p1 + om * CUSHION_UNDERCUT, om.orthogonal(), a + fo * back, f)
 			if corner != null:
 				v = corner
-		var past := (v - p1).dot(om) - (CUSHION_DEPTH + 0.004)
+		var past := (v - p1).dot(om) - FACING_END
 		if past > 0.0:
-			v -= f * (past / f.dot(om))       # ends at the rail's back line
+			v -= f * (past / f.dot(om))       # ends where the nose does
 		feet.append(v)
 	return feet
 
 
 ## The dark line where a cushion meets the bed: no light gets in under the nose.
-static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
+static func _foot_shadow(st: SurfaceTool, chain: Dictionary, holes: Array[Vector2], radius: Array[float]) -> void:
 	var P: Array[Vector2] = []
 	for q in chain["pts"]:
 		if P.is_empty() or P[P.size() - 1].distance_to(q) > 1e-6:
@@ -501,7 +520,10 @@ static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
 		for k in 2:
 			for c in [[i, k], [i + 1, k], [i + 1, k + 1], [i, k], [i + 1, k + 1], [i, k + 1]]:
 				var v: Vector2 = rows[c[1]][c[0]]
-				st.set_color(Color(0, 0, 0, dark[c[1]]))
+				var alpha: float = dark[c[1]]
+				for h in holes.size():       # nothing to fall on over a pocket
+					alpha *= smoothstep(radius[h], radius[h] + 0.004, v.distance_to(holes[h]))
+				st.set_color(Color(0, 0, 0, alpha))
 				st.add_vertex(Vector3(v.x, v.y, 0.0005))
 
 

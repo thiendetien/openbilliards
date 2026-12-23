@@ -42,7 +42,11 @@ FLOOR_Z = -0.72         # bed is at z = 0 (cloth height measured on the referenc
 CAST_CORNER = 0.115     # casting reaches this far into the rail from the cushion-back corner
 COLLAR_W = 0.014        # rubber collar round a pocket: width on the casting, height above it
 COLLAR_H = 0.005
-CORNER_ROOM = 0.0085    # corner liners stand this far outside the drop: the facings lean back that much
+# half width of a pocket slot where the cushions end, under the rail cap and at the
+# bed. The first is where the facings end at the top: any wider and their ends stick
+# out into the hole, any narrower and it covers them. The facings lean back below.
+SLOT_CORNER = (0.0468, 0.0535)
+SLOT_SIDE = (0.0558, 0.0592)
 CAST_SIDE = 0.095       # half-length of the side castings
 
 
@@ -232,31 +236,59 @@ def hexa(name, bot, top, mat):
     return ob
 
 
-def collar_ring(cx, cy, r, ix, iy, z0, mat):
-    """Rubber collar swept round the back of a pocket, from cushion to cushion. It
-    starts level with the casting and swells towards the back of the pocket."""
+def slot_path(cx, cy, ix, iy, rad, over=0.0):
+    """Plan of a pocket slot from cushion to cushion round the back, as (point, how far
+    back 0..1): `rad` gives the half width for that, `over` starts it further in."""
     corner = abs(cy) > 0.5
     sx, sy = math.copysign(1, cx), math.copysign(1, cy) if corner else 1
     out = (sx / math.sqrt(2), sy / math.sqrt(2)) if corner else (sx, 0.0)
     perp = (-out[1], out[0])
+    w = rad(0.0)
+    u0 = ((iy - abs(cy)) * math.sqrt(2) - w if corner else ix - abs(cx)) - over     # the cushions' back line cuts it here
+    uv = [(u0, -w)]
+    for i in range(49):
+        a = math.pi * i / 48
+        uv.append((rad(math.sin(a)) * math.sin(a), -rad(math.sin(a)) * math.cos(a)))
+    uv.append((u0, w))
+    return [((cx + out[0] * u + perp[0] * v, cy + out[1] * u + perp[1] * v), u) for u, v in uv]
+
+
+def sheet(name, rows, mat):
+    """Surface through rows of points."""
+    n = len(rows[0])
+    faces = [(a * n + i, a * n + i + 1, (a + 1) * n + i + 1, (a + 1) * n + i) for a in range(len(rows) - 1) for i in range(n - 1)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([p for row in rows for p in row], [], faces)
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def liner(cx, cy, top, low, ix, iy, z_top, mat):
+    """Wall of a pocket: it widens from the cap down to the bed beside the cushions, as
+    their facings do, and stays upright at the back."""
+    rows = []
+    for z, k in ((z_top, 0.0), (z_top * 0.5, 0.5), (0.0, 1.0), (-0.156, 1.0)):
+        rows.append([(x, y, z) for (x, y), _ in slot_path(cx, cy, ix, iy, lambda back: top + (low - top) * k * (1.0 - back))])
+    return sheet("cup", rows, mat)
+
+
+def collar_ring(cx, cy, r, ix, iy, z0, mat):
+    """Rubber collar swept round the back of a pocket, from cushion to cushion. It
+    starts level with the casting and swells towards the back of the pocket."""
     profile = [(-0.0006, None), (-0.0006, 0.5), (0.0012, 0.85), (0.004, 1.0), (0.008, 0.95), (0.0115, 0.65), (COLLAR_W, 0.0), (COLLAR_W, None)]
     rows = []
     for w, h in profile:
-        rad = r + w
-        u0 = (ix - abs(cx)) * math.sqrt(2) - rad if corner else ix - abs(cx)     # where the cushions' back line cuts it
-        u0 -= 0.002                       # over the ends of the cushions, no nick between
-        path = [(u0, -rad)] + [(rad * math.sin(math.pi * i / 48), -rad * math.cos(math.pi * i / 48)) for i in range(49)] + [(u0, rad)]
         row = []
-        for u, v in path:
+        for (x, y), u in slot_path(cx, cy, ix, iy, lambda back: r + w):
             t = min(max((u + 0.01) / (r + 0.01), 0.0), 1.0)
             swell = 0.12 + 0.88 * t * t * (3 - 2 * t)
             z = z0 - 0.004 if h is None else z0 + 0.0009 + COLLAR_H * h * swell
-            row.append((cx + out[0] * u + perp[0] * v, cy + out[1] * u + perp[1] * v, z))
+            row.append((x, y, z))
         rows.append(row)
-    n = len(rows[0])
-    faces = [(a * n + i, a * n + i + 1, (a + 1) * n + i + 1, (a + 1) * n + i) for a in range(len(rows) - 1) for i in range(n - 1)]
-    me = bpy.data.meshes.new("Collar")
-    me.from_pydata([p for row in rows for p in row], [], faces)
+    ob = sheet("Collar", rows, mat)
+    me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
     top = max(bm.faces, key=lambda f: f.calc_center_median().z)
@@ -265,9 +297,6 @@ def collar_ring(cx, cy, r, ix, iy, z0, mat):
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
-    me.materials.append(mat)
-    ob = bpy.data.objects.new("Collar", me)
-    bpy.context.collection.objects.link(ob)
     return ob
 
 
@@ -354,7 +383,14 @@ def main():
     rail_top = nose_h + CUSHION_TOP_EXTRA + 0.001
     ix, iy = w / 2 + CUSHION_DEPTH, l / 2 + CUSHION_DEPTH     # cushion back
     ox, oy = ix + RAIL_W, iy + RAIL_W                          # outer edge
-    pockets = [(p["center"]["x"], p["center"]["y"], p["radius"] + (CORNER_ROOM if abs(p["center"]["y"]) > 0.5 else 0.0)) for p in t["pockets"]]
+    drops = [(p["center"]["x"], p["center"]["y"], p["radius"]) for p in t["pockets"]]
+    # pocket slots: centre of the round end, half width at the top and at the bed. The
+    # round end reaches as far back as the kernel's drop
+    pockets = []
+    for cx, cy, r in drops:
+        top, low = SLOT_CORNER if abs(cy) > 0.5 else SLOT_SIDE
+        shift = max(0.0, r - top)
+        pockets.append((cx + math.copysign(shift, cx) if abs(cy) < 0.5 else cx, cy, top, low))
 
     m_rail = material("BS_Rail", (0.055, 0.055, 0.06), 0.38, 0.25)
     m_cast = material("BS_Casting", (0.80, 0.81, 0.83), 0.32, 0.85)
@@ -366,18 +402,18 @@ def main():
     m_dia = material("BS_Diamond", (0.93, 0.93, 0.95), 0.2, 0.3)
 
     # --- pocket cutters: union of the pocket circle and both facing strips --
-    mouths = [mouth_parts(t, cx, cy, r) for cx, cy, r in pockets]   # exactly the cloth hole: the wall drops straight from the cloth edge
+    mouths = [mouth_parts(t, cx, cy, r) for cx, cy, r in drops]   # exactly the cloth hole: the wall drops straight from the cloth edge
     # only the pocket circle is grown (the liner rim shows inside it); the
     # facing strips are cut exactly, the game's cushion fills them edge to edge
     # Diamond-style U slot: parallel sides as wide as the pocket circle, round
     # end behind the drop, running straight toward the table; unioned with the
     # two facing strips (clipped at the cushion back line). Inside the cushion
     # rectangle the game's cushion covers the cut, so only the U shows.
-    def u_parts(m, cx, cy):
-        rc = math.dist(m[0][0], (cx, cy))
+    def u_parts(m, cx, cy, rc):
         d = (-math.copysign(1, cx), -math.copysign(1, cy)) if abs(cy) > 0.5 else (-math.copysign(1, cx), 0.0)
         return [slot(cx, cy, d[0], d[1], rc, 0.14)] + m[1:]
-    u_sets = [u_parts(m, cx, cy) for m, (cx, cy, r) in zip(mouths, pockets)]
+    u_sets = [u_parts(m, cx, cy, top) for m, (cx, cy, top, low) in zip(mouths, pockets)]
+    low_sets = [u_parts(m, cx, cy, low) for m, (cx, cy, top, low) in zip(mouths, pockets)]
     cutter = join([union_slab("cut", [hull_offset(pt, 0.001) for pt in us], -1.0, 1.0) for us in u_sets], "Cutters")   # 1 mm behind the liner wall: no ledge, no z-fight
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
@@ -385,6 +421,10 @@ def main():
     inner = slab("inner", rect(-ix, -iy, ix, iy), -1.0, 1.0)
     boolean(cap, inner, "DIFFERENCE")
     boolean(cap, cutter, "DIFFERENCE")
+    # below its lip the cap is cut as wide as the liner gets, or it shows through
+    under = join([union_slab("ucut", [hull_offset(pt, 0.002) for pt in us], -1.0, rail_top - 0.0035) for us in low_sets], "Under")
+    boolean(cap, under, "DIFFERENCE")
+    remove(under)
 
     # split the cap into castings (light metal) and rails (dark)
     regions = []
@@ -408,7 +448,7 @@ def main():
     castings.location.z += 0.0008
 
     # --- black rubber collar round the back of every pocket, on the casting ----
-    collar = join([collar_ring(cx, cy, r, ix, iy, rail_top, m_collar) for cx, cy, r in pockets], "Collars")
+    collar = join([collar_ring(cx, cy, r, ix, iy, rail_top, m_collar) for cx, cy, r, _ in pockets], "Collars")
 
     # --- polished metal strip round the table, under the edge of the cap ----
     trim = slab("Trim", rounded_rect(ox + 0.0025, oy + 0.0025, CORNER_R + 0.0025), rail_top - CAP_T - 0.007, rail_top - CAP_T + 0.003)
@@ -427,7 +467,7 @@ def main():
     # kernel reach to about 9 mm from the edge)
     # the body is cut 4 mm wider than the liner wall, so the black liner always
     # sits in front of it (an exactly coincident cut z-fights: white stripes)
-    body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in u_sets], "BodyCut")
+    body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in low_sets], "BodyCut")
     inner_shell = BODY_INSET + 0.004   # a 4 mm wall inside the body face, which sits BODY_INSET in from the cap edge
     inside = slab("inside", rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
     boolean(body_cut, inside, "INTERSECT")
@@ -440,26 +480,17 @@ def main():
     # --- pocket liners: black rubber walls around each mouth; the inner 4 mm
     # stand proud of the cap as a rim, a floor closes the bottom
     cups = []
-    for us in u_sets:
-        # the pocket circle only: behind the facings the game's cushion rubber
-        # now fills the opening, and a liner rim there showed as a black streak
-        # black rubber liner around the U: its top 4 mm show as the rim inside
-        # the casting cut (flush with the casting, never proud of the cushion;
-        # the part over the cushion rectangle is clipped away below)
-        outer_c = union_slab("cup", [hull_offset(pt, 0.007) for pt in us], -0.17, rail_top - 0.0008, m_pocket)   # top hidden just under the casting
-        inner_c = union_slab("cupin", [hull(pt) for pt in us], -0.155, 1.0)
-        boolean(outer_c, inner_c, "DIFFERENCE")
-        remove(inner_c)
-        cups.append(outer_c)
+    for (cx, cy, top, low), (dx, dy, r) in zip(pockets, drops):
+        cups.append(liner(cx, cy, top, low, ix - 0.001, iy - 0.001, rail_top - 0.0008, m_pocket))   # 1 mm in front of the casting, or the two flicker
+        cups.append(slab("floor", circle(dx, dy, r + 0.004), -0.157, -0.155, m_pocket))
     cups_ob = join(cups, "Pockets")
-    boolean(cups_ob, inside, "INTERSECT")   # liners stay inside the body shell too
     remove(inside)
     # side pockets reach the thin outer wall: a black plate just in front of the
     # wall's inner face (plain slab, no boolean — a 1 mm boolean ring came out
     # empty). Outside the pocket it is buried in the body, so no clipping needed.
     plates = []
     wall_x = ox - inner_shell
-    for cx, cy, r in pockets:
+    for cx, cy, r in drops:
         if abs(cy) > 0.3:
             continue
         sx = math.copysign(1, cx)
@@ -467,12 +498,6 @@ def main():
         plates.append(slab("plate", rect(x0, cy - r * 1.3, x1, cy + r * 1.3), -0.17, rail_top - CAP_T + 0.003))
     cups_ob = join([cups_ob] + plates, "Pockets")
     one_material(cups_ob, m_pocket)
-    # inside the play area the cloth bed covers the liners; anything above the
-    # bed bottom there would poke through the cloth
-    clip = slab("clip", rect(-ix + 0.001, -iy + 0.001, ix - 0.001, iy - 0.001), -0.035, 1.0)   # 1 mm in front of the casting, or the two flicker
-    boolean(cups_ob, clip, "DIFFERENCE")
-    remove(clip)
-
     # --- pedestal (proportions measured on the reference model): one twisted
     # frustum — seen from the long side a trapezoid (1.15 m at the floor, 0.48 m
     # under the body), seen from the end a V (0.30 m at the floor, the full
