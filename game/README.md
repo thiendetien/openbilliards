@@ -96,7 +96,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 
 **Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô *KÉO CƠ* mép phải (kéo xuống rồi thả tay là đánh, kéo càng xa càng mạnh). Kéo chậm: ngắm tinh. Icon dưới trái: menu, toàn bàn,
 xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
-Hai ngón: chụm để phóng to / thu nhỏ, rê để nhìn quanh. Xem thử trên PC: thêm `-- --touch`. Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
+Hai ngón: chụm để phóng to / thu nhỏ, rê để nhìn quanh. Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay, lăn chuột thay chụm hai ngón, cài đặt lưu riêng. Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),

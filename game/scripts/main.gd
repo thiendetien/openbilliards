@@ -23,7 +23,7 @@
 #   elevation slider bottom-left, stroke pad on the right edge.
 #
 # Command-line (after `--`): --autoshoot, --screenshot=PATH (--shot_at=S,
-#   --noshoot: capture while aiming), --seed=N, --overview, --selftest, --spin=a,b,
+#   --noshoot: capture while aiming), --device=ipad|iphone (play it on the PC), --seed=N, --overview, --selftest, --spin=a,b,
 #   --elev=DEG, --yaw/--pitch/--dist, --nomodel, --hide=Node,...
 extends Node3D
 
@@ -142,10 +142,36 @@ var args := {}
 var shot_count := 0
 
 
+# --device: window, and what the notch and the home bar take off the sides and the bottom
+# (UiKit.safe_inset), both in units of the 1280 × 720 layout.
+const DEVICES := {
+	"ipad": [Vector2i(1280, 960), Vector2(0, 19)],
+	"iphone": [Vector2i(1558, 720), Vector2(77, 37)],
+}
+
+
+## Play on the PC as on that device: its shape, its touch controls, the mouse for a finger.
+func _pretend(device: String) -> void:
+	if not DEVICES.has(device) or OS.has_feature("mobile"):
+		push_warning("--device=" + "|".join(DEVICES.keys()))
+		return
+	args["touch"] = "1"
+	Input.emulate_touch_from_mouse = true   # so a press also closes the sheets, as a finger does
+	GameSettings.pretend = device
+	UiKit.fake_inset = DEVICES[device][1]
+	var room := Vector2(DisplayServer.screen_get_usable_rect(get_window().current_screen).size) - Vector2(16, 48)
+	var full := Vector2(DEVICES[device][0])
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().size = Vector2i(full * minf(1.0, minf(room.x / full.x, room.y / full.y)))
+	get_window().move_to_center()
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if args.has("device"):
+		_pretend(args["device"])
 
 	cam_yaw = float(args.get("yaw", str(cam_yaw)))
 	cam_pitch = float(args.get("pitch", str(cam_pitch)))

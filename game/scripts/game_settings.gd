@@ -27,12 +27,13 @@ const DEFAULTS := {
 const LEVELS := ["low", "medium", "high"]
 
 static var _cfg: ConfigFile
+static var pretend := ""          # a PC playing the part of this device (main.gd, --device)
 
 
 static func _file() -> ConfigFile:
 	if _cfg == null:
 		_cfg = ConfigFile.new()
-		_cfg.load(PATH)   # a missing file just leaves the defaults
+		_cfg.load(_path())   # a missing file just leaves the defaults
 	return _cfg
 
 
@@ -44,12 +45,17 @@ static func read(key: String, missing: Variant = null) -> Variant:
 	return _file().get_value(k[0], k[1], d)
 
 
+## A device played on the PC keeps its own choices.
+static func _path() -> String:
+	return PATH if pretend == "" else "user://settings-%s.cfg" % pretend
+
+
 static func write(key: String, value: Variant) -> void:
 	var k := key.split("/")
 	_file().set_value(k[0], k[1], value)
 	if key == "video/graphics":   # picking "auto" again measures this device afresh
 		_file().set_value("video", "auto_level", "")
-	_file().save(PATH)
+	_file().save(_path())
 
 
 static func apply_volume() -> void:
@@ -59,7 +65,7 @@ static func apply_volume() -> void:
 
 
 static func mobile() -> bool:
-	return OS.has_feature("mobile")
+	return pretend != "" or OS.has_feature("mobile")
 
 
 ## The level in force: the player's choice, or what suits this device.
@@ -74,7 +80,7 @@ static func level() -> String:
 static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) -> void:
 	var n := LEVELS.find(level())
 	# a phone's pixels are tiny: it can render below native
-	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if mobile() else [0.75, 1.0, 1.25])[n]
+	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25])[n]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	env.glow_enabled = n > 0
 
