@@ -110,24 +110,25 @@ impl Drop for Thinking {
     }
 }
 
-/// The table of the game: a tournament 9-ft with pockets of 4.25 in (corners) and
-/// 5 in (sides), measured where the lines of rail and facing meet. Mouths, cushion
-/// tips and shelves were measured on pictures of a reference table (three views solved
-/// together, 1 px off on average); the facing angles are the usual factory cuts.
+/// The table of the game: a tournament 9-ft with pockets of 105 mm (corners) and
+/// 124 mm (sides), measured where the lines of rail and facing meet. Every number was
+/// measured on pictures of a reference table: five views solved together, one of them
+/// from above, which shows the plan of the pockets.
 /// `pool_core` takes the mouths between its jaw arcs, hence the odd numbers.
 fn tournament_table(old: &pool_core::Table) -> pool_core::Table {
     use pool_core::table::PocketTableSpec;
     let spec = PocketTableSpec {
-        corner_mouth: 0.11226,
-        side_mouth: 0.13203,
-        corner_facing_deviation_deg: 6.0,
-        side_facing_deviation_deg: 10.0,
+        cushion_width: 0.0558,
+        corner_mouth: 0.10985,
+        side_mouth: 0.12901,
+        corner_facing_deviation_deg: 3.3,
+        side_facing_deviation_deg: 5.9,
         corner_jaw_radius: 0.0086,
         side_jaw_radius: 0.003,
-        corner_pocket_depth: 0.0272,
-        corner_pocket_radius: 0.0452,
-        side_pocket_depth: 0.065,
-        side_pocket_radius: 0.058,
+        corner_pocket_depth: 0.050,
+        corner_pocket_radius: 0.052,
+        side_pocket_depth: 0.067,
+        side_pocket_radius: 0.050,
         ..PocketTableSpec::diamond_proam_9ft()
     };
     let mut table = pool_core::Table::from_pocket_spec(&spec, pool_core::BallParams::default().r);

@@ -235,7 +235,7 @@ func _use_ref() -> bool:
 	return args.has("ref") and not args.has("nomodel") and ResourceLoader.exists(REF_MODEL)
 
 
-## The default table: a tournament 9-ft, 4.25 in corner and 5 in side pockets
+## The default table: a tournament 9-ft, 105 mm corner and 124 mm side pockets
 ## (tournament_table() in crates/pool-godot/src/lib.rs). The kernel's legacy default (wpa_generic_9ft) has
 ## oversized home-table pockets.
 const TABLE_ID := "pool_pro_9ft"

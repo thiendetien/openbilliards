@@ -15,17 +15,18 @@ class_name TableBuilder
 extends RefCounted
 
 const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
-const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
+const CUSHION_DEPTH := 0.0548    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
 const CUSHION_UNDERCUT := 0.022 # its foot stands this far back: the front leans over the bed [m]
-const CORNER_CUT := 0.006       # how far the foot of a corner pocket facing stands back [m]
-const SIDE_CUT := 0.003         # and of a side pocket facing
+const CORNER_CUT := 0.0062       # how far the foot of a corner pocket facing stands back [m]
+const SIDE_CUT := 0.002         # and of a side pocket facing
 const FRONT_SHADE := 0.55       # the rail front, turned to the floor, against the top
 const FACING_END := CUSHION_DEPTH - 0.0005       # facings stop at the casting: past it they show in the hole
 const FACING_STEPS := 8         # pieces along a pocket facing
 const TOP_STEPS := 5            # pieces across the top of a cushion
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
+const CLOTH_DROP := 0.022       # the cloth goes this far down the slate in a pocket [m]
 const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
@@ -162,33 +163,33 @@ static func _mouth(c: Vector2) -> Vector2:
 	return Vector2(-signf(c.x), 0.0 if absf(c.y) < 0.3 else -signf(c.y)).normalized()
 
 
-## Radius of the hole in the bed toward `out`: the kernel's circle, wider beside the
-## facings of a corner pocket, or a sliver of bed shows between them and the hole.
+## Radius of the hole in the bed toward `out`. Where balls go in it is the kernel's
+## circle; towards the facings, where none can reach, the edge runs on nearly straight
+## across the mouth, as slates are cut, and passes under their feet.
 static func _rim(c: Vector2, r: float, out: Vector2) -> float:
-	if absf(c.y) < 0.3:
-		return r
-	return r * (1.0 + 0.06 * smoothstep(PI * 0.30, PI * 0.46, absf(out.angle_to(_mouth(c)))))
+	var a := out.angle_to(_mouth(c))
+	var across := r / (r + (0.010 if absf(c.y) < 0.3 else 0.003))
+	return r / pow(pow(absf(cos(a)), 2.6) + pow(absf(sin(a)) * across, 2.6), 1.0 / 2.6)
 
 
 ## The cloth rolling over the rounded edge of a pocket, where the bed reaches it. The
 ## roll gets thinner towards the facings, or its ends stick out beside them as horns.
-## At the side pockets the cloth goes on down the slate: there one sees under the facings.
+## From there the cloth goes on down the slate.
 static func _lip(st: SurfaceTool, c: Vector2, r: float, bed: Vector2) -> void:
 	const SIDES := 96
 	const STEPS := 5
-	var side := absf(c.y) < 0.3
 	var mouth := _mouth(c)
 	var at := func(i: int, k: int) -> Array:   # point, normal
 		var out := Vector2.from_angle(TAU * i / SIDES)
 		var a := PI * 0.5 * mini(k, STEPS) / STEPS
 		var wide := lerpf(POCKET_LIP, 0.0012, smoothstep(PI / 6.0, PI / 3.0, absf(out.angle_to(mouth))))
 		var p := c + out * (_rim(c, r, out) - wide * sin(a))
-		return [Vector3(p.x, p.y, -wide * (1.0 - cos(a)) if k <= STEPS else -0.02), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
+		return [Vector3(p.x, p.y, -wide * (1.0 - cos(a)) if k <= STEPS else -CLOTH_DROP), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
 	for i in SIDES:
 		var mid := c + Vector2.from_angle(TAU * (i + 0.5) / SIDES) * r
 		if absf(mid.x) > bed.x or absf(mid.y) > bed.y:
 			continue
-		for k in STEPS + (1 if side else 0):
+		for k in STEPS + 1:
 			var q := [at.call(i, k), at.call(i + 1, k), at.call(i + 1, k + 1), at.call(i, k + 1)]
 			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
 			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])

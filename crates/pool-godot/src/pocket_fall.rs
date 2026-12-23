@@ -16,6 +16,9 @@ pub const LIP: f64 = 0.006;
 const LONGEST: f64 = 0.6;
 /// A ball that only just reached the edge still topples in [m/s].
 const TOPPLE: f64 = 0.08;
+/// The back of a side pocket's liner, from the middle of the table [m]
+/// (build_table_modern.py SLOT_SIDE): nearer than the kernel's circle.
+const SIDE_BACK: f64 = 0.7425;
 /// What the liner gives back, and what it leaves of the motion along it.
 const LINER: (f64, f64) = (0.3, 0.8);
 /// Sunk below this height [R] a ball no longer rides on the edge.
@@ -151,6 +154,13 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
                     vx -= nx * short;
                     vy -= ny * short;
                 }
+            }
+        }
+        let past = x * out.0 + hole.x.abs() + r - SIDE_BACK;
+        if out.1 == 0.0 && past > 0.0 {
+            x -= out.0 * past.min(EASE * DT);
+            if vx * out.0 > 0.0 {
+                vx *= -LINER.0;
             }
         }
         q = turned(q, w, DT);
