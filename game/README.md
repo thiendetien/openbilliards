@@ -83,7 +83,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | Rê chuột khi bi đang chạy | ngang: quay đầu nhìn quanh, dọc: nâng hạ góc nhìn |
 | Được đặt bi tự do | rê chuột để dời bi cái, giữ chuột phải (hoặc V) để xoay góc nhìn, bấm chuột trái để đặt |
 | Lăn chuột | phóng to / thu nhỏ |
-| Tab | nhìn toàn bàn (nhấp lên bàn để ngắm vào điểm đó) |
+| Tab | nháy: đổi qua lại giữa góc cơ và toàn bàn (ở toàn bàn, nhấp lên bàn để ngắm vào điểm đó). Giữ: nhìn thẳng từ trên đỉnh xuống, thả ra về góc cũ, hướng ngắm không đổi |
 | B | đặt lại bi cái khi được đặt bi tự do |
 | P | gọi đẩy bi (push-out) sau cú phá |
 | X | xem lại cú vừa rồi: 1×/½×/¼×, góc 1–4, ←/→ tua, Cách để dừng |

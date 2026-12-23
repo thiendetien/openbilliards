@@ -18,7 +18,7 @@
 #   hold V + mouse: look around the table from the cue ball; release to return
 #   while the balls run: mouse X turns the head, mouse Y raises and lowers the view
 #   ball in hand: mouse moves the ball, hold the right button (or V) to walk round it
-#   hold left button + mouse Y: zoom · Tab: overhead view · H: help
+#   wheel: zoom · Tab: overhead view and back, held: straight down until let go · H: help
 # Controls — touch: one-finger drag aims (Y tilts the view), cue-ball face and
 #   elevation slider bottom-left, stroke pad on the right edge.
 #
@@ -89,6 +89,8 @@ var spin_a := 0.0
 var spin_b := 0.0            # the height asked for
 var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
+var _tab_at := -1             # when Tab went down [ms]; -1: it is up
+var _top_yaw := PI * 0.5      # which way round the table lies, seen from the top
 var aim_back := 0.98          # how far behind the cue ball the eye is [m]
 var view_pitch := 0.15         # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
@@ -793,9 +795,15 @@ func _fire(speed: float) -> void:
 	_flash(last_shot_text, 4.0)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:   # Alt+Tab: that Tab was not for us
+		_tab_at = -1
+
+
 func _process(delta: float) -> void:
 	if hud == null:
 		return
+	_let_go_of_tab()
 	if state == State.PLAYBACK and menu.is_open():
 		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
 	elif state == State.PLAYBACK:
@@ -948,6 +956,8 @@ const STANDS := 7.5            # from the cue ball to the people watching, about
 const OVER_CUE := 0.044        # the eye stays this far above the cue [m]
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
+const TOP := 2.6               # and how high up, straight above it [m]
+const TAP_MS := 250            # Tab let go sooner than this changes the view for good
 
 
 func _save_screenshot(path: String) -> void:
@@ -1040,6 +1050,8 @@ func _cue_pos() -> Vector2:
 func _mode_hint() -> String:
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
 		return _hint
+	if _from_top():
+		return "Thả Tab: về góc cũ"
 	if _placing_tip():
 		return "Chọn áp phê"
 	if _stroking:
@@ -1090,7 +1102,33 @@ func _narrow() -> float:
 
 ## Seen from behind the cue ball (not from above, from the menu or in a replay).
 func _at_the_cue() -> bool:
-	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+	return aim_view and not watching and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+
+
+## Tab is held: the table straight from above, only for as long as that.
+func _from_top() -> bool:
+	return _tab_at >= 0 and not state in [State.REPLAY, State.EDIT, State.MENU]
+
+
+## The table lies across the screen, the way round that is nearer to the view it is seen in now.
+func _press_tab() -> void:
+	if _stroking or state == State.EDIT:
+		return
+	if _at_the_cue():
+		_top_yaw = -PI * 0.5 if cos(phi) > 0.2 else PI * 0.5
+	else:
+		_top_yaw = PI * 0.5 if sin(cam_yaw) >= 0.0 else -PI * 0.5
+	_tab_at = Time.get_ticks_msec()
+
+
+## After a tap the view changes over; after holding it goes back to what it was.
+func _let_go_of_tab() -> void:
+	if _tab_at < 0 or Input.is_key_pressed(KEY_TAB):
+		return
+	var tapped := Time.get_ticks_msec() - _tab_at < TAP_MS
+	_tab_at = -1
+	if tapped and state != State.EDIT and not menu.is_open():
+		_set_aim_view(not aim_view)
 
 
 ## The lens makes up for the eye moving, as far as the stands go: they stay as large.
@@ -1135,6 +1173,9 @@ func _cam_goal() -> Transform3D:
 		if not addressing:
 			ahead = ahead.rotated(Vector3(0, 0, 1), look_yaw)
 		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)
+	if _from_top():
+		var up := -Vector3(sin(_top_yaw), 0, cos(_top_yaw))
+		return Transform3D.IDENTITY.translated(Vector3.UP * TOP * _narrow()).looking_at(Vector3.ZERO, up)
 	var target := Vector3.ZERO
 	var pitch := cam_pitch
 	if state == State.PLACE:
@@ -1169,6 +1210,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if state == State.EDIT:
 		editor.input(ev)
 		return
+	if _from_top() and (ev is InputEventMouseMotion or (ev is InputEventMouseButton and ev.pressed)):
+		return   # only looking: the aim stays as it was
 	if state == State.PLACE and _place_input(ev):
 		return
 	if ev is InputEventMouseButton:
@@ -1241,7 +1284,8 @@ func _on_key(ev: InputEventKey) -> void:
 			else:
 				_pause()
 		KEY_TAB:
-			_set_aim_view(not aim_view)
+			if not ev.echo:   # (a held key keeps repeating)
+				_press_tab()
 		KEY_H:
 			help_label.visible = not help_label.visible
 		KEY_C:
@@ -1387,7 +1431,7 @@ func _placing_tip() -> bool:
 
 
 func _begin_stroke() -> void:
-	if stroke_pad == null or state != State.AIM or _stroking or shoot_style == "slider":   # (input can arrive before the HUD exists)
+	if stroke_pad == null or state != State.AIM or _stroking or _from_top() or shoot_style == "slider":   # (input can arrive before the HUD exists)
 		return
 	_stroking = true
 	_stroke_acc = 0.0

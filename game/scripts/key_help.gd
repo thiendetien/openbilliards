@@ -18,7 +18,7 @@ const KEYS := [
 		["P", "gọi đẩy bi sau cú phá"],
 	]],
 	["Nhìn và luyện tập", [
-		["Tab", "toàn bàn"],
+		["Tab", "toàn bàn. Giữ: nhìn thẳng từ trên xuống"],
 		["V", "giữ và rê: nhìn quanh"],
 		["Bi đang chạy", "rê ngang: nhìn quanh, dọc: nâng hạ góc nhìn"],
 		["Đặt bi cái", "giữ chuột phải và rê: xoay góc nhìn"],
