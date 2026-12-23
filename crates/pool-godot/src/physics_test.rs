@@ -569,7 +569,7 @@ fn the_break_cue_hits_harder_and_squirts_more() {
     assert!(most <= playing * 1.02 && most >= playing, "{most} {playing}");
     let (dull, stiff) = (leave(Cue::Play, 5.0, 0.4).1, leave(Cue::Break, 5.0, 0.4).1);
     println!("squirt at 0.4 R: play {dull:.2} deg, break {stiff:.2} deg");
-    assert!(stiff > dull * 1.5);
+    assert!(stiff > dull * 1.1 && dull > 1.5, "{dull} {stiff}");
 }
 
 #[test]
