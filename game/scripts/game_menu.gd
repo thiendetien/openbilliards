@@ -322,10 +322,6 @@ func settings(from: Callable) -> void:
 			_choice(v, "Kiểu đánh", "control/style", [["stroke", "Đẩy cơ"], ["drag", "Kéo-thả"], ["slider", "Thanh lực"]])
 			_slider(v, "Tốc độ ngắm", "control/aim", 0.3, 2.5, 0.1, "%.1f", 1.0)
 			_slider(v, "Độ nhạy lực", "control/stroke", 0.5, 3.0, 0.1, "%.1f", 1.0)
-			v.add_child(_gap(8))
-			v.add_child(_heading("Trợ giúp ngắm"))
-			for aid in AimGuide.AIDS:
-				_choice(v, AimGuide.AIDS[aid], "aim/" + aid, AimGuide.options(aid))
 		"look":
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])

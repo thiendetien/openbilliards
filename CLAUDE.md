@@ -102,6 +102,8 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 - Ngôn ngữ mặc định `vi` (bỏ qua ngôn ngữ trình duyệt); tên làm việc "Bida Sim" — chưa phải thương hiệu cuối.
 - Luật 9 bi đầy đủ: ruleset mới trong `crates/pool-rules` (Rust, cần cài toolchain) — không đụng `pool-core`.
 - Đóng gói: Tauri 2 cho PC, Android, iOS.
+- **Không có trợ giúp ngắm** trong game Godot (2026-12-23): bỏ hẳn tia ngắm, bi ma, đường bi chạy (B4 hủy),
+  để chơi như ngoài đời và sau này chơi mạng không ai bật lên gian lận được. Đừng thêm lại.
 
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng

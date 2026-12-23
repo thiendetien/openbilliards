@@ -24,7 +24,6 @@ const KEYS := [
 		["Chuột phải", "giữ khi đặt bi cái: xoay góc nhìn"],
 		["Lăn chuột", "phóng to, thu nhỏ"],
 		["X", "xem lại cú vừa rồi"],
-		["N  G  K", "tia ngắm, bi ma, đường bi chạy"],
 		["C", "đổi màu nỉ"],
 		["Z", "đánh lại cú vừa rồi (đánh tự do)"],
 		["L", "tự xếp bi (đánh tự do)"],

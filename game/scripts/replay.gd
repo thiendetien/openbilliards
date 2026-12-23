@@ -18,7 +18,6 @@ var _view := "table"
 var _paused := false
 var _then := Callable()
 var _was_state := 0
-var _was_guide := false
 var _was_base: Array[Quaternion] = []
 var _last := PackedFloat64Array()
 var _way := Vector2.UP          # where the cue ball is heading, smoothed
@@ -82,10 +81,8 @@ func open(then := Callable()) -> void:
 		return
 	_then = then
 	_was_state = main.state
-	_was_guide = main.aim_guide.visible
 	_was_base = main.ball_base.duplicate()
 	main.state = main.State.REPLAY
-	main.aim_guide.visible = false
 	main.hud_layer.visible = false
 	main.ui.visible = false
 	main.ball_base.assign(main.shot_base)
@@ -113,7 +110,6 @@ func close() -> void:
 	main.sim.replay_end()
 	main.ball_base.assign(_was_base)
 	main.state = _was_state
-	main.aim_guide.visible = _was_guide
 	main.hud_layer.visible = true
 	main.ui.visible = true
 	main._apply_samples(main.sim.rest_samples())

@@ -21,7 +21,6 @@ mod layout;
 mod physics_test;
 mod last_spin;
 mod pocket_fall;
-mod preview;
 mod rack;
 mod sound;
 mod turning;
@@ -469,15 +468,6 @@ impl PoolSim {
         let at = self.system.as_ref().and_then(|s| self.cue.address(s, phi, a, b, raised));
         let (b, deg) = at.unwrap_or((b, 0.0));
         PackedFloat64Array::from([b, deg].as_slice())
-    }
-
-    /// What the aiming guides draw for this shot (layout in preview.rs); the table
-    /// and the last shot are untouched.
-    #[func]
-    fn preview(&self, v0: f64, phi: f64, theta: f64, a: f64, b: f64) -> PackedFloat64Array {
-        let Some(system) = &self.system else { return PackedFloat64Array::new() };
-        let shot = ShotParams { v0, phi, theta, a, b, seed: 0 };
-        PackedFloat64Array::from(preview::run(system, &self.cue.stroke(shot), &self.cue.options(&self.options)).as_slice())
     }
 
     /// Let the computer choose a shot for the table as it lies (ai.rs). `goal`:

@@ -78,7 +78,7 @@ func _draw() -> void:
 			_line(o, o + Vector2.from_angle(-deg_to_rad(value.x)) * 34.0, UiKit.GOLD if not disabled else ink, 4.0)
 		"face":
 			draw_circle(c, 21.0, ink, true, -1, true)
-			draw_circle(c + Vector2(value.x, -value.y) * 21.0, 4.5, Color("1f62a8"), true, -1, true)
+			draw_circle(c + Vector2(value.x, -value.y) / SpinWidget.MISCUE_R * 16.5, 4.5, Color("1f62a8"), true, -1, true)
 
 
 func _line(a: Vector2, b: Vector2, color: Color, w: float) -> void:

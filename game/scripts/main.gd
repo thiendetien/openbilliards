@@ -116,7 +116,6 @@ var cam: Camera3D
 var cam_yaw := PI * 0.5      # overhead: the table lies across the screen, head end left
 var cam_pitch := 0.72
 var cam_dist := OVERVIEW
-var aim_guide: AimGuide
 var cue: CueStick
 var hud: Label
 var spin_widget: SpinWidget
@@ -166,8 +165,6 @@ func _ready() -> void:
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
-	aim_guide = AimGuide.new(self)
-	kroot.add_child(aim_guide)
 	cue = CueStick.new()
 	kroot.add_child(cue)
 	sound = SoundBank.new()
@@ -600,8 +597,7 @@ func _build_hud() -> void:
 	ps.focus_mode = Control.FOCUS_NONE
 	ps.value_changed.connect(func(v):
 		power = v
-		power_label.text = "%.1f m/s" % v
-		aim_guide.changed())
+		power_label.text = "%.1f m/s" % v)
 	power_row.add_child(ps)
 	power_row.add_child(power_label)
 	power_row.add_child(UiKit.primary("Đánh", func(): _fire(power), 130))
@@ -657,7 +653,6 @@ func _apply_settings() -> void:
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
 	cue.dress(GameSettings.read("table/cue"))
-	aim_guide.changed()
 	stroke_pad.visible = shoot_style != "slider" and touch_ui
 	slider_box.visible = shoot_style == "slider"
 
@@ -723,7 +718,7 @@ func _pick_up_cue() -> void:
 			elev_deg = 0.0
 
 
-## Work out where the rails and balls let the cue go and redraw the aim guides.
+## Work out where the rails and balls let the cue go.
 func _aim_changed() -> void:
 	if (state != State.AIM and state != State.AI) or ball_nodes.is_empty():
 		return
@@ -733,7 +728,6 @@ func _aim_changed() -> void:
 	var low := -sqrt(maxf(SpinWidget.MISCUE_R ** 2 - spin_a ** 2, 0.0))
 	at = sim.address(phi, spin_a, low, elev_deg)
 	spin_widget.show_tip(tip_b, at[0] if at[0] > low else -1.0)
-	aim_guide.changed()
 
 
 func _rerack() -> void:
@@ -790,7 +784,6 @@ func _fire(speed: float) -> void:
 	sound.begin(sim.sound_cues())
 	_last_samples = sim.sample(0.0)
 	shot_count += 1
-	aim_guide.visible = false
 	follow_t = 0.0
 	pull = 0.0
 	_through = 0.0
@@ -852,8 +845,9 @@ func _process(delta: float) -> void:
 		_say("" if state == State.PLAYBACK else _mode_hint())
 		return
 	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
-	_say("%d fps\nNâng cơ %.1f°%s\nXoáy ngang %+.2f, dọc %+.2f%s\n%s" % [
-		Engine.get_frames_per_second(), _theta_deg(), floor_note, spin_a, tip_b,
+	_say("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s" % [
+		Engine.get_frames_per_second(), _theta_deg(), floor_note,
+		spin_a / SpinWidget.MISCUE_R * 100.0, tip_b / SpinWidget.MISCUE_R * 100.0,
 		("" if shoot_style != "slider" else "\nLực %.1f m/s" % power),
 		"Bi đang chạy" if state == State.PLAYBACK else _mode_hint(),
 	])
@@ -1288,12 +1282,6 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_P:
 			if state == State.AIM:
 				_toggle_push()
-		KEY_N:
-			_flash(aim_guide.toggle("line"))
-		KEY_G:
-			_flash(aim_guide.toggle("ghost"))
-		KEY_K:
-			_flash(aim_guide.toggle("track"))
 		KEY_X:
 			replay.open()
 		KEY_Z:
@@ -1494,7 +1482,6 @@ func go_home() -> void:
 	cam_dist = OVERVIEW
 	hud_layer.visible = false
 	help_label.visible = false
-	aim_guide.visible = false
 	follow_t = -1.0
 	ui.close_dialog()
 	ui.board.show_flow(null)
@@ -1537,7 +1524,6 @@ func _begin_turn(h: Hand) -> void:
 	cue.dress("ebony" if watching else GameSettings.read("table/cue"))
 	if watching:
 		state = State.AI
-		aim_guide.visible = false
 		_take_cue(_usual_cue())
 		ai.take_turn()
 		return
@@ -1582,7 +1568,6 @@ func _begin_aim() -> void:
 	state = State.AIM
 	_look_ahead()
 	_pick_up_cue()
-	aim_guide.visible = true
 	_aim_changed()
 
 
@@ -1769,7 +1754,6 @@ func _toggle_edit() -> void:
 		_begin_aim()
 	elif flow == null and practice.drill.is_empty() and (state == State.AIM or state == State.PLACE) and not _stroking:
 		state = State.EDIT
-		aim_guide.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		editor.open()
 
@@ -1779,7 +1763,6 @@ func _begin_place() -> void:
 	state = State.PLACE
 	_look_ahead()
 	_pick_up_cue()
-	aim_guide.visible = false
 	_place_want = _cue_pos()
 
 
