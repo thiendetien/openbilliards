@@ -9,7 +9,7 @@ signal picked(index: int)
 
 # id (saved), name shown, albedo. The first is the default.
 const COLORS := [
-	["light_grey", "Xám nhạt", Color(0.30, 0.307, 0.32)],
+	["light_grey", "Xám nhạt", Color(0.288, 0.294, 0.307)],
 	["charcoal", "Đen than", Color(0.125, 0.128, 0.135)],
 	["slate", "Xám đá", Color(0.18, 0.19, 0.205)],
 	["tournament_blue", "Xanh thi đấu", Color(0.065, 0.185, 0.30)],
