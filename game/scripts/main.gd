@@ -46,6 +46,7 @@ var env: Environment
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
+var film := RackFilm.new()     # under a fresh rack until the break is over
 var sound: SoundBank
 var _last_samples := PackedFloat64Array()   # previous playback frame, for the rolling rumble
 var ball_r := 0.028575
@@ -168,6 +169,8 @@ func _ready() -> void:
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
+	film.visible = false
+	kroot.add_child(film)
 	cue = CueStick.new()
 	kroot.add_child(cue)
 	sound = SoundBank.new()
@@ -752,6 +755,7 @@ func _fresh_rack() -> void:
 	_new_shot = true
 	_reset_orientation()
 	_apply_samples(sim.rest_samples())
+	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
 	phi = PI * 0.5
 
 
@@ -1625,6 +1629,7 @@ func _begin_aim() -> void:
 ## The shot has run out: referee it, tidy the table and pass the turn.
 func _settle() -> void:
 	sound.stop()
+	film.visible = false
 	follow_t = -1.0
 	_keep_orientation()
 	if flow == null and not practice.drill.is_empty():
@@ -1787,6 +1792,7 @@ func undo() -> void:
 	_apply_samples(sim.rest_samples())
 	phi = was["phi"]
 	_racked = was["racked"]
+	film.visible = _racked
 	_new_shot = false
 	_take_cue(was["cue"])
 	spin_widget.set_spin(was["a"], was["b"])
@@ -1801,6 +1807,7 @@ func _toggle_edit() -> void:
 		editor.visible = false
 		_capture_mouse()
 		_racked = false
+		film.visible = false
 		_new_shot = true
 		_begin_aim()
 	elif flow == null and practice.drill.is_empty() and (state == State.AIM or state == State.PLACE) and not _stroking:

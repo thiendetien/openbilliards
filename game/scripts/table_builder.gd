@@ -76,6 +76,7 @@ static func liner_material() -> ShaderMaterial:
 	return m
 
 
+static var on_cloth: Array[ShaderMaterial] = []   # what lies on it: the cue's shadow falls there too
 static var _shell := {}          # what (see table.gdshader): material
 
 
@@ -92,7 +93,7 @@ static func shell(what: int) -> ShaderMaterial:
 
 ## The cue's shadow on the cloth; Vector3.INF = there is no cue.
 static func set_cue(tip: Vector3, butt: Vector3) -> void:
-	for m in [_cloth, _cushion_cloth] + _shell.values():
+	for m in [_cloth, _cushion_cloth] + on_cloth + _shell.values():
 		m.set_shader_parameter("cue_tip", tip if tip != Vector3.INF else Vector3(0, 100, 0))
 		m.set_shader_parameter("cue_butt", butt if tip != Vector3.INF else Vector3(0, 100, 1))
 

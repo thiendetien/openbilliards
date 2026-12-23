@@ -139,6 +139,12 @@ vô địch giải trước. Vô địch thì được cơ (`DESIGNS` trong `cue
 chỉ khác màu sắc, không đổi lực hay độ chính xác. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
 giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
 
+## Xếp bi
+
+Chọn ở màn Đấu với máy và Hai người chơi (`match/rack`): thấp là bi 1 trên chấm, cao là bi 9 trên chấm.
+`crates/pool-godot/src/rack.rs` xếp bi, `scripts/rack_film.gd` vẽ tấm phin vàng dưới khung bi. Phin chỉ để
+nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
+
 ## Phòng đấu
 
 `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có

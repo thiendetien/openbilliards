@@ -139,6 +139,7 @@ func _lay(balls: Dictionary, cue: Vector2) -> void:
 	for id in balls:
 		main.sim.place_ball(id, balls[id].x, balls[id].y)
 	main._racked = false
+	main.film.visible = false
 	main._new_shot = true
 	main._reset_orientation()
 	main._apply_samples(main.sim.rest_samples())
