@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # arena_room.gd — the hall around the table: carpet, a low barrier with a truss on
-# it, three tiers of seats with spectators, lit aisles, doors and panelled walls, all
+# it, three tiers of empty seats, lit aisles, doors and panelled walls, all
 # left in the dark so the table stays the brightest thing. Drawn unlit by room.gdshader; the seats are one MultiMesh.
 class_name ArenaRoom
 extends Node3D
@@ -33,9 +33,6 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var trim := _mat(Color(0.62, 0.52, 0.36))
 	var metal := _mat(Color(0.55, 0.56, 0.60), 4)
 	var glow := _mat(Color(0.20, 0.22, 1.0), 5)
-	var people := _mat(Color.WHITE, 6)
-	var crowd := RandomNumberGenerator.new()
-	crowd.seed = 21
 	var struts: Array[Transform3D] = []
 	var seats: Array[Transform3D] = []
 	for side in 4:
@@ -60,7 +57,6 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 			struts.append(Transform3D(turn * Basis(Quaternion(Vector3.UP, from.direction_to(to)))
 				* Basis.from_scale(Vector3(1, from.distance_to(to), 1)), turn * (from + to) * 0.5))
 		_door(turn, reach + deep, tier)
-		var here: Array[Transform3D] = []
 		for t in TIERS:
 			var z := reach + 0.1 + t * TIER_DEPTH
 			var w := width + 0.1 + t * TIER_DEPTH
@@ -78,9 +74,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 						_box(glow, turn, Vector3(0.48, 0.022, 0.02), Vector3(ax, h - up * 0.5 - 0.012, -(z - 0.285)))
 					continue
 				var x := (i - count / 2) * SEAT_PITCH
-				here.append(Transform3D(turn, turn * Vector3(x, h, -(z + 0.45))))
-		Spectators.seat(self, here, people, crowd)
-		seats.append_array(here)
+				seats.append(Transform3D(turn, turn * Vector3(x, h, -(z + 0.45))))
 
 	var rod := CylinderMesh.new()
 	rod.top_radius = 0.012
