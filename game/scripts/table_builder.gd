@@ -99,6 +99,8 @@ static func set_cue(tip: Vector3, butt: Vector3) -> void:
 
 static func set_cloth_color(color: Color) -> void:
 	_cloth.set_shader_parameter("tint", color)
+	# pencil on a light cloth, chalk on a dark one
+	_cloth.set_shader_parameter("line_tint", Color(0.09, 0.09, 0.10) if color.get_luminance() > 0.28 else Color(0.56, 0.56, 0.55))
 	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))
 
 
@@ -266,6 +268,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var l: float = table["length"]
 	_cloth = cloth_material()
 	_cushion_cloth = _cloth.duplicate()   # shares the weave
+	_cloth.set_shader_parameter("line_at", -l * 0.25)   # the head string, where main.gd stops the ball in hand
 	set_cloth_color(cloth_color)
 	var wood := wood_material()
 
