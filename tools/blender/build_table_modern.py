@@ -40,6 +40,8 @@ BODY_INSET = 0.012      # body sides sit just inside the cap edge
 BODY_BOTTOM = -0.185     # apron bottom below the cloth (measured)
 FLOOR_Z = -0.72         # bed is at z = 0 (cloth height measured on the reference: 0.717 m)
 CAST_CORNER = 0.115     # casting reaches this far into the rail from the cushion-back corner
+COLLAR_W = 0.014        # rubber collar round a pocket: width on the casting, height above it
+COLLAR_H = 0.008
 CAST_SIDE = 0.095       # half-length of the side castings
 
 
@@ -124,9 +126,9 @@ def mouth_parts(t, cx, cy, r):
         nx, ny = -(y2 - y1) / ln, (x2 - x1) / ln          # into the play area
         back = CUSHION_DEPTH + 0.004
         quad = [(x1, y1), (x2, y2), (x2 - nx * back, y2 - ny * back), (x1 - nx * back, y1 - ny * back)]
-        # the game clamps the cushion at the rail's back line: open the cap only
-        # inside the cushion rectangle, so the cap covers what lies beyond
-        clipped = clip_rect(quad, t["width"] / 2 + CUSHION_DEPTH + 0.004, t["length"] / 2 + CUSHION_DEPTH + 0.004)
+        # open the cap only up to the cushions' back line: any further and the
+        # edge between wood and cloth jumps sideways beside the pocket
+        clipped = clip_rect(quad, t["width"] / 2 + CUSHION_DEPTH - 0.001, t["length"] / 2 + CUSHION_DEPTH - 0.001)
         if len(clipped) >= 3:
             parts.append(clipped)
     return parts
@@ -304,6 +306,7 @@ def main():
     m_body = material("BS_Body", (0.90, 0.90, 0.89), 0.22)
     m_ped = material("BS_Pedestal", (0.86, 0.86, 0.85), 0.28)
     m_pocket = material("BS_Pocket", (0.015, 0.015, 0.015), 0.55)
+    m_collar = material("BS_Collar", (0.015, 0.015, 0.015), 0.55)
     m_trim = material("BS_Trim", (0.8, 0.8, 0.82), 0.15, 1.0)
     m_dia = material("BS_Diamond", (0.93, 0.93, 0.95), 0.2, 0.3)
 
@@ -348,6 +351,16 @@ def main():
     cap.name = "Rails"
     # castings stand a hair proud of the rails, like a separate metal part
     castings.location.z += 0.0008
+
+    # --- black rubber collar round the back of every pocket, on the casting ----
+    collars = []
+    for us, m in zip(u_sets, mouths):
+        ring = slab("Collar", hull_offset(us[0], COLLAR_W), rail_top - 0.004, rail_top + COLLAR_H, m_collar)
+        hole = slab("chole", hull(us[0]), -1.0, 1.0)
+        boolean(ring, hole, "DIFFERENCE")
+        remove(hole)
+        collars.append(ring)
+    collar = join(collars, "Collars")
 
     # --- polished metal strip round the table, under the edge of the cap ----
     trim = slab("Trim", rounded_rect(ox + 0.0025, oy + 0.0025, CORNER_R + 0.0025), rail_top - CAP_T - 0.007, rail_top - CAP_T + 0.003)
@@ -450,17 +463,31 @@ def main():
     dia = join(dias, "Diamonds")
     dia.data.materials.append(m_dia)
 
-    for o in (cutter, region, inner, hollow):
+    for o in (cutter, region, hollow):
         remove(o)
-    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim)):
+    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim), (collar, m_collar)):
         one_material(o, mt)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045)):
-        bevel(o, w, 5 if o == trim else 2)
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045), (collar, 0.004)):
+        bevel(o, w, 5 if o in (trim, collar) else 2)
+    # the collar swells towards the back of the pocket and starts level with the
+    # casting where the cushions end: cut it there after the rounding, no blunt ends
+    for vert in collar.data.vertices:
+        x, y, z = vert.co
+        cx, cy, r = min(pockets, key=lambda k: math.dist(k[:2], (x, y)))
+        if abs(cy) > 0.5:
+            u = (math.copysign(x - cx, (x - cx) * cx) + math.copysign(y - cy, (y - cy) * cy)) / math.sqrt(2)
+        else:
+            u = math.copysign(x - cx, (x - cx) * cx)
+        s = min(max((u + 0.01) / (r + 0.01), 0.0), 1.0)
+        if z > rail_top + 0.0009:
+            vert.co.z = rail_top + 0.0009 + (z - rail_top - 0.0009) * (0.12 + 0.88 * s * s * (3 - 2 * s))
+    boolean(collar, inner, "DIFFERENCE")
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
-    for o in (body, cups_ob, pedestal):
+    for o in (body, cups_ob, pedestal, collar):
         smooth(o)
 
+    remove(inner)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True,
                               export_apply=True, export_yup=True)

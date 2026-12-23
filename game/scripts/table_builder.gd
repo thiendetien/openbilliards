@@ -19,6 +19,10 @@ const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
 const CUSHION_UNDERCUT := 0.015 # its foot stands this far back: the front leans over the bed [m]
+const CORNER_CUT := 0.007       # how far the foot of a corner pocket facing stands back [m]
+const FRONT_SHADE := 0.5        # the rail front, turned to the floor, against the top
+const FACING_STEPS := 8         # pieces along a pocket facing
+const TOP_STEPS := 5            # pieces across the top of a cushion
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
 const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
@@ -26,7 +30,6 @@ const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 static var _cloth: ShaderMaterial          # bed
 static var _cushion_cloth: ShaderMaterial
-static var _holes: Array = []                # [centre, radius] of every pocket, for _clear_holes
 
 
 ## The weave is a grey texture; the colour is a tint, so it can change live.
@@ -61,6 +64,15 @@ static func _twill() -> ImageTexture:
 			img.set_pixel(x, y, Color(g, g, g))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+## The leather inside the pockets: hardly any light gets there, so one dark grey.
+static func liner_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color8(40, 40, 43)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 
 
 static var _shell := {}          # what (see table.gdshader): material
@@ -235,9 +247,6 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	for p in table["pockets"]:
 		pockets.append(Vector2(p["center"]["x"], p["center"]["y"]))
 		pocket_r.append(float(p["radius"]))
-	_holes.clear()
-	for i in pockets.size():
-		_holes.append([pockets[i], pocket_r[i]])
 
 	# 1) bed (slate + cloth) with the kernel's pocket circles cut out
 	var bed_holes: Array = []
@@ -261,9 +270,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	lm.mesh = lip.commit()
 	lm.material_override = _cushion_cloth
 	parent.add_child(lm)
-	var dark := _mat(Color(0.012, 0.012, 0.012), 0.7)
-	dark.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_commit(wst, parent, dark)
+	_commit(wst, parent, liner_material())
 
 	# 2) cushions: one continuous rubber strip per rail, swept along the
 	# kernel's nose polyline facing -> jaw arc -> rail -> jaw arc -> facing (the
@@ -380,14 +387,15 @@ static func _diamond(parent: Node3D, pos: Vector3, mat: Material) -> void:
 ## One triangle wound so its FRONT faces along the intended normal (Godot: front
 ## faces are clockwise as seen by the viewer). Folds in a sweep then light
 ## correctly instead of showing their dark back face.
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca := 1.0, cb := 1.0, cc := 1.0) -> void:
 	if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
 		var tv := b; b = c; c = tv
 		var tn := nb; nb = nc; nc = tn
+		var tc := cb; cb = cc; cc = tc
 	# the weave seen from above; down a front it would smear, so height counts too
-	st.set_normal(na); st.set_uv(Vector2(a.x + a.z, a.y + a.z)); st.add_vertex(a)
-	st.set_normal(nb); st.set_uv(Vector2(b.x + b.z, b.y + b.z)); st.add_vertex(b)
-	st.set_normal(nc); st.set_uv(Vector2(c.x + c.z, c.y + c.z)); st.add_vertex(c)
+	st.set_color(Color(ca, ca, ca)); st.set_normal(na); st.set_uv(Vector2(a.x + a.z, a.y + a.z)); st.add_vertex(a)
+	st.set_color(Color(cb, cb, cb)); st.set_normal(nb); st.set_uv(Vector2(b.x + b.z, b.y + b.z)); st.add_vertex(b)
+	st.set_color(Color(cc, cc, cc)); st.set_normal(nc); st.set_uv(Vector2(c.x + c.z, c.y + c.z)); st.add_vertex(c)
 
 
 ## For every main rail segment: the nose polyline from one pocket facing's free
@@ -423,7 +431,9 @@ static func _rail_chains(table: Dictionary) -> Array:
 							var c: Vector2 = arc[0]
 							var a0 := (q - c).angle()
 							var sw := wrapf((e - c).angle() - a0, -PI, PI)
-							var out: Array = [free]
+							var out: Array = []
+							for i in FACING_STEPS:
+								out.append(free.lerp(q, float(i) / FACING_STEPS))
 							for i in 13:
 								out.append(c + Vector2.from_angle(a0 + sw * i / 13.0) * arc[1])
 							return out
@@ -443,24 +453,24 @@ static func _bend(out: Vector2, n: Vector2, lift: float) -> Vector3:
 	return Vector3(out.x * n.x, out.y * n.x, n.y + lift * absf(n.x)).normalized()
 
 
-## Where the foot of a cushion stands: `d` behind the nose line everywhere. Round a
-## jaw tighter than that the feet of rail and facing meet in a corner.
-static func _feet(P: Array[Vector2], p1: Vector2, om: Vector2, d: float) -> Array[Vector2]:
+## Where the foot of a cushion stands: well behind the nose along the rail, but almost
+## under it along a pocket facing, whose cut is close to upright (upright at the side
+## pockets, a little back at the corners). Rail and facing feet meet in a corner.
+static func _feet(P: Array[Vector2], p1: Vector2, om: Vector2) -> Array[Vector2]:
 	var n := P.size()
 	var feet: Array[Vector2] = []
 	for i in n:
-		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
-		var v := P[i] + Vector2(t.y, -t.x) * d
-		if n > 4:
-			var near := i < n / 2
-			var a := P[0] if near else P[n - 2]
-			var b := P[1] if near else P[n - 1]
-			var f := (b - a).normalized()
-			var fo := Vector2(f.y, -f.x)
-			if minf((v - p1).dot(om), (v - a).dot(fo)) < d * 0.98:
-				var corner: Variant = Geometry2D.line_intersects_line(p1 + om * d, om.orthogonal(), a + fo * d, f)
-				if corner != null:
-					v = corner
+		var near := i < n / 2
+		var a := P[0] if near else P[n - 2]
+		var f := ((P[1] if near else P[n - 1]) - a).normalized()
+		var fo := Vector2(f.y, -f.x)
+		var back := CORNER_CUT if absf(fo.dot(om)) > 0.4 else 0.0
+		var on_rail := (P[i] - p1).dot(om) < 1e-5
+		var v := P[i] + (om * CUSHION_UNDERCUT if on_rail else fo * back)
+		if (v - p1).dot(om) < CUSHION_UNDERCUT - 1e-6 or (v - a).dot(fo) < back - 1e-6:
+			var corner: Variant = Geometry2D.line_intersects_line(p1 + om * CUSHION_UNDERCUT, om.orthogonal(), a + fo * back, f)
+			if corner != null:
+				v = corner
 		feet.append(v)
 	return feet
 
@@ -473,7 +483,7 @@ static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
 			P.append(q)
 	var n := P.size()
 	var om: Vector2 = chain["out_main"]
-	var rows: Array = [_feet(P, chain["p1"], om, CUSHION_UNDERCUT), P, []]
+	var rows: Array = [_feet(P, chain["p1"], om), P, []]
 	for i in n:
 		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
 		rows[2].append(P[i] - Vector2(t.y, -t.x) * 0.016)
@@ -486,19 +496,14 @@ static func _foot_shadow(st: SurfaceTool, chain: Dictionary) -> void:
 				st.add_vertex(Vector3(v.x, v.y, 0.0005))
 
 
-## The facings' free ends reach over the pocket, where the bed is cut away: a
-## cushion there hangs over the hole as a loose strip of cloth. Push anything
-## inside a pocket circle out to its rim (looks only; the kernel keeps its facings).
-static func _clear_holes(v: Vector2) -> Vector2:
-	for h in _holes:
-		var d: Vector2 = v - h[0]
-		if d.length() < h[1]:
-			return h[0] + d.normalized() * h[1]
-	return v
+## How much of the rise to the rail the top has made, `t` of the way back: the cloth
+## bulges over the rubber, steep at the nose and level at the rail.
+static func _bulge(t: float) -> float:
+	return 1.0 - pow(1.0 - t, 3.0)
 
 
-## The front of one strip, and the flat top from there back to the rail. The top
-## slopes up by `rise` to the rail, so at the pockets the facings grow taller.
+## The front of one strip, and the top from there back to the rail. The top climbs by
+## `rise` to the rail, so at the pockets the facings grow taller.
 static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back_d: float, rise: float) -> void:
 	var raw: Array = chain["pts"]
 	var P: Array[Vector2] = []
@@ -517,26 +522,26 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 	var rings: Array = []
 	var outs: Array = []
 	var backs: Array[Vector3] = []
-	var feet := _feet(P, p1, om, CUSHION_UNDERCUT)
+	var feet := _feet(P, p1, om)
 	for i in n:
 		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
 		var o := Vector2(t.y, -t.x)            # away from the playing area
+		# towards the pocket the cloth of a facing follows the bed over the slate's edge
+		var end := mini(i, n - 1 - i)
+		var drop := POCKET_LIP * (1.0 - smoothstep(0.0, 1.0, float(end) / FACING_STEPS)) if end < FACING_STEPS else 0.0
 		var ring: Array[Vector3] = []
 		for pr in pts:
 			var v: Vector2 = P[i] + o * pr.x if pr.y > 0.0 else feet[i]
 			var deep := (v - p1).dot(om)
 			if deep > back_d:
 				v -= om * (deep - back_d)          # never behind the rail's back line
-			var up := rise * clampf(deep / back_d, 0.0, 1.0) if pr.y > nose_h else 0.0
-			v = _clear_holes(v)
-			ring.append(Vector3(v.x, v.y, pr.y + up))
+			var up := rise * _bulge(clampf(deep / back_d, 0.0, 1.0)) if pr.y > nose_h else 0.0
+			ring.append(Vector3(v.x, v.y, pr.y + up if pr.y > 0.0 else -drop))
 		rings.append(ring)
 		outs.append(o)
 		var f := Vector2(ring[m - 1].x, ring[m - 1].y)
 		f += om * (back_d - (f - p1).dot(om))
-		f = _clear_holes(f)
 		backs.append(Vector3(f.x, f.y, nose_h + CUSHION_EDGE + rise))
-	var top := Vector3(-om.x * rise / back_d, -om.y * rise / back_d, 1.0).normalized()
 	for i in n - 1:
 		var A: Array = rings[i]
 		var B: Array = rings[i + 1]
@@ -544,14 +549,32 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 		var ob: Vector2 = outs[i + 1]
 		for k in m - 1:
 			var lift := 0.42 if k == 0 else 0.62   # darker towards the foot
-			var na := _bend(oa, normals[k], lift)
-			var nb := _bend(ob, normals[k], lift)
+			# a facing stands upright, the rail front leans over the bed into its own shade
+			var ra := smoothstep(0.75, 1.0, oa.dot(om))
+			var rb := smoothstep(0.75, 1.0, ob.dot(om))
+			var na := _bend(oa, Vector2.LEFT.lerp(normals[k], ra) if k < 2 else normals[k], lift)
+			var nb := _bend(ob, Vector2.LEFT.lerp(normals[k], rb) if k < 2 else normals[k], lift)
 			var na1 := _bend(oa, normals[k + 1], 0.62)
 			var nb1 := _bend(ob, normals[k + 1], 0.62)
-			_tri(st, A[k], B[k], B[k + 1], na, nb, nb1)
-			_tri(st, A[k], B[k + 1], A[k + 1], na, nb1, na1)
-		_tri(st, A[m - 1], B[m - 1], backs[i + 1], top, top, top)
-		_tri(st, A[m - 1], backs[i + 1], backs[i], top, top, top)
+			var dim := 1.0 - clampf(normals[k].y, 0.0, 1.0)
+			var dim1 := 1.0 - clampf(normals[k + 1].y, 0.0, 1.0)
+			var ca := lerpf(1.0, FRONT_SHADE, ra * dim)
+			var cb := lerpf(1.0, FRONT_SHADE, rb * dim)
+			var ca1 := lerpf(1.0, FRONT_SHADE, ra * dim1)
+			var cb1 := lerpf(1.0, FRONT_SHADE, rb * dim1)
+			_tri(st, A[k], B[k], B[k + 1], na, nb, nb1, ca, cb, cb1)
+			_tri(st, A[k], B[k + 1], A[k + 1], na, nb1, na1, ca, cb1, ca1)
+		for k in TOP_STEPS:
+			var q: Array = []
+			for c in [[A[m - 1], backs[i], k], [B[m - 1], backs[i + 1], k], [B[m - 1], backs[i + 1], k + 1], [A[m - 1], backs[i], k + 1]]:
+				var v: Vector3 = c[0].lerp(c[1], float(c[2]) / TOP_STEPS)
+				var deep := clampf((Vector2(v.x, v.y) - p1).dot(om) / back_d, 0.0, 1.0)
+				if c[2] > 0:
+					v.z = nose_h + CUSHION_EDGE + rise * _bulge(deep)
+				var slope := 3.0 * pow(1.0 - deep, 2.0) * rise / back_d
+				q.append([v, Vector3(-om.x * slope, -om.y * slope, 1.0).normalized()])
+			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
+			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])
 	# close the ends where the facings meet the pocket
 	for e in [0, n - 1]:
 		var outline: Array = rings[e] + [backs[e], Vector3(backs[e].x, backs[e].y, 0.0)]

@@ -304,9 +304,12 @@ func _material_for(name: String) -> Material:
 		"BS_Pedestal":
 			return TableBuilder.shell(4)
 		"BS_Pocket":
+			return TableBuilder.liner_material()
+		"BS_Collar":
 			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.012, 0.012, 0.012)
-			m.roughness = 0.7
+			m.albedo_color = Color(0.035, 0.034, 0.034)
+			m.roughness = 0.75
+			m.metallic_specular = 0.3
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			return m
 		"BS_Diamond":

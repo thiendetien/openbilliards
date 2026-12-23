@@ -18,7 +18,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = tint * texture(weave, UV / repeat_m).r;
-	ALBEDO *= cue_light(at);
+	ALBEDO *= COLOR.r * cue_light(at);      // vertex colour: the shaded front of the cushions
 	ROUGHNESS = 1.0;
 	// The engine's area light breaks down where a face looks straight at the eye and
 	// leaves a speck there: keep the normal a hair off that direction.
