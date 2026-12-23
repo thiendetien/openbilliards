@@ -1124,7 +1124,10 @@ func _cam_goal() -> Transform3D:
 			pitch = maxf(pitch, butt + 0.045)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
-		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.95)
+		# zoomed in (aim_back < EYE_BACK narrows the lens), the view centre slides
+		# from just ahead of the cue ball onto the ball itself, along the cue line
+		var near: float = clamp((EYE_BACK - aim_back) / (EYE_BACK - 0.45), 0.0, 1.0) if addressing else 0.0
+		var look_k := c + d * back * 0.06 * (1.0 - near) + Vector3(0, 0, ball_r * lerpf(0.95, 0.0, near))
 		if not addressing:
 			var ahead := look_k - eye_k
 			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)
@@ -1208,10 +1211,9 @@ func _on_fingers(ev: InputEvent) -> void:
 	var apart: float = _fingers[k[0]].distance_to(_fingers[k[1]])
 	if apart > 40.0:
 		_zoom(was[k[0]].distance_to(was[k[1]]) / apart)
-	if aim_view and state == State.AIM:
-		look_yaw -= ev.relative.x * 0.002
-		look_pitch = clamp(look_pitch + ev.relative.y * 0.0015, -0.3, 1.2)
-	elif not aim_view:
+	if aim_view:
+		_look_ahead()   # behind the cue a pinch only zooms, straight down the cue line
+	else:
 		cam_yaw -= ev.relative.x * 0.002
 		cam_pitch = clamp(cam_pitch + ev.relative.y * 0.0015, 0.15, 1.5)
 
