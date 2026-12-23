@@ -39,6 +39,10 @@ func _ready() -> void:
 	main.hud_layer.add_child(_card)
 
 
+func speaking() -> bool:
+	return _card != null and _card.visible
+
+
 func start(_id: String) -> void:
 	drill = LESSON
 	attempt = 0

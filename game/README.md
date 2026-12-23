@@ -102,7 +102,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 - Icon dưới trái: menu, toàn bàn, xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
 
 Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ. Test thao tác: `godot --path game --script res://tests/touch_test.gd -- --device=ipad --mode=practice` (và `--device=iphone`).
-Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay, lăn chuột thay chụm hai ngón, cài đặt lưu riêng.
+Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay (cửa sổ iPhone phóng giao diện 1,35 lần như máy thật, `UiKit.fit_phone`), lăn chuột thay chụm hai ngón, cài đặt lưu riêng.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),

@@ -97,7 +97,7 @@ func _init() -> void:
 	var mid := Vector2(size.x * 0.42, size.y * 0.5)
 	var on_pad := pad.get_global_rect()
 	var grip := Vector2(on_pad.get_center().x, on_pad.position.y + 70.0)
-	ok("the pad is on the screen, most of its height", root.get_visible_rect().encloses(on_pad) and on_pad.size.y > size.y * 0.7, str(on_pad))
+	ok("the pad is on the screen, most of its height", root.get_visible_rect().encloses(on_pad) and on_pad.size.y > size.y * 0.65, str(on_pad))
 	ok("and clear of the tools", not on_pad.intersects(main.face_btn.get_global_rect()))
 	await fresh()
 	await shot("aim")

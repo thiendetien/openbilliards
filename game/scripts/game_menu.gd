@@ -61,6 +61,7 @@ func home() -> void:
 	v.offset_left = maxf(64.0, UiKit.safe_inset().x + 16.0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	side.add_child(v)
+	_fit.call_deferred(v)
 	v.add_child(UiKit.label("Bida Sim", 88, UiKit.IVORY, UiKit.TITLE))
 	v.add_child(_gap(14))
 	var first := UiKit.primary("Đấu với máy", versus)
@@ -408,6 +409,7 @@ func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back
 	if narrow:
 		v.custom_minimum_size.x = 340
 	panel.add_child(v)
+	_fit.call_deferred(row, slate)
 	var head := UiKit.hbox(40)
 	v.add_child(head)
 	var l := UiKit.label(title, 54, UiKit.IVORY, UiKit.TITLE)
@@ -418,6 +420,28 @@ func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(b)
 	return v
+
+
+## Shrinks a screen that is higher or wider than the display (a phone), and no more than
+## it takes. `slate`: its panel, which must stay clear of the notch all the same.
+func _fit(c: Control, slate: StyleBoxFlat = null) -> void:
+	if not is_instance_valid(c) or not c.is_inside_tree():
+		return
+	var room := c.get_viewport_rect().size
+	var edge := 0.0 if slate else 20.0   # a sheet has its own margins
+	room.y -= 2.0 * edge
+	var need := c.get_combined_minimum_size()
+	var s := minf(room.y / maxf(need.y, 1.0), room.x / maxf(need.x, 1.0))
+	if s >= 1.0:
+		return
+	if slate:
+		slate.content_margin_left = maxf(64.0, UiKit.safe_inset().x / s + 16.0)
+		s = minf(s, room.x / c.get_combined_minimum_size().x)
+	c.anchor_right = 0.0
+	c.anchor_bottom = 0.0
+	c.scale = Vector2(s, s)
+	c.position.y = edge
+	c.size = Vector2(c.get_combined_minimum_size().x, room.y / s)
 
 
 func _heading(text: String) -> Label:

@@ -102,6 +102,10 @@ func start(id: String) -> void:
 	main.ui.announce(drill["name"], drill["about"], false, 6.0)
 
 
+func scoring() -> bool:
+	return _panel != null and _panel.visible
+
+
 func stop() -> void:
 	drill = {}
 	_turn += 1

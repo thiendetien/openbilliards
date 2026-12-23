@@ -186,6 +186,10 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("device"):
 		_pretend(args["device"])
+	if OS.has_feature("mobile"):
+		UiKit.fit_phone(get_window(), DisplayServer.screen_get_size())
+	elif GameSettings.pretend != "":
+		UiKit.fit_phone(get_window(), DEVICES[GameSettings.pretend][0])
 
 	cam_yaw = float(args.get("yaw", str(cam_yaw)))
 	cam_pitch = float(args.get("pitch", str(cam_pitch)))
@@ -578,7 +582,7 @@ func _build_hud() -> void:
 		spin_box.offset_top = -118
 		spin_box.offset_bottom = -118
 		spin_widget.custom_minimum_size = Vector2(300, 300)
-		elev_slider.custom_minimum_size = Vector2(90, 330)
+		elev_slider.custom_minimum_size = Vector2(90, 330 if UiKit.zoom < 1.2 else 265)   # below the scoreboard
 		_open_sheet(null)
 
 	# above the left tools: what the rules allow right now
@@ -597,7 +601,7 @@ func _build_hud() -> void:
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
-	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 240)
+	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 240 if UiKit.zoom < 1.2 else 200)
 	placed_btn.theme = UiKit.theme()
 	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	placed_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -923,6 +927,9 @@ func _process(delta: float) -> void:
 
 ## The status plate: as small as its text, away when there is none.
 func _say(text: String) -> void:
+	if touch_ui and tutorial.speaking():   # it says the same, in the same place
+		text = ""
+	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or drills.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
 	hud.reset_size()   # every frame: a wrapped label knows its height one frame late
 	if text == hud.text:
@@ -1124,7 +1131,7 @@ func _mode_hint() -> String:
 	if state == State.PLACE:
 		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
 		if touch_ui:
-			return "Đặt bi cái (%s): kéo bi để dời, vuốt chỗ khác để xoay nhìn" % where
+			return ("Đặt bi cái sau vạch đầu bàn\n" if hand == Hand.KITCHEN else "") + "Kéo bi để dời, vuốt chỗ khác để xoay"
 		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
 	if state == State.EDIT:
 		return "Kéo bi để xếp"

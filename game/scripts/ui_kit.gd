@@ -23,6 +23,7 @@ const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 
 static var _theme: Theme
 static var touch := false        # fingers: nothing to press is under 56 high (45 pt on an iPad)
+static var zoom := 1.0          # a phone: everything this much bigger than on a tablet or a PC
 static var fake_inset := Vector2.ZERO   # to look at a notch on a PC
 
 
@@ -79,13 +80,21 @@ static func plate(pad := 16) -> StyleBoxFlat:
 ## canvas units. Both sides alike: the phone can be held either way round.
 static func safe_inset() -> Vector2:
 	if fake_inset != Vector2.ZERO or not OS.has_feature("mobile"):
-		return fake_inset
+		return fake_inset / zoom
 	var screen := Vector2(DisplayServer.screen_get_size())
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	if screen.y <= 0.0 or not safe.has_area():
 		return Vector2.ZERO
 	var unit := maxf(720.0 / screen.y, 1280.0 / screen.x)      # stretch: canvas_items, expand
-	return Vector2(maxf(safe.position.x, screen.x - safe.end.x), maxf(screen.y - safe.end.y, 0.0)) * unit
+	return Vector2(maxf(safe.position.x, screen.x - safe.end.x), maxf(screen.y - safe.end.y, 0.0)) * unit / zoom
+
+
+## A phone is half as high as a tablet and held as far away: draw everything bigger on it,
+## as long as the tools still fit side by side.
+static func fit_phone(window: Window, screen: Vector2) -> void:
+	var shape := maxf(screen.x, screen.y) / maxf(minf(screen.x, screen.y), 1.0)
+	zoom = clampf(720.0 * shape / 1150.0, 1.0, 1.35) if shape > 1.7 else 1.0
+	window.content_scale_factor = zoom
 
 
 static func theme() -> Theme:
