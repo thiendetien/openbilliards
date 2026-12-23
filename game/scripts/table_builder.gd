@@ -168,7 +168,7 @@ static func _mouth(c: Vector2) -> Vector2:
 ## across the mouth, as slates are cut, and passes under their feet.
 static func _rim(c: Vector2, r: float, out: Vector2) -> float:
 	var a := out.angle_to(_mouth(c))
-	var across := r / (r + (0.010 if absf(c.y) < 0.3 else 0.003))
+	var across := r / (r + (0.010 if absf(c.y) < 0.3 else 0.0075))
 	return r / pow(pow(absf(cos(a)), 2.6) + pow(absf(sin(a)) * across, 2.6), 1.0 / 2.6)
 
 
@@ -179,18 +179,36 @@ static func _lip(st: SurfaceTool, c: Vector2, r: float, bed: Vector2) -> void:
 	const SIDES := 96
 	const STEPS := 5
 	var mouth := _mouth(c)
-	var at := func(i: int, k: int) -> Array:   # point, normal
+	var at := func(i: float, k: int) -> Array:   # point, normal
 		var out := Vector2.from_angle(TAU * i / SIDES)
 		var a := PI * 0.5 * mini(k, STEPS) / STEPS
 		var wide := lerpf(POCKET_LIP, 0.0012, smoothstep(PI / 6.0, PI / 3.0, absf(out.angle_to(mouth))))
-		var p := c + out * (_rim(c, r, out) - wide * sin(a))
+		var p := (c + out * (_rim(c, r, out) - wide * sin(a))).clamp(-bed, bed)
 		return [Vector3(p.x, p.y, -wide * (1.0 - cos(a)) if k <= STEPS else -CLOTH_DROP), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
+	var on_bed := func(i: float) -> bool:
+		var out := Vector2.from_angle(TAU * i / SIDES)
+		var p := c + out * _rim(c, r, out)
+		return absf(p.x) < bed.x and absf(p.y) < bed.y
 	for i in SIDES:
-		var mid := c + Vector2.from_angle(TAU * (i + 0.5) / SIDES) * r
-		if absf(mid.x) > bed.x or absf(mid.y) > bed.y:
+		var i0 := float(i)
+		var i1 := i + 1.0
+		if not on_bed.call(i0) and not on_bed.call(i1):
 			continue
+		if on_bed.call(i0) != on_bed.call(i1):   # stop where the edge of the bed does
+			var yes := i0 if on_bed.call(i0) else i1
+			var no := i1 if on_bed.call(i0) else i0
+			for n in 12:
+				var half := (yes + no) * 0.5
+				if on_bed.call(half):
+					yes = half
+				else:
+					no = half
+			if on_bed.call(i0):
+				i1 = yes
+			else:
+				i0 = yes
 		for k in STEPS + 1:
-			var q := [at.call(i, k), at.call(i + 1, k), at.call(i + 1, k + 1), at.call(i, k + 1)]
+			var q := [at.call(i0, k), at.call(i1, k), at.call(i1, k + 1), at.call(i0, k + 1)]
 			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
 			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])
 
@@ -281,8 +299,8 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	var wst := SurfaceTool.new()   # inside the pockets the bed is as black and as deep as the liners
 	wst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	wst.set_smooth_group(-1)
-	var bx := inner_w * 0.5 + 0.004
-	var by := inner_l * 0.5 + 0.004
+	var bx := w * 0.5 + FACING_END   # no farther than the ends of the cushions, or its corners show
+	var by := l * 0.5 + FACING_END
 	_extrude(bst, _cut(_rect_poly(-bx, -by, bx, by), bed_holes), -0.17, 0.0, wst)
 	_commit(bst, parent, _cloth)
 	var lip := SurfaceTool.new()
@@ -604,10 +622,16 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 				q.append([v, Vector3(-om.x * slope, -om.y * slope, 1.0).normalized()])
 			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
 			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])
-	# close the ends where the facings meet the pocket
+	# close the ends where they meet the casting, with a wall that runs back inside the
+	# rubber: anything past the end itself shows in the pocket
 	for e in [0, n - 1]:
-		var outline: Array = rings[e] + [backs[e], Vector3(backs[e].x, backs[e].y, 0.0)]
-		var along: Vector2 = (P[0] - P[1]) if e == 0 else (P[n - 1] - P[n - 2])
-		var nc := Vector3(along.x, along.y, 0.0).normalized()
-		for k in range(1, outline.size() - 1):
-			_tri(st, outline[0], outline[k], outline[k + 1], nc, nc, nc)
+		var inward := om.orthogonal()
+		if inward.dot(P[n / 2] - P[e]) < 0.0:
+			inward = -inward
+		var nc := Vector3(om.x, om.y, 0.0)
+		for k in m - 1:
+			var q: Array[Vector3] = [rings[e][k], rings[e][k + 1]]
+			for v: Vector3 in [q[1], q[0]]:
+				q.append(v + Vector3(inward.x, inward.y, 0.0) * 0.03)
+			_tri(st, q[0], q[1], q[2], nc, nc, nc)
+			_tri(st, q[0], q[2], q[3], nc, nc, nc)
