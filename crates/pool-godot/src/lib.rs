@@ -24,6 +24,7 @@ mod pocket_fall;
 mod preview;
 mod rack;
 mod sound;
+mod turning;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -87,6 +88,7 @@ pub struct PoolSim {
     cue: cues::Cue,
     record: Option<ShotRecord>,
     sampler: Option<Sampler>,
+    turning: Option<turning::Turning>,
     /// The potted balls of that shot on their way down.
     falls: Vec<pocket_fall::Fall>,
     /// Balls turning on the spot at the end, and when everything else is over [s].
@@ -183,6 +185,7 @@ impl IRefCounted for PoolSim {
             cue: cues::Cue::Play,
             record: None,
             sampler: None,
+            turning: None,
             falls: Vec::new(),
             last_spins: (Vec::new(), 0.0),
             scratch: Vec::new(),
@@ -379,12 +382,11 @@ impl PoolSim {
     /// Sample the last shot at time t [s] (flat layout), up to show_until.
     #[func]
     fn sample(&mut self, t: f64) -> PackedFloat64Array {
-        let Some(sampler) = &self.sampler else {
+        let (Some(sampler), Some(turning)) = (&self.sampler, &self.turning) else {
             return self.rest_samples();
         };
         sampler.sample_at(t, &mut self.scratch);
         let mut out = Vec::with_capacity(self.scratch.len() * FLOATS_PER_BALL);
-        let mut then = Vec::new();
         for s in &self.scratch {
             if s.motion == MotionState::Pocketed {
                 if let Some((p, q)) = self.falls.iter().find(|f| f.ball == s.id).and_then(|f| f.at(t)) {
@@ -392,11 +394,8 @@ impl PoolSim {
                     continue;
                 }
             }
-            let mut q = s.orient;
-            if let Some(spin) = self.last_spins.0.iter().find(|l| l.ball == s.id && l.moment(t) != t) {
-                sampler.sample_at(spin.moment(t), &mut then);
-                q = then.iter().find(|b| b.id == s.id).map_or(q, |b| b.orient);
-            }
+            let last = self.last_spins.0.iter().find(|l| l.ball == s.id);
+            let q = turning.at(s.id, last.map_or(t, |l| l.moment(t)));
             out.extend_from_slice(&[
                 s.pos.x, s.pos.y, s.pos.z, q.w, q.x, q.y, q.z,
                 motion_code(s.motion),
@@ -564,7 +563,11 @@ impl PoolSim {
     /// The shot that duration, sample and the rest speak of.
     fn show(&mut self, record: Option<ShotRecord>) {
         self.sampler = record.as_ref().map(ShotRecord::sampler);
-        self.falls = record.iter().zip(&self.sampler).flat_map(|(r, s)| pocket_fall::falls(r, s)).collect();
+        self.turning = record.as_ref().map(turning::Turning::new);
+        self.falls = match (&record, &self.sampler, &self.turning) {
+            (Some(r), Some(s), Some(q)) => pocket_fall::falls(r, s, q),
+            _ => Vec::new(),
+        };
         self.last_spins = record.as_ref().map_or((Vec::new(), 0.0), last_spin::find);
         self.record = record;
     }
@@ -671,7 +674,7 @@ mod tests {
                 let s = ShotParams { v0, phi, theta: 0.02, a: 0.0, b: 0.0, seed: 1 };
                 let rec = simulate(&sys, &s, &kit.options).unwrap();
                 let sampler = rec.sampler();
-                for f in pocket_fall::falls(&rec, &sampler) {
+                for f in pocket_fall::falls(&rec, &sampler, &turning::Turning::new(&rec)) {
                     seen += 1;
                     let start = rec.events.iter().find(|e| matches!(e.kind, EventKind::BallPocket { .. })).unwrap().t;
                     let took = f.end() - start;

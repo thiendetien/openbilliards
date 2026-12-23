@@ -7,6 +7,8 @@
 
 use pool_core::{BallId, BallSample, EventKind, MotionState, Quat, Sampler, ShotRecord, Vec3, G};
 
+use crate::turning::Turning;
+
 /// The bottom of the pocket liners in the table model [m]; a ball sinks through it.
 const FLOOR: f64 = -0.155;
 const DT: f64 = 0.001;
@@ -72,7 +74,7 @@ fn spin(a: Quat, b: Quat, dt: f64) -> Vec3 {
     )
 }
 
-pub fn falls(record: &ShotRecord, sampler: &Sampler) -> Vec<Fall> {
+pub fn falls(record: &ShotRecord, sampler: &Sampler, turning: &Turning) -> Vec<Fall> {
     let start = &record.initial;
     let mut seen: Vec<BallSample> = Vec::new();
     let mut out = Vec::new();
@@ -83,7 +85,7 @@ pub fn falls(record: &ShotRecord, sampler: &Sampler) -> Vec<Fall> {
         // the kernel parks the ball at once, so its motion is read just before that
         let mut before = |dt: f64| {
             sampler.sample_at(e.t - dt, &mut seen);
-            seen.iter().find(|s| s.id == ball).filter(|s| s.motion != MotionState::Pocketed).map(|s| (s.pos, s.orient))
+            seen.iter().find(|s| s.id == ball).filter(|s| s.motion != MotionState::Pocketed).map(|s| (s.pos, turning.at(ball, e.t - dt)))
         };
         let (near, far) = (1e-6, 1e-3);
         let (Some(a), Some(z)) = (before(far), before(near)) else { continue };
