@@ -18,9 +18,10 @@ const RAIL_WIDTH := 0.125       # wood rail cap, behind the cushion [m]
 const CUSHION_DEPTH := 0.048    # cushion rubber, nose to rail [m]
 const CUSHION_TOP_EXTRA := 0.006
 const CUSHION_EDGE := 0.0015     # how far the cloth is rounded over the nose [m]
-const CUSHION_UNDERCUT := 0.015 # its foot stands this far back: the front leans over the bed [m]
-const CORNER_CUT := 0.007       # how far the foot of a corner pocket facing stands back [m]
-const FRONT_SHADE := 0.5        # the rail front, turned to the floor, against the top
+const CUSHION_UNDERCUT := 0.022 # its foot stands this far back: the front leans over the bed [m]
+const CORNER_CUT := 0.006       # how far the foot of a corner pocket facing stands back [m]
+const SIDE_CUT := 0.003         # and of a side pocket facing
+const FRONT_SHADE := 0.55       # the rail front, turned to the floor, against the top
 const FACING_STEPS := 8         # pieces along a pocket facing
 const TOP_STEPS := 5            # pieces across the top of a cushion
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
@@ -157,20 +158,25 @@ static func _circle_poly(c: Vector2, r: float, sides := 48) -> PackedVector2Arra
 	return pts
 
 
-## The cloth rolling over the rounded edge of a pocket, where the bed reaches it.
+## The cloth rolling over the rounded edge of a pocket, where the bed reaches it. The
+## roll gets thinner towards the facings, or its ends stick out beside them as horns.
+## At the side pockets the cloth goes on down the slate: there one sees under the facings.
 static func _lip(st: SurfaceTool, c: Vector2, r: float, bed: Vector2) -> void:
 	const SIDES := 96
 	const STEPS := 5
+	var side := absf(c.y) < 0.3
+	var mouth := Vector2(-signf(c.x), 0.0) if side else Vector2(-signf(c.x), -signf(c.y)).normalized()
 	var at := func(i: int, k: int) -> Array:   # point, normal
 		var out := Vector2.from_angle(TAU * i / SIDES)
-		var a := PI * 0.5 * k / STEPS
-		var p := c + out * (r - POCKET_LIP * sin(a))
-		return [Vector3(p.x, p.y, -POCKET_LIP * (1.0 - cos(a))), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
+		var a := PI * 0.5 * mini(k, STEPS) / STEPS
+		var wide := lerpf(POCKET_LIP, 0.0012, smoothstep(PI / 6.0, PI / 3.0, absf(out.angle_to(mouth))))
+		var p := c + out * (r - wide * sin(a))
+		return [Vector3(p.x, p.y, -wide * (1.0 - cos(a)) if k <= STEPS else -0.02), Vector3(-out.x * sin(a), -out.y * sin(a), cos(a))]
 	for i in SIDES:
 		var mid := c + Vector2.from_angle(TAU * (i + 0.5) / SIDES) * r
 		if absf(mid.x) > bed.x or absf(mid.y) > bed.y:
 			continue
-		for k in STEPS:
+		for k in STEPS + (1 if side else 0):
 			var q := [at.call(i, k), at.call(i + 1, k), at.call(i + 1, k + 1), at.call(i, k + 1)]
 			_tri(st, q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1])
 			_tri(st, q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1])
@@ -464,13 +470,16 @@ static func _feet(P: Array[Vector2], p1: Vector2, om: Vector2) -> Array[Vector2]
 		var a := P[0] if near else P[n - 2]
 		var f := ((P[1] if near else P[n - 1]) - a).normalized()
 		var fo := Vector2(f.y, -f.x)
-		var back := CORNER_CUT if absf(fo.dot(om)) > 0.4 else 0.0
+		var back := CORNER_CUT if absf(fo.dot(om)) > 0.4 else SIDE_CUT
 		var on_rail := (P[i] - p1).dot(om) < 1e-5
 		var v := P[i] + (om * CUSHION_UNDERCUT if on_rail else fo * back)
 		if (v - p1).dot(om) < CUSHION_UNDERCUT - 1e-6 or (v - a).dot(fo) < back - 1e-6:
 			var corner: Variant = Geometry2D.line_intersects_line(p1 + om * CUSHION_UNDERCUT, om.orthogonal(), a + fo * back, f)
 			if corner != null:
 				v = corner
+		var past := (v - p1).dot(om) - (CUSHION_DEPTH + 0.004)
+		if past > 0.0:
+			v -= f * (past / f.dot(om))       # ends at the rail's back line
 		feet.append(v)
 	return feet
 
@@ -526,9 +535,6 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 	for i in n:
 		var t := (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
 		var o := Vector2(t.y, -t.x)            # away from the playing area
-		# towards the pocket the cloth of a facing follows the bed over the slate's edge
-		var end := mini(i, n - 1 - i)
-		var drop := POCKET_LIP * (1.0 - smoothstep(0.0, 1.0, float(end) / FACING_STEPS)) if end < FACING_STEPS else 0.0
 		var ring: Array[Vector3] = []
 		for pr in pts:
 			var v: Vector2 = P[i] + o * pr.x if pr.y > 0.0 else feet[i]
@@ -536,7 +542,7 @@ static func _sweep_chain(st: SurfaceTool, chain: Dictionary, nose_h: float, back
 			if deep > back_d:
 				v -= om * (deep - back_d)          # never behind the rail's back line
 			var up := rise * _bulge(clampf(deep / back_d, 0.0, 1.0)) if pr.y > nose_h else 0.0
-			ring.append(Vector3(v.x, v.y, pr.y + up if pr.y > 0.0 else -drop))
+			ring.append(Vector3(v.x, v.y, pr.y + up if pr.y > 0.0 else 0.0))
 		rings.append(ring)
 		outs.append(o)
 		var f := Vector2(ring[m - 1].x, ring[m - 1].y)

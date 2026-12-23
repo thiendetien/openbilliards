@@ -110,6 +110,31 @@ impl Drop for Thinking {
     }
 }
 
+/// The table of the game: a tournament 9-ft with pockets of 4.25 in (corners) and
+/// 5 in (sides), measured where the lines of rail and facing meet. Mouths, cushion
+/// tips and shelves were measured on pictures of a reference table (three views solved
+/// together, 1 px off on average); the facing angles are the usual factory cuts.
+/// `pool_core` takes the mouths between its jaw arcs, hence the odd numbers.
+fn tournament_table(old: &pool_core::Table) -> pool_core::Table {
+    use pool_core::table::PocketTableSpec;
+    let spec = PocketTableSpec {
+        corner_mouth: 0.11226,
+        side_mouth: 0.13203,
+        corner_facing_deviation_deg: 6.0,
+        side_facing_deviation_deg: 10.0,
+        corner_jaw_radius: 0.0086,
+        side_jaw_radius: 0.003,
+        corner_pocket_depth: 0.0272,
+        corner_pocket_radius: 0.0452,
+        side_pocket_depth: 0.065,
+        side_pocket_radius: 0.058,
+        ..PocketTableSpec::diamond_proam_9ft()
+    };
+    let mut table = pool_core::Table::from_pocket_spec(&spec, pool_core::BallParams::default().r);
+    table.cushion_response = old.cushion_response.clone();
+    table
+}
+
 /// Everything a table is played with. The cushions are the ones the catalog
 /// measured for that table: the catalog's own default is an older model, kept
 /// there only so that old replays still work, and it banks far too long.
@@ -128,6 +153,9 @@ fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimE
     // Its rolling resistance is the middle of two readings, 0.0086 at a crawl and
     // 0.012 at walking pace. Most rolls are decided at the faster one.
     kit.cloth.u_r = 0.012;
+    if table_id == "pool_pro_9ft" {
+        kit.table = tournament_table(&kit.table);
+    }
     // The kernel drops a ball when its centre passes the pocket circle, as if the slate
     // ended in a blade. A real edge is rounded: past the start of the curve nothing
     // holds the ball.

@@ -25,7 +25,7 @@ import math
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")   # pool_pro_9ft (4.5 in pockets)
+GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")   # tournament_table() in crates/pool-godot/src/lib.rs
 OUT = os.path.join(ROOT, "game", "assets", "table", "table_modern.glb")
 
 # must match game/scripts/table_builder.gd
@@ -41,7 +41,8 @@ BODY_BOTTOM = -0.185     # apron bottom below the cloth (measured)
 FLOOR_Z = -0.72         # bed is at z = 0 (cloth height measured on the reference: 0.717 m)
 CAST_CORNER = 0.115     # casting reaches this far into the rail from the cushion-back corner
 COLLAR_W = 0.014        # rubber collar round a pocket: width on the casting, height above it
-COLLAR_H = 0.008
+COLLAR_H = 0.005
+CORNER_ROOM = 0.0085    # corner liners stand this far outside the drop: the facings lean back that much
 CAST_SIDE = 0.095       # half-length of the side castings
 
 
@@ -231,12 +232,66 @@ def hexa(name, bot, top, mat):
     return ob
 
 
+def collar_ring(cx, cy, r, ix, iy, z0, mat):
+    """Rubber collar swept round the back of a pocket, from cushion to cushion. It
+    starts level with the casting and swells towards the back of the pocket."""
+    corner = abs(cy) > 0.5
+    sx, sy = math.copysign(1, cx), math.copysign(1, cy) if corner else 1
+    out = (sx / math.sqrt(2), sy / math.sqrt(2)) if corner else (sx, 0.0)
+    perp = (-out[1], out[0])
+    profile = [(-0.0006, None), (-0.0006, 0.5), (0.0012, 0.85), (0.004, 1.0), (0.008, 0.95), (0.0115, 0.65), (COLLAR_W, 0.0), (COLLAR_W, None)]
+    rows = []
+    for w, h in profile:
+        rad = r + w
+        u0 = (ix - abs(cx)) * math.sqrt(2) - rad if corner else ix - abs(cx)     # where the cushions' back line cuts it
+        u0 -= 0.002                       # over the ends of the cushions, no nick between
+        path = [(u0, -rad)] + [(rad * math.sin(math.pi * i / 48), -rad * math.cos(math.pi * i / 48)) for i in range(49)] + [(u0, rad)]
+        row = []
+        for u, v in path:
+            t = min(max((u + 0.01) / (r + 0.01), 0.0), 1.0)
+            swell = 0.12 + 0.88 * t * t * (3 - 2 * t)
+            z = z0 - 0.004 if h is None else z0 + 0.0009 + COLLAR_H * h * swell
+            row.append((cx + out[0] * u + perp[0] * v, cy + out[1] * u + perp[1] * v, z))
+        rows.append(row)
+    n = len(rows[0])
+    faces = [(a * n + i, a * n + i + 1, (a + 1) * n + i + 1, (a + 1) * n + i) for a in range(len(rows) - 1) for i in range(n - 1)]
+    me = bpy.data.meshes.new("Collar")
+    me.from_pydata([p for row in rows for p in row], [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    top = max(bm.faces, key=lambda f: f.calc_center_median().z)
+    top.normal_update()
+    if top.normal.z < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("Collar", me)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def keep_sharp(ob, seams, angle=50):
+    """Weights for bevel(): every edge sharper than `angle`, except those on a seam
+    (axis, distance), where two parts of the cap butt together: rounding those
+    leaves a nick beside the cushion."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    layer = bm.edges.layers.float.new("bevel_weight_edge")
+    for e in bm.edges:
+        on_seam = any(all(abs(abs(v.co[axis]) - at) < 1e-5 for v in e.verts) for axis, at in seams)
+        if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > math.radians(angle) and not on_seam:
+            e[layer] = 1.0
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
 def bevel(ob, width, segments=2, angle=50):
     """Small rounded edges that catch the light (angle-limited, applied)."""
     m = ob.modifiers.new("bevel", "BEVEL")
     m.width = width
     m.segments = segments
-    m.limit_method = "ANGLE"
+    m.limit_method = "WEIGHT" if "bevel_weight_edge" in ob.data.attributes else "ANGLE"
     m.angle_limit = math.radians(angle)
     m.harden_normals = True
     bpy.context.view_layer.objects.active = ob
@@ -299,7 +354,7 @@ def main():
     rail_top = nose_h + CUSHION_TOP_EXTRA + 0.001
     ix, iy = w / 2 + CUSHION_DEPTH, l / 2 + CUSHION_DEPTH     # cushion back
     ox, oy = ix + RAIL_W, iy + RAIL_W                          # outer edge
-    pockets = [(p["center"]["x"], p["center"]["y"], p["radius"]) for p in t["pockets"]]
+    pockets = [(p["center"]["x"], p["center"]["y"], p["radius"] + (CORNER_ROOM if abs(p["center"]["y"]) > 0.5 else 0.0)) for p in t["pockets"]]
 
     m_rail = material("BS_Rail", (0.055, 0.055, 0.06), 0.38, 0.25)
     m_cast = material("BS_Casting", (0.80, 0.81, 0.83), 0.32, 0.85)
@@ -353,14 +408,7 @@ def main():
     castings.location.z += 0.0008
 
     # --- black rubber collar round the back of every pocket, on the casting ----
-    collars = []
-    for us, m in zip(u_sets, mouths):
-        ring = slab("Collar", hull_offset(us[0], COLLAR_W), rail_top - 0.004, rail_top + COLLAR_H, m_collar)
-        hole = slab("chole", hull(us[0]), -1.0, 1.0)
-        boolean(ring, hole, "DIFFERENCE")
-        remove(hole)
-        collars.append(ring)
-    collar = join(collars, "Collars")
+    collar = join([collar_ring(cx, cy, r, ix, iy, rail_top, m_collar) for cx, cy, r in pockets], "Collars")
 
     # --- polished metal strip round the table, under the edge of the cap ----
     trim = slab("Trim", rounded_rect(ox + 0.0025, oy + 0.0025, CORNER_R + 0.0025), rail_top - CAP_T - 0.007, rail_top - CAP_T + 0.003)
@@ -421,7 +469,7 @@ def main():
     one_material(cups_ob, m_pocket)
     # inside the play area the cloth bed covers the liners; anything above the
     # bed bottom there would poke through the cloth
-    clip = slab("clip", rect(-ix, -iy, ix, iy), -0.035, 1.0)
+    clip = slab("clip", rect(-ix + 0.001, -iy + 0.001, ix - 0.001, iy - 0.001), -0.035, 1.0)   # 1 mm in front of the casting, or the two flicker
     boolean(cups_ob, clip, "DIFFERENCE")
     remove(clip)
 
@@ -465,23 +513,13 @@ def main():
 
     for o in (cutter, region, hollow):
         remove(o)
-    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim), (collar, m_collar)):
+    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim)):
         one_material(o, mt)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045), (collar, 0.004)):
-        bevel(o, w, 5 if o in (trim, collar) else 2)
-    # the collar swells towards the back of the pocket and starts level with the
-    # casting where the cushions end: cut it there after the rounding, no blunt ends
-    for vert in collar.data.vertices:
-        x, y, z = vert.co
-        cx, cy, r = min(pockets, key=lambda k: math.dist(k[:2], (x, y)))
-        if abs(cy) > 0.5:
-            u = (math.copysign(x - cx, (x - cx) * cx) + math.copysign(y - cy, (y - cy) * cy)) / math.sqrt(2)
-        else:
-            u = math.copysign(x - cx, (x - cx) * cx)
-        s = min(max((u + 0.01) / (r + 0.01), 0.0), 1.0)
-        if z > rail_top + 0.0009:
-            vert.co.z = rail_top + 0.0009 + (z - rail_top - 0.0009) * (0.12 + 0.88 * s * s * (3 - 2 * s))
-    boolean(collar, inner, "DIFFERENCE")
+    seams = [(0, ix - CAST_CORNER), (1, iy - CAST_CORNER), (1, CAST_SIDE)]
+    for o in (cap, castings):
+        keep_sharp(o, seams)
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045)):
+        bevel(o, w, 5 if o == trim else 2)
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
     for o in (body, cups_ob, pedestal, collar):
