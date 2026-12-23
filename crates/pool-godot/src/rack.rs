@@ -30,7 +30,8 @@ impl Dice {
 
 /// Shuffle a fresh nine-ball rack (the 1 in front, the 9 in the middle, the 2 at the back) and
 /// set it down slightly off. Balls that touch keep touching: the rack moves whole.
-pub fn by_hand(sys: &mut SystemState, seed: u64) {
+/// `high`: the 9 stands on the foot spot instead of the 1, the rack two rows nearer the breaker.
+pub fn by_hand(sys: &mut SystemState, seed: u64, high: bool) {
     let mut dice = Dice(seed ^ 0x9_ba11);
     let at = |sys: &SystemState, id: u8| sys.balls.iter().position(|b| b.id.0 == id);
     let Some(apex) = at(sys, 1).map(|i| sys.balls[i].state.pos) else { return };
@@ -50,7 +51,8 @@ pub fn by_hand(sys: &mut SystemState, seed: u64) {
         sys.balls[loose[i]].state.pos = q;
         sys.balls[loose[j]].state.pos = p;
     }
-    let (dx, dy) = (dice.spread() * OFF_SPOT, dice.spread() * OFF_SPOT);
+    let up = at(sys, 9).filter(|_| high).map_or(0.0, |i| apex.y - sys.balls[i].state.pos.y);
+    let (dx, dy) = (dice.spread() * OFF_SPOT, dice.spread() * OFF_SPOT + up);
     let (sin, cos) = (dice.spread() * TURNED).sin_cos();
     for b in sys.balls.iter_mut().filter(|b| b.id.0 != 0) {
         let (x, y) = (b.state.pos.x - apex.x, b.state.pos.y - apex.y);
@@ -67,7 +69,7 @@ mod tests {
         let mut orders = std::collections::HashSet::new();
         for seed in 0..200 {
             let mut sys = SystemState::nine_ball_rack(seed);
-            by_hand(&mut sys, seed);
+            by_hand(&mut sys, seed, false);
             let mut row: Vec<(u8, f64)> = sys.balls.iter().filter(|b| b.id.0 != 0).map(|b| (b.id.0, b.state.pos.y)).collect();
             row.sort_by(|a, b| a.1.total_cmp(&b.1));
             assert_eq!((row[0].0, row[8].0), (1, 2));
@@ -76,5 +78,20 @@ mod tests {
             orders.insert(row.iter().map(|r| r.0).collect::<Vec<_>>());
         }
         assert!(orders.len() > 100, "only {} orders", orders.len());
+    }
+
+    #[test]
+    fn a_high_rack_has_the_nine_on_the_spot() {
+        for seed in 0..50 {
+            let fresh = SystemState::nine_ball_rack(seed);
+            let at = |sys: &SystemState, id: u8| sys.balls.iter().find(|b| b.id.0 == id).unwrap().state.pos;
+            let spot = at(&fresh, 1);
+            for (high, on_spot) in [(false, 1), (true, 9)] {
+                let mut sys = fresh.clone();
+                by_hand(&mut sys, seed, high);
+                let p = at(&sys, on_spot);
+                assert!((p.x - spot.x).hypot(p.y - spot.y) < 0.003, "ball {on_spot} at {p:?}");
+            }
+        }
     }
 }

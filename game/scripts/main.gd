@@ -242,6 +242,7 @@ const TABLE_ID := "pool_pro_9ft"
 
 
 func _new_rack(seed: int) -> void:
+	sim.rack_high(GameSettings.read("match/rack") == "high")
 	if not _use_ref():
 		var e: String = sim.new_rack_on(TABLE_ID, seed)
 		if e == "":

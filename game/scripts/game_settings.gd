@@ -19,6 +19,7 @@ const DEFAULTS := {
 	"table/cue": "ebony",
 	"game/taught": false,          # has been through the tutorial
 	"match/race": 5,
+	"match/rack": "low",           # low: the 1 on the foot spot | high: the 9
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",

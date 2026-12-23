@@ -91,6 +91,7 @@ func versus() -> void:
 	var v := _screen("Đấu với máy", home)
 	_choice(v, "Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))
 	_race_row(v)
+	_rack_row(v)
 	v.add_child(_gap(6))
 	v.add_child(UiKit.primary("Bắt đầu", func():
 		var level: int = GameSettings.read("match/ai_level")
@@ -113,6 +114,7 @@ func hotseat() -> void:
 		names.append(e)
 		_row(v, "Người %d" % (i + 1), e)
 	_race_row(v)
+	_rack_row(v)
 	v.add_child(_gap(6))
 	v.add_child(UiKit.primary("Bắt đầu", func():
 		var out := []
@@ -464,6 +466,10 @@ func _row(v: Container, title: String, c: Control) -> void:
 
 func _race_row(v: Container) -> void:
 	_choice(v, "Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n]))
+
+
+func _rack_row(v: Container) -> void:
+	_choice(v, "Xếp bi", "match/rack", [["low", "Thấp: bi 1 trên chấm"], ["high", "Cao: bi 9 trên chấm"]])
 
 
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].

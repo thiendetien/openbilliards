@@ -98,6 +98,8 @@ pub struct PoolSim {
     /// The table before each committed shot of this rack.
     past: Vec<SystemState>,
     shot_seed: u64,
+    /// The next racks go up with the 9 on the spot, not the 1.
+    high_rack: bool,
     thinking: Option<Thinking>,
     base: Base<RefCounted>,
 }
@@ -191,6 +193,7 @@ impl IRefCounted for PoolSim {
             played: None,
             past: Vec::new(),
             shot_seed: 0,
+            high_rack: false,
             thinking: None,
             base,
         }
@@ -204,12 +207,18 @@ impl PoolSim {
         GString::from(KERNEL_VERSION)
     }
 
+    /// Which ball stands on the foot spot from the next rack on: the 9 (high) or the 1.
+    #[func]
+    fn rack_high(&mut self, high: bool) {
+        self.high_rack = high;
+    }
+
     /// Fresh seeded 9-ball rack, set down by hand (rack.rs), cue ball 0 behind the
     /// head string. Same seed → bit-identical rack.
     #[func]
     fn new_rack(&mut self, seed: i64) {
         let mut s = SystemState::nine_ball_rack(seed as u64);
-        rack::by_hand(&mut s, seed as u64);
+        rack::by_hand(&mut s, seed as u64, self.high_rack);
         self.system = Some(s);
         self.options = SimOptions::realistic();
         self.forget_shots();
@@ -224,7 +233,7 @@ impl PoolSim {
         match equip(&table_id.to_string()) {
             Ok(r) => {
                 let mut s = r.nine_ball_rack(seed as u64);
-                rack::by_hand(&mut s, seed as u64);
+                rack::by_hand(&mut s, seed as u64, self.high_rack);
                 self.system = Some(s);
                 self.options = r.options;
                 self.forget_shots();
@@ -616,9 +625,9 @@ mod tests {
                     let kit = equip("pool_pro_9ft").unwrap();
                     let mut sys = kit.nine_ball_rack(seed);
                     if hand {
-                        rack::by_hand(&mut sys, seed);
+                        rack::by_hand(&mut sys, seed, false);
                         let mut again = kit.nine_ball_rack(seed);
-                        rack::by_hand(&mut again, seed);
+                        rack::by_hand(&mut again, seed, false);
                         assert_eq!(format!("{sys:?}"), format!("{again:?}"), "seeded");
                     }
                     let at = |id: u8| sys.balls.iter().find(|b| b.id.0 == id).unwrap().state.pos;
