@@ -225,10 +225,24 @@ func _init() -> void:
 	main._toggle_place()
 	await shot("place")
 	var cue: Vector2 = main._cue_pos()
+	for by in [Vector2(120, 0), Vector2(-150, -60), Vector2(40, 90), Vector2(0, -150)]:
+		await press(0, main.cam.unproject_position(main.ball_nodes[0].global_position) + Vector2(15, 10))
+		var off: Vector2 = main.cam.unproject_position(main.ball_nodes[0].global_position) - at[0]
+		await drag(0, by, 15)
+		await frames(20)
+		var miss: Vector2 = main.cam.unproject_position(main.ball_nodes[0].global_position) - at[0] - off
+		ok("the ball in hand stays under the finger, dragged %s" % by, miss.length() < 6.0, "%.0f px off" % miss.length())
+		await lift(0)
+		await frames(50)
+	ok("and it went somewhere", main._cue_pos().distance_to(cue) > 0.03)
+	var x: float = main._cue_pos().x
 	await press(0, main.cam.unproject_position(main.ball_nodes[0].global_position))
-	await drag(0, Vector2(60, 0))
+	await drag(0, Vector2(20.0 - at[0].x, 0), 15)
+	await frames(90)
+	ok("held at the edge of the screen it goes on to the rail", absf(main._cue_pos().x) > 0.6, "x %.2f from %.2f" % [main._cue_pos().x, x])
 	await lift(0)
-	ok("a finger on the ball in hand moves it", main._cue_pos().distance_to(cue) > 0.03)
+	await frames(50)
+	ok("then the view goes back behind it", absf(main.cam.unproject_position(main.ball_nodes[0].global_position).x - size.x * 0.5) < 40.0)
 	phi = main.phi
 	cue = main._cue_pos()
 	var steep: float = main.place_pitch

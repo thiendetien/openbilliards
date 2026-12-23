@@ -134,6 +134,8 @@ var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
 var _finger_way := Vector2.ZERO   # which way it has been moving, smoothed
 var _fingers := {}           # touch: finger → where it is on the table
 var _on_ball := false        # ball in hand: the finger came down on the cue ball and moves it
+var _grip := Vector2.ZERO    # from that finger to the middle of the ball [px]
+var _stand := Vector3.ZERO   # the view stays on this spot while a finger holds the ball
 const GRAB := 80.0           # that near its middle counts as on it [px]
 var place_pitch := PLACE_PITCH   # ball in hand: how steeply the player looks down on it
 const PLACE_PITCH := 0.38
@@ -883,6 +885,7 @@ func _process(delta: float) -> void:
 	_pace()
 	# seen from above, the lamp would hide the table
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
+	_carry_ball(delta)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	cam.fov = lerpf(cam.fov, _aim_fov() if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
@@ -1210,6 +1213,8 @@ func _cam_goal() -> Transform3D:
 		# run the view still rises and sinks there, but sideways the head turns.
 		var addressing := state == State.AIM or state == State.PLACE
 		var c := ball_nodes[0].position if addressing else _shot_center
+		if _holds_ball():
+			c = _stand
 		var yaw := phi + (look_yaw if addressing else 0.0)
 		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
 		var back := aim_back
@@ -1335,6 +1340,8 @@ func _finger_down(index: int, at: Vector2) -> void:
 	var ball: Vector3 = ball_nodes[0].global_position
 	var rim := cam.unproject_position(ball + cam.global_basis.x * ball_r)
 	var middle := cam.unproject_position(ball)
+	_grip = middle - at
+	_stand = ball_nodes[0].position
 	_on_ball = at.distance_to(middle) < maxf(GRAB, middle.distance_to(rim) * 1.5)
 
 
@@ -1374,16 +1381,13 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 	if not _at_the_cue():
 		if not _swiped:
 			return
-		if state == State.PLACE and _on_ball and not watching:
-			_place_at(_on_cloth(at))
+		if _holds_ball():
 			return
 		cam_yaw -= by.x * 0.004
 		cam_pitch = clampf((maxf(cam_pitch, 1.1) if state == State.PLACE else cam_pitch) + by.y * 0.003, 0.15, 1.5)
 		return
 	if state == State.PLACE:
-		if _on_ball:   # the view goes with the ball: move it by the drag
-			_push_ball(by * 1.5)
-		else:   # anywhere else: walk round it, look down on it or along the cloth
+		if not _on_ball:   # beside the ball (_carry_ball): walk round it, look down on it or along the cloth
 			phi -= by.x * 0.004
 			_tilt_place(by.y * 0.003)
 	elif state == State.PLAYBACK or state == State.WAIT:
@@ -1395,6 +1399,27 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 		phi -= by.x * 0.0025 * _finger_gain(by.x) * aim_sens * smoothstep(0.25, 0.5, along)
 		view_pitch = clamp(view_pitch + by.y * 0.003 * smoothstep(0.25, 0.5, 1.0 - along), 0.04, 1.45)
 		_aim_changed()
+
+
+func _holds_ball() -> bool:
+	return state == State.PLACE and _on_ball and not watching and not _pinched and _fingers.size() == 1
+
+
+## Keeps the ball in hand under the finger that holds it. The view stands still meanwhile,
+## or the ball would run away from the finger; near the edge of the screen it moves on.
+func _carry_ball(delta: float) -> void:
+	if not _holds_ball() or not _swiped:
+		return
+	var at: Vector2 = _fingers.values()[0]
+	if aim_view:
+		var u := at / get_viewport().get_visible_rect().size * 2.0 - Vector2.ONE   # -1..1 across the screen
+		var push := Vector2(signf(u.x) * smoothstep(0.76, 0.95, absf(u.x)), signf(u.y) * smoothstep(0.76, 0.95, absf(u.y)))
+		var right := Vector2.from_angle(phi - PI * 0.5)
+		var to := Vector2(_stand.x, _stand.y) + (right * push.x + right.orthogonal() * push.y) * 0.7 * delta
+		var lim := Vector2(table_len * 0.25, table_len * 0.5)
+		to = to.clamp(-lim, lim)
+		_stand = Vector3(to.x, to.y, _stand.z)
+	_place_at(_on_cloth(at + _grip))
 
 
 ## Behind the cue a pinch bends down over the ball or straightens up, straight along the
