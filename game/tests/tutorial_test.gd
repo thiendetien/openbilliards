@@ -52,23 +52,14 @@ func _init() -> void:
 	main.elev_btn.pressed.emit()
 	check("and only one at a time", main.elev_sheet.visible and not main.spin_widget.visible)
 	var back: float = main.aim_back
-	for f in [[0, Vector2(500, 300)], [1, Vector2(700, 300)]]:
-		var down := InputEventScreenTouch.new()
-		down.index = f[0]
-		down.position = f[1]
-		down.pressed = true
-		main._on_fingers(down)
-	var move := InputEventScreenDrag.new()
-	move.index = 1
-	move.position = Vector2(800, 300)
-	move.relative = Vector2(100, 0)
-	main._on_fingers(move)
+	main._finger_down(0, Vector2(500, 300))
 	check("touching the table puts the sheet away", not main.elev_sheet.visible)
+	main._finger_down(0, Vector2(500, 300))
+	main._finger_down(1, Vector2(700, 300))
+	main._finger_drag(1, Vector2(800, 300))
 	check("spreading two fingers zooms in", main.aim_back < back)
 	for i in 2:
-		var up := InputEventScreenTouch.new()
-		up.index = i
-		main._on_fingers(up)
+		main._finger_up(i)
 	check("the view goes back when they lift", main._fingers.is_empty() and main.look_yaw == 0.0)
 
 	main._aim_at_ball(1)

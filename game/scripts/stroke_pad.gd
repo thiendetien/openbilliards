@@ -13,6 +13,7 @@ extends Control
 
 signal pull_changed(pull_m: float)
 signal struck(speed_ms: float)
+signal taken                   # a hand has taken the cue
 
 const PX_TO_M := 0.0009         # pad/mouse pixels → cue travel [m]
 const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later)
@@ -34,10 +35,17 @@ const ADDRESS := 0.015          # the cue starts this far behind the ball [m]: a
                                 # forward push alone strikes, no backswing needed
 const RELEASE_MIN_V := 0.12     # letting go while pushing faster than this strikes
 const RELEASE_STALE_S := 0.08   # ...if the hand moved within this long
+const LEAST := 0.005            # "drag" style: a shorter pull is no shot [m]
 
 var sensitivity := 1.4          # player setting ([ and ] on PC)
 var fine := 1.0                 # 0.5 while Shift is held (soft, precise shots)
 var _active := false
+var _finger := -1               # touch: which one has the cue
+var ready_for := true:          # false: not the player's shot now
+	set(v):
+		if v != ready_for:
+			ready_for = v
+			queue_redraw()
 var _start_y := 0.0
 var _pull := 0.0
 var _samples: Array = []        # [time_s, pull_m]
@@ -54,9 +62,18 @@ func _now() -> float:
 	return Time.get_ticks_usec() / 1e6
 
 
+## On a touch screen any finger will do, also with another one resting on the table: the
+## mouse the system makes of a finger is only ever the first.
 func _gui_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-		if ev.pressed:
+	if ev is InputEventScreenTouch:
+		if ev.pressed and _finger < 0 and ready_for:
+			_finger = ev.index
+			begin_stroke(ev.position.y)
+		accept_event()
+	elif UiKit.touch:
+		return
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed and ready_for:
 			begin_stroke(ev.position.y)
 		else:
 			end_stroke()
@@ -66,11 +83,26 @@ func _gui_input(ev: InputEvent) -> void:
 		accept_event()
 
 
+## The finger that took the cue keeps it wherever it goes.
+func _input(ev: InputEvent) -> void:
+	if _finger < 0:
+		return
+	if ev is InputEventScreenDrag and ev.index == _finger:
+		move_stroke((get_global_transform_with_canvas().affine_inverse() * ev.position).y)
+	elif ev is InputEventScreenTouch and ev.index == _finger and not ev.pressed:
+		_finger = -1
+		if ev.canceled:   # taken by the system (a call, a swipe from the edge)
+			cancel()
+		else:
+			end_stroke()
+
+
 ## The stroke API (also driven by main.gd: S / left button + mouse on PC).
 ## The cue starts at the address position ADDRESS behind the ball.
 func begin_stroke(y: float) -> void:
+	taken.emit()
 	_active = true
-	_start_y = y - ADDRESS / PX_TO_M
+	_start_y = y - ADDRESS / _px_to_m()
 	_samples = [[_now(), ADDRESS]]
 	_set_pull(ADDRESS)
 
@@ -79,7 +111,7 @@ func begin_stroke(y: float) -> void:
 ## at the current hand speed); if it had stopped, the stroke is cancelled.
 func end_stroke() -> void:
 	if release_fires:
-		if _active and _pull > ADDRESS + 0.005:
+		if _active and _pull > ADDRESS + LEAST:
 			_strike(pull_speed(_pull))
 			return
 		_active = false
@@ -98,7 +130,7 @@ func end_stroke() -> void:
 func move_stroke(y: float) -> void:
 	if not _active:
 		return
-	var pull := (y - _start_y) * PX_TO_M
+	var pull := (y - _start_y) * _px_to_m()
 	var t := _now()
 	_samples.append([t, pull])
 	while _samples.size() > 2 and t - _samples[0][0] > WINDOW_S:
@@ -109,6 +141,12 @@ func move_stroke(y: float) -> void:
 		_strike(_forward_speed(t, pull))   # the tip reached the ball
 	else:
 		_set_pull(clamp(pull, 0.0, PULL_MAX))
+
+
+## Pushing, the hand's own speed counts, so a pixel is always the same length. Pulling and
+## letting go, all of the track is all of the backswing.
+func _px_to_m() -> float:
+	return (PULL_MAX - ADDRESS) / _track() if release_fires else PX_TO_M
 
 
 ## "drag" style power: longer pull = harder, eased so soft shots are easy.
@@ -176,32 +214,64 @@ func _set_pull(p: float) -> void:
 	queue_redraw()
 
 
+## How long the way of the tip is, drawn back all the way [px]: the drawn cue goes with
+## the finger.
+func _track() -> float:
+	return maxf(size.y * 0.62, 200.0)
+
+
+## How hard this pull strikes, 0..1 of the way.
+func _share() -> float:
+	return clampf((_pull - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
+
+
 func _draw() -> void:
-	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.80), 10), Rect2(Vector2.ZERO, size))
+	var idle := not ready_for
+	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.35 if idle else 0.78), 12), Rect2(Vector2.ZERO, size))
 	var x := size.x * 0.5
-	var top := 58.0
-	var foot := size.y - 48.0
-	draw_style_box(UiKit.box(Color(UiKit.WELL, 0.8), 14, Color.TRANSPARENT, 0), Rect2(x - 20, 18, 40, foot - 12))
-	for k in 5:   # marks every quarter of the backswing
-		var y := top + 6.0 + k * 0.25 * (foot - top) * 0.62
-		draw_line(Vector2(x - 32, y), Vector2(x - 24, y), UiKit.DIM, 2.0)
-		draw_line(Vector2(x + 24, y), Vector2(x + 32, y), UiKit.DIM, 2.0)
-	draw_circle(Vector2(x, top - 17), 16, UiKit.IVORY, true, -1, true)   # the cue ball, and the cue drawn back from it
-	var tip := top + 5.0 + _pull / PULL_MAX * (foot - top) * 0.62
-	var parts := [[0.0, 6.0, Color("4a90d0")], [6.0, 16.0, UiKit.IVORY], [16.0, 190.0, Color("dfbd8c")], [190.0, 198.0, UiKit.GOLD], [198.0, 600.0, Color("3a2016")]]
+	var top := 66.0
+	var foot := size.y - 58.0
+	var track := minf(_track(), foot - top - 12.0)
+	draw_style_box(UiKit.box(Color(UiKit.WELL, 0.4 if idle else 0.85), 18, Color.TRANSPARENT, 0), Rect2(x - 25, 16, 50, foot - 10))
+	var share := _share() if _active else 0.0
+	if share > 0.0:   # how much of it, beside the cue
+		draw_rect(Rect2(x - 25, top + 6, 5, track * share), _heat(share))
+		draw_rect(Rect2(x + 20, top + 6, 5, track * share), _heat(share))
+	var faint := 0.35 if idle else 1.0
+	for k in 5:   # marks every quarter of the way
+		var y := top + 6.0 + k * 0.25 * track
+		var lit := share > 0.0 and share >= k * 0.25
+		var ink := Color(UiKit.IVORY if lit else UiKit.DIM, faint)
+		draw_line(Vector2(x + 30, y), Vector2(x + 40, y), ink, 2.0)
+		if k > 0:
+			draw_string(UiKit.HEAD, Vector2(8, y + 7), ["", "1/4", "2/4", "3/4", "4/4"][k], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
+	draw_circle(Vector2(x, top - 21), 20, Color(UiKit.IVORY, faint), true, -1, true)   # the cue ball, and the cue drawn back from it
+	var tip := top + 5.0 + share * track
+	var parts := [[0.0, 7.0, Color("4a90d0")], [7.0, 20.0, UiKit.IVORY], [20.0, 240.0, Color("dfbd8c")], [240.0, 250.0, UiKit.GOLD], [250.0, 900.0, Color("3a2016")]]
 	for p in parts:
 		var a := minf(tip + p[0], foot)
 		var b := minf(tip + p[1], foot)
 		if b > a:
-			var wa := 4.5 + (a - tip) * 0.018
-			var wb := 4.5 + (b - tip) * 0.018
-			draw_colored_polygon(PackedVector2Array([Vector2(x - wa, a), Vector2(x + wa, a), Vector2(x + wb, b), Vector2(x - wb, b)]), p[2])
-	var shown := pull_speed(_pull) if release_fires and _active else _last_speed
-	var text := "%.1f m/s" % shown if shown > 0.0 else "Kéo cơ"
-	draw_string(UiKit.HEAD, Vector2(0, size.y - 15), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, UiKit.GOLD if _active else UiKit.IVORY)
+			var wa := 5.5 + (a - tip) * 0.018
+			var wb := 5.5 + (b - tip) * 0.018
+			draw_colored_polygon(PackedVector2Array([Vector2(x - wa, a), Vector2(x + wa, a), Vector2(x + wb, b), Vector2(x - wb, b)]), Color(p[2], faint))
+	if idle:
+		return
+	var text := "Kéo cơ"
+	if _active and release_fires:
+		text = "%.0f%%" % (share * 100.0) if _pull > ADDRESS + LEAST else "Thả: bỏ"
+	elif _active:
+		text = "%.1f m/s" % live_speed()
+	draw_string(UiKit.HEAD, Vector2(0, size.y - 17), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 32 if _active else 25, _heat(share) if share > 0.0 else UiKit.IVORY)
+
+
+## Ivory for a touch, gold for a hard shot, red for the break.
+static func _heat(share: float) -> Color:
+	return UiKit.IVORY.lerp(UiKit.GOLD, clampf(share * 1.8, 0.0, 1.0)).lerp(UiKit.RED, smoothstep(0.7, 1.0, share))
 
 
 ## Put the cue down without a strike, whatever the hand is doing.
 func cancel() -> void:
 	_active = false
+	_finger = -1
 	_set_pull(0.0)

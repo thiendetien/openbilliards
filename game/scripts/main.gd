@@ -131,7 +131,13 @@ var drills: Practice
 var tutorial: Tutorial
 var _finger_at := 0.0
 var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
+var _finger_way := Vector2.ZERO   # which way it has been moving, smoothed
 var _fingers := {}           # touch: finger → where it is on the table
+var _pinched := false        # there were two of them since the first came down
+var _before := {}            # when that was, and the aim, view and ball in hand then
+var _over := 1.0             # how far a pinch has gone on past the farthest view
+const PINCH_MS := 300        # a second finger this soon after the first makes both a pinch
+var cam_at := Vector2.ZERO   # overhead: what the camera looks at (kernel frame), moved by two fingers
 var undo_btn: IconButton
 var view_btn: IconButton
 var elev_btn: IconButton
@@ -156,7 +162,7 @@ func _pretend(device: String) -> void:
 		push_warning("--device=" + "|".join(DEVICES.keys()))
 		return
 	args["touch"] = "1"
-	Input.emulate_touch_from_mouse = true   # so a press also closes the sheets, as a finger does
+	Input.emulate_touch_from_mouse = true
 	GameSettings.pretend = device
 	UiKit.fake_inset = DEVICES[device][1]
 	var room := Vector2(DisplayServer.screen_get_usable_rect(get_window().current_screen).size) - Vector2(16, 48)
@@ -451,6 +457,8 @@ func _build_balls(tex: Dictionary) -> void:
 func _build_hud() -> void:
 	touch_ui = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or args.has("touch")
 	UiKit.touch = touch_ui
+	if touch_ui and not GameSettings.mobile():   # a PC with a touch screen: its mouse counts as a finger
+		Input.emulate_touch_from_mouse = true
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud_layer = layer
@@ -557,12 +565,12 @@ func _build_hud() -> void:
 		spin_box.anchor_right = 1.0
 		spin_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		spin_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		spin_box.offset_left = -156
-		spin_box.offset_right = -156
+		spin_box.offset_left = -186
+		spin_box.offset_right = -186
 		spin_box.offset_top = -118
 		spin_box.offset_bottom = -118
 		spin_widget.custom_minimum_size = Vector2(300, 300)
-		elev_slider.custom_minimum_size = Vector2(90, 250)
+		elev_slider.custom_minimum_size = Vector2(90, 330)
 		_open_sheet(null)
 
 	# above the left tools: what the rules allow right now
@@ -595,10 +603,16 @@ func _build_hud() -> void:
 	stroke_pad.anchor_right = 1.0
 	stroke_pad.anchor_top = 1.0
 	stroke_pad.anchor_bottom = 1.0
-	stroke_pad.offset_left = -136
+	stroke_pad.offset_left = -166
 	stroke_pad.offset_right = -16
-	stroke_pad.offset_top = -550
 	stroke_pad.offset_bottom = -114
+	var fit := func():   # as tall as there is room for, within a thumb's reach
+		stroke_pad.offset_top = stroke_pad.offset_bottom - clampf(frame.size.y - 138.0, 300.0, 700.0)
+	fit.call()
+	frame.resized.connect(fit)
+	stroke_pad.taken.connect(func():
+		if state == State.PLACE:   # drawing the cue back: the ball stays where it is
+			_toggle_place())
 	stroke_pad.pull_changed.connect(func(p):
 		pull = p
 		if p > 0.0:
@@ -686,12 +700,12 @@ func _apply_settings() -> void:
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
 	cue.dress(GameSettings.read("table/cue"))
-	stroke_pad.visible = shoot_style != "slider" and touch_ui
 	slider_box.visible = shoot_style == "slider"
 
 
 func _set_aim_view(on: bool) -> void:
 	aim_view = on
+	cam_at = Vector2.ZERO
 	if view_btn:
 		view_btn.caption = "Toàn bàn" if on else "Góc cơ"
 		view_btn.icon_id = "table" if on else "cue"
@@ -829,6 +843,10 @@ func _fire(speed: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:   # Alt+Tab: that Tab was not for us
 		_tab_at = -1
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_fingers.clear()   # their lifting may never be told
+		if stroke_pad:
+			stroke_pad.cancel()
 
 
 func _process(delta: float) -> void:
@@ -878,7 +896,8 @@ func _process(delta: float) -> void:
 	elev_btn.caption = "Nâng %.0f°" % _theta_deg()
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
-	stroke_pad.modulate.a = 1.0 if mine and state == State.AIM else 0.35
+	stroke_pad.ready_for = mine and shoot_style != "slider"
+	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching   # (it would hide balls)
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -1207,7 +1226,7 @@ func _cam_goal() -> Transform3D:
 	if _from_top():
 		var up := -Vector3(sin(_top_yaw), 0, cos(_top_yaw))
 		return Transform3D.IDENTITY.translated(Vector3.UP * TOP * _narrow()).looking_at(Vector3.ZERO, up)
-	var target := Vector3.ZERO
+	var target := Vector3.ZERO if state in [State.MENU, State.EDIT] else kroot.to_global(Vector3(cam_at.x, cam_at.y, 0.0))
 	var pitch := cam_pitch
 	if state == State.PLACE:
 		pitch = maxf(cam_pitch, 1.1)
@@ -1235,25 +1254,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey:
 		_on_key(ev)
 		return
-	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
-		_on_fingers(ev)
+	if ev is InputEventScreenTouch:
+		if ev.pressed and state != State.EDIT:
+			_finger_down(ev.index, ev.position)
 		return
 	if state == State.EDIT:
 		editor.input(ev)
 		return
+	if touch_ui and (ev is InputEventMouseMotion or (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT)):
+		return   # the same finger once more, as a mouse for the buttons
 	if _from_top() and (ev is InputEventMouseMotion or (ev is InputEventMouseButton and ev.pressed)):
 		return   # only looking: the aim stays as it was
 	if state == State.PLACE and _place_input(ev):
 		return
 	if ev is InputEventMouseButton:
-		if ev.pressed and not touch_ui and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if ev.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not touch_ui:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED   # click the table to play again
 			return
 		if ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(0.92)
 		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(1.08)
-		elif ev.button_index == MOUSE_BUTTON_LEFT and not touch_ui:
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
 			if not aim_view:
 				if ev.pressed and state == State.AIM:
 					_aim_at(ev.position)
@@ -1266,33 +1288,131 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_on_motion(ev)
 
 
-## Two fingers on the table: pinch to zoom, move together to look around. The first
-## finger also comes as a mouse, which aims; _fingers tells _on_motion to leave it.
-func _on_fingers(ev: InputEvent) -> void:
-	if ev is InputEventScreenTouch:
-		if ev.pressed:
-			_open_sheet(null)      # touching the table puts the sheets away
-			_fingers[ev.index] = ev.position
-		else:
-			_fingers.erase(ev.index)
-			if _fingers.is_empty() and state == State.AIM:
-				_look_ahead()
+## A finger that came down on the table belongs to it until it is lifted, whatever it
+## slides over; buttons and sheets take theirs before this (_unhandled_input).
+func _input(ev: InputEvent) -> void:
+	if not touch_ui:
 		return
-	if not _fingers.has(ev.index):
+	if ev is InputEventScreenTouch and not ev.pressed:
+		_finger_up(ev.index)
+	elif ev is InputEventScreenDrag and _fingers.has(ev.index):
+		_finger_drag(ev.index, ev.position)
+
+
+func _finger_down(index: int, at: Vector2) -> void:
+	var closing := spin_widget.visible or elev_sheet.visible
+	_open_sheet(null)          # touching the table puts the sheets away, and does no more
+	if closing or stroke_pad.is_active():   # (or a palm, with the cue in the other hand)
 		return
+	_fingers[index] = at
+	if _fingers.size() == 2:
+		_pinched = true
+		_over = 1.0
+		if Time.get_ticks_msec() - int(_before["at"]) < PINCH_MS:   # the first one was part of it
+			phi = _before["phi"]
+			view_pitch = _before["pitch"]
+			if state == State.PLACE:
+				_place_at(_before["ball"])
+			_aim_changed()
+		return
+	if _fingers.size() > 2:
+		return
+	_pinched = false
+	_finger_at = Time.get_ticks_usec() / 1e6
+	_finger_speed = 0.0
+	_finger_way = Vector2.ZERO
+	_before = {"at": Time.get_ticks_msec(), "phi": phi, "pitch": view_pitch, "ball": _cue_pos()}
+	if not aim_view and not watching:
+		if state == State.AIM:
+			_aim_at(at)
+		elif state == State.PLACE:
+			_place_at(_on_cloth(at))
+
+
+func _finger_up(index: int) -> void:
+	if not _fingers.erase(index):
+		return
+	if _fingers.is_empty():
+		_pinched = false
+		if state == State.AIM:
+			_look_ahead()
+
+
+func _finger_drag(index: int, at: Vector2) -> void:
 	var was := _fingers.duplicate()
-	_fingers[ev.index] = ev.position
-	if _fingers.size() != 2:
+	_fingers[index] = at
+	if menu.is_open() or state in [State.REPLAY, State.EDIT, State.MENU] or stroke_pad.is_active():
 		return
-	var k := _fingers.keys()
-	var apart: float = _fingers[k[0]].distance_to(_fingers[k[1]])
-	if apart > 40.0:
-		_zoom(was[k[0]].distance_to(was[k[1]]) / apart)
-	if aim_view:
-		_look_ahead()   # behind the cue a pinch only zooms, straight down the cue line
-	else:
-		cam_yaw -= ev.relative.x * 0.002
-		cam_pitch = clamp(cam_pitch + ev.relative.y * 0.0015, 0.15, 1.5)
+	if _fingers.size() == 2:
+		_two_fingers(was.values(), _fingers.values())
+	elif _fingers.size() == 1 and not _pinched:   # what is left of a pinch does not aim
+		_one_finger(at, at - was[index])
+
+
+## Along the table it aims, up and down it tilts the view; from above it aims at the spot.
+func _one_finger(at: Vector2, by: Vector2) -> void:
+	if watching:
+		return
+	if state == State.PLACE:
+		if aim_view:   # the view goes with the ball: move it by the drag
+			_push_ball(by * 1.5)
+		else:
+			_place_at(_on_cloth(at))
+	elif state == State.PLAYBACK or state == State.WAIT:
+		if aim_view:
+			_turn_head(by)
+	elif state == State.AIM:
+		if not aim_view:
+			_aim_at(at)
+			return
+		# no finger moves dead straight: tilting the view must not nudge the aim
+		_finger_way = _finger_way * 0.8 + by.abs()
+		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
+		phi -= by.x * 0.0025 * _finger_gain(by.x) * aim_sens * smoothstep(0.25, 0.5, along)
+		view_pitch = clamp(view_pitch + by.y * 0.003 * smoothstep(0.25, 0.5, 1.0 - along), 0.04, 1.45)
+		_aim_changed()
+
+
+## Behind the cue a pinch bends down over the ball or straightens up, straight along the
+## cue line; pinching on from the farthest shows the whole table. With the ball in hand two
+## fingers together walk round it. From above, the cloth stays under the fingers.
+func _two_fingers(was: Array, now: Array) -> void:
+	var from: Vector2 = (was[0] + was[1]) * 0.5
+	var to: Vector2 = (now[0] + now[1]) * 0.5
+	var apart: float = now[0].distance_to(now[1])
+	var f := 1.0
+	if apart > 40.0 and was[0].distance_to(was[1]) > 40.0:
+		f = was[0].distance_to(was[1]) / apart
+	if _at_the_cue():
+		if state == State.PLACE:
+			phi -= (to.x - from.x) * 0.004
+		var want := aim_back * f
+		_zoom(f)
+		_over = maxf(1.0, _over * want / EYE_FARTHEST) if want >= EYE_FARTHEST else 1.0
+		if _over > 1.3:
+			_set_aim_view(false)
+		return
+	if state == State.PLACE and aim_view:
+		return
+	var held := _under(from)
+	cam_dist = clampf(cam_dist * f, 1.2, OVERVIEW)
+	var here := _under(to)
+	if held != Vector2.INF and here != Vector2.INF:
+		cam_at += held - here
+	var room := table_half * clampf((1.0 - cam_dist / OVERVIEW) * 1.6, 0.0, 1.0)   # all the way out: the middle
+	cam_at = cam_at.clamp(-room, room)
+
+
+## Where a screen point lies on the cloth once the camera has come to rest.
+func _under(screen: Vector2) -> Vector2:
+	var now := cam.global_transform
+	var lens := cam.fov
+	cam.global_transform = _cam_goal()
+	cam.fov = TABLE_FOV
+	var p := _on_cloth(screen)
+	cam.global_transform = now
+	cam.fov = lens
+	return p
 
 
 func _on_key(ev: InputEventKey) -> void:
@@ -1393,23 +1513,9 @@ func _finger_gain(px: float) -> float:
 func _on_motion(ev: InputEventMouseMotion) -> void:
 	var r := ev.relative
 	var balls_run := aim_view and not watching and (state == State.PLAYBACK or state == State.WAIT)
-	if touch_ui:
-		if _fingers.size() > 1:
-			return
-		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and balls_run:
-			_turn_head(r)
-		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
-		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
-			if aim_view:
-				phi -= r.x * 0.0025 * _finger_gain(r.x) * aim_sens
-				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
-				_aim_changed()
-			else:
-				_aim_at(ev.position)
-		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	if follow_t >= 0.0 and Time.get_ticks_msec() / 1000.0 < _follow_until and not touch_ui:
+	if follow_t >= 0.0 and Time.get_ticks_msec() / 1000.0 < _follow_until:
 		# the hand keeps going after contact: the cue follows it through
 		_through = clamp(_through - r.y * StrokePad.PX_TO_M * stroke_pad.sensitivity, 0.0, 0.25)
 		return
@@ -1500,7 +1606,7 @@ func _flash(text: String, secs := 2.5) -> void:
 
 
 func _zoom(f: float) -> void:
-	if aim_view:
+	if _at_the_cue():
 		aim_back = clamp(aim_back * f, EYE_CLOSEST, EYE_FARTHEST)
 	else:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
@@ -1559,6 +1665,7 @@ func go_home() -> void:
 	_leave_practice()
 	state = State.MENU
 	cam_pitch = 0.72
+	cam_at = Vector2.ZERO
 	cam_dist = OVERVIEW
 	hud_layer.visible = false
 	help_label.visible = false
@@ -1861,15 +1968,6 @@ func _toggle_place() -> void:
 ## Input while placing; true when it was used.
 func _place_input(ev: InputEvent) -> bool:
 	if ev is InputEventMouseMotion:
-		if touch_ui and _fingers.size() > 1:
-			return true
-		if touch_ui:
-			if ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
-				if aim_view:   # the view goes with the ball: move it by the drag
-					_push_ball(ev.relative * 1.5)
-				else:
-					_place_at(_on_cloth(ev.position))
-			return true
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return false
 		if Input.is_key_pressed(KEY_V) or ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:   # walk round the ball
@@ -1882,10 +1980,6 @@ func _place_input(ev: InputEvent) -> bool:
 		_push_ball(ev.relative)
 		return true
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-		if touch_ui:
-			if ev.pressed and not aim_view:
-				_place_at(_on_cloth(ev.position))
-			return true
 		if ev.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_toggle_place()
 			return true

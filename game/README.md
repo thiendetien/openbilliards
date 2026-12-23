@@ -94,9 +94,14 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | F3 | FPS và số liệu cú đánh |
 | H | ẩn / hiện bảng hướng dẫn |
 
-**Cảm ứng**: kéo một ngón để ngắm (dọc: nghiêng góc nhìn), ô *KÉO CƠ* mép phải (kéo xuống rồi thả tay là đánh, kéo càng xa càng mạnh). Kéo chậm: ngắm tinh. Icon dưới trái: menu, toàn bàn,
-xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
-Hai ngón: chụm để phóng to / thu nhỏ, rê để nhìn quanh. Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay, lăn chuột thay chụm hai ngón, cài đặt lưu riêng. Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ.
+**Cảm ứng**
+- Một ngón trên bàn: rê ngang để ngắm (kéo chậm: ngắm tinh), rê dọc để nghiêng góc nhìn. Ở toàn bàn: chạm vào đâu ngắm vào đó.
+- Hai ngón: tách ra để cúi sát bi, chụm lại để đứng lên; chụm tiếp khi đã xa nhất thì ra toàn bàn. Ở toàn bàn: phóng to đúng chỗ giữa hai ngón, rê để dời bàn. Đang đặt bi: rê hai ngón để đi quanh bi. Hai ngón không làm lệch hướng ngắm.
+- Ô *Kéo cơ* mép phải: kéo xuống rồi thả là đánh, đẩy ngược lên hết rồi thả là bỏ. Dùng được khi ngón khác còn trên bàn. Đang đặt bi mà kéo cơ thì bi đứng luôn tại chỗ.
+- Icon dưới trái: menu, toàn bàn, xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
+
+Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ. Test thao tác: `godot --path game --script res://tests/touch_test.gd -- --device=ipad --mode=practice` (và `--device=iphone`).
+Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay, lăn chuột thay chụm hai ngón, cài đặt lưu riêng.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).
 Lực đánh = tốc độ tay lúc đẩy qua bi (đo trong ~60 ms cuối, chỉ phần đang đẩy tới),
