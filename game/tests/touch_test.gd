@@ -156,7 +156,7 @@ func _init() -> void:
 	await fresh()
 	phi = main.phi
 	await spread(mid - Vector2(170, 0), mid + Vector2(170, 0), -140, 14)
-	ok("pinching on past the farthest shows the whole table", not main.aim_view)
+	ok("pinching on past the farthest stays behind the cue", main.aim_view and main.aim_back <= main.EYE_FARTHEST)
 	await up()
 	ok("and keeps the aim", absf(main.phi - phi) < 1e-6)
 

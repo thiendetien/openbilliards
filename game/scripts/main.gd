@@ -144,7 +144,6 @@ var _finger_from := Vector2.ZERO
 const TAP_PX := 14.0         # a finger that moves less than this only taps
 var _pinched := false        # there were two of them since the first came down
 var _before := {}            # when that was, and the aim, view and ball in hand then
-var _over := 1.0             # how far a pinch has gone on past the farthest view
 const PINCH_MS := 300        # a second finger this soon after the first makes both a pinch
 var cam_at := Vector2.ZERO   # overhead: what the camera looks at (kernel frame), moved by two fingers
 var undo_btn: IconButton
@@ -1319,7 +1318,6 @@ func _finger_down(index: int, at: Vector2) -> void:
 	_fingers[index] = at
 	if _fingers.size() == 2:
 		_pinched = true
-		_over = 1.0
 		if Time.get_ticks_msec() - int(_before["at"]) < PINCH_MS:   # the first one was part of it
 			phi = _before["phi"]
 			view_pitch = _before["pitch"]
@@ -1423,7 +1421,7 @@ func _carry_ball(delta: float) -> void:
 
 
 ## Behind the cue a pinch bends down over the ball or straightens up, straight along the
-## cue line; pinching on from the farthest shows the whole table. From above it zooms to
+## cue line, and never leaves that view: the whole table has its button. From above it zooms to
 ## what is between the fingers. Two fingers do nothing else.
 func _two_fingers(was: Array, now: Array) -> void:
 	var from: Vector2 = (was[0] + was[1]) * 0.5
@@ -1433,11 +1431,7 @@ func _two_fingers(was: Array, now: Array) -> void:
 	if apart > 40.0 and was[0].distance_to(was[1]) > 40.0:
 		f = was[0].distance_to(was[1]) / apart
 	if _at_the_cue():
-		var want := aim_back * f
 		_zoom(f)
-		_over = maxf(1.0, _over * want / EYE_FARTHEST) if want >= EYE_FARTHEST else 1.0
-		if _over > 1.3:
-			_set_aim_view(false)
 		return
 	var held := _under(from)
 	cam_dist = clampf(cam_dist * f, 1.2, OVERVIEW)
