@@ -4,7 +4,8 @@
 # the cue back, then push UP through the start point: the cue strikes with the
 # speed of your hand at that moment (averaged over the last ~60 ms). Let go
 # without pushing through and nothing happens. Works the same with a mouse
-# and a finger.
+# and a finger. With `release_fires` (style "drag", the default on touch
+# screens) it is pull back and let go: the further back, the harder.
 #
 # Signals carry metres and m/s; main.gd poses the cue and fires the shot.
 class_name StrokePad
@@ -36,6 +37,7 @@ var _start_y := 0.0
 var _pull := 0.0
 var _samples: Array = []        # [time_s, pull_m]
 var _last_speed := 0.0
+var release_fires := false      # "drag" style: letting go strikes, power = pull length
 
 
 func _ready() -> void:
@@ -71,6 +73,13 @@ func begin_stroke(y: float) -> void:
 ## Letting go: if the hand is still pushing forward, that is the stroke (fire
 ## at the current hand speed); if it had stopped, the stroke is cancelled.
 func end_stroke() -> void:
+	if release_fires:
+		if _active and _pull > ADDRESS + 0.005:
+			_strike(pull_speed(_pull))
+			return
+		_active = false
+		_set_pull(0.0)
+		return
 	if _active and _samples.size() >= 2:
 		var last: Array = _samples[_samples.size() - 1]
 		var v := _forward_speed(last[0], last[1])
@@ -89,10 +98,18 @@ func move_stroke(y: float) -> void:
 	_samples.append([t, pull])
 	while _samples.size() > 2 and t - _samples[0][0] > WINDOW_S:
 		_samples.pop_front()
-	if pull <= 0.0 and _pull > 0.0:
+	if release_fires:
+		_set_pull(clamp(pull, 0.0, PULL_MAX))   # pushing back up just lowers the power
+	elif pull <= 0.0 and _pull > 0.0:
 		_strike(_forward_speed(t, pull))   # the tip reached the ball
 	else:
 		_set_pull(clamp(pull, 0.0, PULL_MAX))
+
+
+## "drag" style power: longer pull = harder, eased so soft shots are easy.
+func pull_speed(p: float) -> float:
+	var f: float = clamp((p - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
+	return lerp(V_MIN, V_MAX, pow(f, 1.4)) * clamp(sensitivity / 1.4, 0.5, 1.6)
 
 
 ## Forward hand speed [m/s, after gain and input curve]: least-squares slope of
@@ -174,7 +191,8 @@ func _draw() -> void:
 			var wa := 4.5 + (a - tip) * 0.018
 			var wb := 4.5 + (b - tip) * 0.018
 			draw_colored_polygon(PackedVector2Array([Vector2(x - wa, a), Vector2(x + wa, a), Vector2(x + wb, b), Vector2(x - wb, b)]), p[2])
-	var text := "%.1f m/s" % _last_speed if _last_speed > 0.0 else "Kéo cơ"
+	var shown := pull_speed(_pull) if release_fires and _active else _last_speed
+	var text := "%.1f m/s" % shown if shown > 0.0 else "Kéo cơ"
 	draw_string(UiKit.HEAD, Vector2(0, size.y - 15), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, UiKit.GOLD if _active else UiKit.IVORY)
 
 

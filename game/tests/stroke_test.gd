@@ -63,5 +63,21 @@ func _init() -> void:
 	var cancel_ok: bool = got < 0.0
 	ok = ok and cancel_ok
 	print("%s release after stopping: cancelled" % ["OK  " if cancel_ok else "FAIL"])
+	# "drag" style (touch default): pull back, stop, let go = strike; longer = harder
+	pad.release_fires = true
+	var drag: Array[float] = []
+	for back in [60.0, 250.0]:
+		got = -1.0
+		pad.begin_stroke(0)
+		pad.move_stroke(back)
+		OS.delay_usec(150000)
+		pad.end_stroke()
+		drag.append(got)
+	got = -1.0
+	pad.begin_stroke(0)       # a tap with no pull does nothing
+	pad.end_stroke()
+	var drag_ok: bool = drag[0] > 0.0 and drag[1] > drag[0] and got < 0.0
+	ok = ok and drag_ok
+	print("%s drag-release: %.2f / %.2f m/s, tap cancelled" % ["OK  " if drag_ok else "FAIL", drag[0], drag[1]])
 	pad.free()
 	quit(0 if ok else 1)

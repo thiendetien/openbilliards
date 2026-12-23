@@ -10,7 +10,7 @@ const DEFAULTS := {
 	"sound/volume": 0.8,
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.4,         # × hand speed → cue speed
-	"control/style": "stroke",     # stroke | drag | slider
+	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)
 	"aim/line": false,             # the aiming aids, see aim_guide.gd
 	"aim/ghost": false,
 	"aim/track": "off",            # off | short | long
@@ -40,7 +40,10 @@ static func _file() -> ConfigFile:
 
 static func read(key: String, missing: Variant = null) -> Variant:
 	var k := key.split("/")
-	return _file().get_value(k[0], k[1], DEFAULTS.get(key, missing))
+	var d: Variant = DEFAULTS.get(key, missing)
+	if key == "control/style" and mobile():
+		d = "drag"   # on a touch screen letting go is the natural strike
+	return _file().get_value(k[0], k[1], d)
 
 
 static func write(key: String, value: Variant) -> void:

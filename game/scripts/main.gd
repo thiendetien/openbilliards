@@ -651,6 +651,7 @@ func _apply_settings() -> void:
 	aim_sens = GameSettings.read("control/aim")
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
 	shoot_style = GameSettings.read("control/style")
+	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
 	cue.dress(GameSettings.read("table/cue"))
 	aim_guide.changed()
@@ -1246,6 +1247,7 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_T:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
 			GameSettings.write("control/style", shoot_style)
+			stroke_pad.release_fires = shoot_style == "drag"
 			_apply_settings()
 			_flash("Kiểu đánh: " + ("kéo-thả (kéo về rồi thả chuột)" if shoot_style == "drag" else "đẩy cơ (kéo về rồi đẩy ra)"))
 		KEY_BRACKETLEFT:
