@@ -37,6 +37,12 @@ const RELEASE_MIN_V := 0.12     # letting go while pushing faster than this stri
 const RELEASE_STALE_S := 0.08   # ...if the hand moved within this long
 const LEAST := 0.005            # "drag" style: a shorter pull is no shot [m]
 
+const GROOVE := 58.0            # how wide the groove is drawn [px]
+# from .. to behind the tip [px]: chalked leather, ferrule, maple, ring, forearm, ring, wrap
+const CUE := [[0.0, 6.0, Color("3f86c6")], [6.0, 20.0, Color("ece6d6")], [20.0, 250.0, Color("d9b27c")],
+	[250.0, 254.0, Color("c9a227")], [254.0, 262.0, Color("15100d")], [262.0, 266.0, Color("c9a227")],
+	[266.0, 390.0, Color("4a2317")], [390.0, 394.0, Color("c9a227")], [394.0, 1200.0, Color("1d1a1a")]]
+
 var sensitivity := 1.4          # player setting ([ and ] on PC)
 var fine := 1.0                 # 0.5 while Shift is held (soft, precise shots)
 var _active := false
@@ -225,44 +231,76 @@ func _share() -> float:
 	return clampf((_pull - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
 
 
+## A groove with the cue in it and the ball at its end. Drawing back leaves the groove lit
+## behind the tip; how much that is stands beside it. The rest of the pad is only to touch.
 func _draw() -> void:
-	var idle := not ready_for
-	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.35 if idle else 0.78), 12), Rect2(Vector2.ZERO, size))
-	var x := size.x * 0.5
-	var top := 66.0
-	var foot := size.y - 58.0
-	var track := minf(_track(), foot - top - 12.0)
-	draw_style_box(UiKit.box(Color(UiKit.WELL, 0.4 if idle else 0.85), 18, Color.TRANSPARENT, 0), Rect2(x - 25, 16, 50, foot - 10))
+	var x := size.x - GROOVE * 0.5 - 2.0
+	var top := GROOVE + 4.0                  # where the tip rests
+	var foot := size.y - 9.0
+	var track := minf(_track(), foot - top - 40.0)
 	var share := _share() if _active else 0.0
-	if share > 0.0:   # how much of it, beside the cue
-		draw_rect(Rect2(x - 25, top + 6, 5, track * share), _heat(share))
-		draw_rect(Rect2(x + 20, top + 6, 5, track * share), _heat(share))
-	var faint := 0.35 if idle else 1.0
-	for k in 5:   # marks every quarter of the way
-		var y := top + 6.0 + k * 0.25 * track
-		var lit := share > 0.0 and share >= k * 0.25
-		var ink := Color(UiKit.IVORY if lit else UiKit.DIM, faint)
-		draw_line(Vector2(x + 30, y), Vector2(x + 40, y), ink, 2.0)
-		if k > 0:
-			draw_string(UiKit.HEAD, Vector2(8, y + 7), ["", "1/4", "2/4", "3/4", "4/4"][k], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
-	draw_circle(Vector2(x, top - 21), 20, Color(UiKit.IVORY, faint), true, -1, true)   # the cue ball, and the cue drawn back from it
-	var tip := top + 5.0 + share * track
-	var parts := [[0.0, 7.0, Color("4a90d0")], [7.0, 20.0, UiKit.IVORY], [20.0, 240.0, Color("dfbd8c")], [240.0, 250.0, UiKit.GOLD], [250.0, 900.0, Color("3a2016")]]
-	for p in parts:
-		var a := minf(tip + p[0], foot)
-		var b := minf(tip + p[1], foot)
-		if b > a:
-			var wa := 5.5 + (a - tip) * 0.018
-			var wb := 5.5 + (b - tip) * 0.018
-			draw_colored_polygon(PackedVector2Array([Vector2(x - wa, a), Vector2(x + wa, a), Vector2(x + wb, b), Vector2(x - wb, b)]), Color(p[2], faint))
-	if idle:
+	var tip := top + share * track
+	var see := 1.0 if ready_for else 0.35
+
+	var groove := UiKit.box(Color(UiKit.WELL, 0.74 * see), int(GROOVE * 0.5), Color(UiKit.IVORY, 0.16 * see))
+	groove.anti_aliasing_size = 1.2
+	draw_style_box(groove, Rect2(x - GROOVE * 0.5, 0, GROOVE, size.y))
+	if share > 0.0:
+		var from := top - 2.0
+		for w in [[15.0, 0.16], [6.0, 1.0]]:   # a soft streak and its bright middle
+			for i in 16:
+				var u0 := i / 16.0
+				var u1 := (i + 1) / 16.0
+				var c0 := Color(_heat(share * u0), w[1] * lerpf(0.25, 1.0, u0))
+				var c1 := Color(_heat(share * u1), w[1] * lerpf(0.25, 1.0, u1))
+				var y0 := lerpf(from, tip, u0)
+				var y1 := lerpf(from, tip, u1)
+				draw_polygon(PackedVector2Array([Vector2(x - w[0], y0), Vector2(x + w[0], y0), Vector2(x + w[0], y1), Vector2(x - w[0], y1)]),
+					PackedColorArray([c0, c0, c1, c1]))
+	for k in range(1, 5):   # every quarter, the half a little longer
+		var y := top + k * 0.25 * track
+		var on := share >= k * 0.25 - 0.005
+		var long := 12.0 if k % 2 == 0 else 7.0
+		var edge := x - GROOVE * 0.5 - 6.0
+		draw_line(Vector2(edge - long, y), Vector2(edge, y), Color(_heat(k * 0.25) if on else UiKit.IVORY, (1.0 if on else 0.45) * see), 2.5, true)
+
+	# the ball: lit from above like those on the table
+	var ball := Vector2(x, GROOVE * 0.5)
+	for k in 8:
+		var u := k / 7.0
+		draw_circle(ball + Vector2(-2.5, -4.0) * u, lerpf(22.0, 5.0, u), Color(Color("a9a391").lerp(Color("fffdf4"), sqrt(u)), see), true, -1, true)
+
+	for p in CUE:
+		var from := minf(tip + p[0], foot)
+		var to := minf(tip + p[1], foot)
+		if to > from:
+			_wood(x, from, to, _half(from - tip), _half(to - tip), Color(p[2], see))
+	if not _active or not ready_for:
 		return
-	var text := "Kéo cơ"
-	if _active and release_fires:
-		text = "%.0f%%" % (share * 100.0) if _pull > ADDRESS + LEAST else "Thả: bỏ"
-	elif _active:
-		text = "%.1f m/s" % live_speed()
-	draw_string(UiKit.HEAD, Vector2(0, size.y - 17), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 32 if _active else 25, _heat(share) if share > 0.0 else UiKit.IVORY)
+	var text := "%.1f" % live_speed()
+	if release_fires:
+		text = "%.0f%%" % (share * 100.0) if _pull > ADDRESS + LEAST else "Bỏ"
+	var at := Rect2(x - GROOVE * 0.5 - 24.0 - 76.0, clampf(tip - 21.0, 0.0, size.y - 42.0), 76, 42)
+	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.92), 21), at)
+	draw_string(UiKit.HEAD, at.position + Vector2(0, 30), text, HORIZONTAL_ALIGNMENT_CENTER, at.size.x, 26, _heat(share) if share > 0.0 else UiKit.IVORY)
+
+
+## Half as wide as the cue is this far behind its tip.
+static func _half(behind: float) -> float:
+	return 5.0 + behind * 0.0125
+
+
+## A piece of the round cue: bright along the middle, dark towards its edges.
+func _wood(x: float, y0: float, y1: float, w0: float, w1: float, color: Color) -> void:
+	var across := [-1.0, -0.35, 0.1, 1.0]
+	var shade := [color.darkened(0.45), color.lightened(0.22), color, color.darkened(0.55)]
+	for i in 3:
+		draw_polygon(
+			PackedVector2Array([Vector2(x + across[i] * w0, y0), Vector2(x + across[i + 1] * w0, y0),
+				Vector2(x + across[i + 1] * w1, y1), Vector2(x + across[i] * w1, y1)]),
+			PackedColorArray([shade[i], shade[i + 1], shade[i + 1], shade[i]]))
+	draw_line(Vector2(x - w0, y0), Vector2(x - w1, y1), shade[0], 1.2, true)
+	draw_line(Vector2(x + w0, y0), Vector2(x + w1, y1), shade[3], 1.2, true)
 
 
 ## Ivory for a touch, gold for a hard shot, red for the break.

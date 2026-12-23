@@ -121,10 +121,10 @@ func _stroke_words() -> String:
 			return "Chọn lực rồi bấm Đánh." if touch else "Bấm Cách để đánh."
 		"drag":
 			if touch:
-				return "Đặt ngón tay lên ô Kéo cơ, kéo xuống rồi thả tay ra là đánh. Kéo càng xa đánh càng mạnh."
+				return "Đặt ngón tay lên cây cơ ở mép phải, kéo xuống rồi thả tay ra là đánh. Kéo càng xa đánh càng mạnh."
 			return "Giữ chuột trái, kéo về phía bạn rồi thả ra. Kéo càng xa đánh càng mạnh."
 	if touch:
-		return "Đặt ngón tay lên ô Kéo cơ, kéo xuống để lùi cơ rồi đẩy lên. Đẩy càng nhanh bi đi càng mạnh."
+		return "Đặt ngón tay lên cây cơ ở mép phải, kéo xuống để lùi cơ rồi đẩy lên. Đẩy càng nhanh bi đi càng mạnh."
 	return "Giữ chuột trái, kéo chuột về phía bạn để lùi cơ rồi đẩy tới. Đẩy càng nhanh bi đi càng mạnh."
 
 
