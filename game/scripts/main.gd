@@ -944,12 +944,12 @@ var _tested := OS.get_cmdline_args().has("--script")   # tests run flat out
 var _mirrored_cloth := Color.BLACK
 
 # Behind the cue a long lens from well back. Coming closer, the eye itself moves in, as
-# a player bends down over the cue: the cue ball grows, a ball across the table hardly.
-const AIM_FOV := 30.0          # at EYE_BACK and beyond
+# a player bends down over the cue: the cue ball grows, the stands stay where they are.
+const AIM_FOV := 30.0          # at EYE_BACK
 const EYE_BACK := 0.98
 const EYE_CLOSEST := 0.6
 const EYE_FARTHEST := 2.5
-const STAYS := 2.0             # a ball this far past the cue ball keeps its size [m]
+const STANDS := 7.5            # from the cue ball to the people watching, about [m]
 const OVER_CUE := 0.044        # the eye stays this far above the cue [m]
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
@@ -1098,10 +1098,13 @@ func _at_the_cue() -> bool:
 	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
-## The lens opens a little as the eye moves in, so what is far off stays as large.
+## The lens makes up for the eye moving, as far as the stands go: they stay as large.
+func _wider(back: float) -> float:
+	return (EYE_BACK + STANDS) / (back + STANDS)
+
+
 func _aim_fov() -> float:
-	var wider := (EYE_BACK + STAYS) / (minf(aim_back, EYE_BACK) + STAYS)
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * wider * sqrt(_narrow())))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow())))
 
 
 func _cam_goal() -> Transform3D:
@@ -1124,15 +1127,19 @@ func _cam_goal() -> Transform3D:
 			pitch = maxf(pitch, 0.38)
 			back = maxf(back, EYE_BACK)
 		var butt := deg_to_rad(_theta_deg())
+		var lift := 0.0
 		if butt < 0.3:                         # keep the eye above the butt of the cue
-			pitch = maxf(pitch, butt + OVER_CUE / back)
+			pitch = maxf(pitch, butt + 0.045)
+			lift = maxf(0.0, OVER_CUE - back * (pitch - butt))
 		var d := Vector3(cos(yaw), sin(yaw), 0)
-		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
-		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.95)   # just ahead of the cue ball
+		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + lift + ball_r)
+		# towards just ahead of the cue ball, corrected for the lens and for the eye sinking
+		# as it moves in: the stands keep their height in the picture as well
+		var sunk := (EYE_BACK - back) * sin(pitch) - lift
+		var ahead := d * (cos(pitch) + 0.06) + Vector3(0, 0, sunk * cos(pitch) / STANDS - (sin(pitch) + 0.0015) * _wider(back))
 		if not addressing:
-			var ahead := look_k - eye_k
-			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)
-		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(look_k), Vector3.UP)
+			ahead = ahead.rotated(Vector3(0, 0, 1), look_yaw)
+		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)
 	var target := Vector3.ZERO
 	var pitch := cam_pitch
 	if state == State.PLACE:
