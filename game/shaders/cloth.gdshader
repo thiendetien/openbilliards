@@ -10,10 +10,10 @@ uniform vec3 tint : source_color = vec3(0.3);
 uniform sampler2D weave : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float repeat_m = 0.024;   // one repeat of the weave; UVs are in metres
 
-// the head string drawn on the bed: across it at this UV.y
-uniform float line_at = 1000.0;   // far away = no line
-uniform float line_wide = 0.003;  // [m]
-uniform vec3 line_tint : source_color = vec3(0.1);
+// Chalk lines on the bed: the head string, and the break box from there to the head rail.
+uniform vec2 chalked = vec2(0.0);   // half width and half length of the table [m]; 0 = no lines
+const float CHALK_WIDE = 0.002;     // [m]
+const float CHALK = 0.06;           // how much of it is left on the cloth
 
 varying vec3 at;
 
@@ -21,10 +21,20 @@ void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// How much of a pixel `off` from the middle of a line lies on it, `past` its ends or not.
+// Far off, thinner than a pixel, a line gets fainter instead of breaking up.
+float chalk(float off, float past, float px) {
+	return clamp((max(CHALK_WIDE, px) * 0.5 - abs(off)) / px + 0.5, 0.0, 1.0) * min(CHALK_WIDE / px, 1.0) * step(past, 0.0);
+}
+
 void fragment() {
-	float px = fwidth(UV.y) + 1e-6;   // far off, thinner than a pixel: fainter instead of broken up
-	float line = clamp((max(line_wide, px) * 0.5 - abs(UV.y - line_at)) / px + 0.5, 0.0, 1.0) * min(line_wide / px, 1.0);
-	ALBEDO = mix(tint, line_tint, line * 0.85) * texture(weave, UV / repeat_m).r;
+	vec2 px = fwidth(UV) + 1e-6;
+	float from_string = UV.y + chalked.y * 0.5;      // the head rail is towards -y
+	float line = max(
+		chalk(from_string, abs(UV.x) - (chalked.x - 0.025), px.y),
+		chalk(abs(UV.x) - chalked.x / 3.0, max(from_string, -from_string - (chalked.y * 0.5 - 0.06)), px.x));
+	line *= 0.8 + 0.2 * sin(UV.x * 41.0 + UV.y * 23.0) * sin(UV.x * 17.0 - UV.y * 31.0 + 1.0);   // worn
+	ALBEDO = mix(tint, vec3(0.55), line * CHALK) * texture(weave, UV / repeat_m).r;
 	ALBEDO *= COLOR.r * cue_light(at);      // vertex colour: the shaded front of the cushions
 	ROUGHNESS = 1.0;
 	// The engine's area light breaks down where a face looks straight at the eye and
