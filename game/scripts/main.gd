@@ -88,7 +88,7 @@ var spin_a := 0.0
 var spin_b := 0.0            # the height asked for
 var tip_b := 0.0             # and where the tip really is: higher near a rail (cues.rs)
 var aim_view := true          # first-person cue view (false: overhead)
-var aim_back := 0.98          # how far behind the cue ball the eye seems to be [m]
+var aim_back := 0.98          # how far behind the cue ball the eye is [m]
 var view_pitch := 0.15         # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
@@ -943,10 +943,14 @@ var _mirrored := PackedVector4Array()
 var _tested := OS.get_cmdline_args().has("--script")   # tests run flat out
 var _mirrored_cloth := Color.BLACK
 
-# Behind the cue a long lens from well back. Coming closer than EYE_BACK is done by
-# the lens alone: an eye right behind the cue ball would shrink the balls far off.
-const AIM_FOV := 30.0
+# Behind the cue a long lens from well back. Coming closer, the eye itself moves in, as
+# a player bends down over the cue: the cue ball grows, a ball across the table hardly.
+const AIM_FOV := 30.0          # at EYE_BACK and beyond
 const EYE_BACK := 0.98
+const EYE_CLOSEST := 0.6
+const EYE_FARTHEST := 2.5
+const STAYS := 2.0             # a ball this far past the cue ball keeps its size [m]
+const OVER_CUE := 0.044        # the eye stays this far above the cue [m]
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
 
@@ -1094,14 +1098,10 @@ func _at_the_cue() -> bool:
 	return aim_view and not watching and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
-## How much the lens is drawn in: 1 at the usual distance, less when zoomed in. The
-## aim slows by the same amount, so a hand movement stays as long on the screen.
-func _lens() -> float:
-	return minf(aim_back / EYE_BACK, 1.0)
-
-
+## The lens opens a little as the eye moves in, so what is far off stays as large.
 func _aim_fov() -> float:
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _lens() * sqrt(_narrow())))
+	var wider := (EYE_BACK + STAYS) / (minf(aim_back, EYE_BACK) + STAYS)
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * wider * sqrt(_narrow())))
 
 
 func _cam_goal() -> Transform3D:
@@ -1119,18 +1119,16 @@ func _cam_goal() -> Transform3D:
 		var c := ball_nodes[0].position if addressing else _shot_center
 		var yaw := phi + (look_yaw if addressing else 0.0)
 		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
-		var back := maxf(aim_back, EYE_BACK)
+		var back := aim_back
 		if state == State.PLACE:   # stand back a little: room to see where the ball goes
 			pitch = maxf(pitch, 0.38)
+			back = maxf(back, EYE_BACK)
 		var butt := deg_to_rad(_theta_deg())
 		if butt < 0.3:                         # keep the eye above the butt of the cue
-			pitch = maxf(pitch, butt + 0.045)
+			pitch = maxf(pitch, butt + OVER_CUE / back)
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + ball_r)
-		# zoomed in (aim_back < EYE_BACK narrows the lens), the view centre slides
-		# from just ahead of the cue ball onto the ball itself, along the cue line
-		var near: float = clamp((EYE_BACK - aim_back) / (EYE_BACK - 0.45), 0.0, 1.0) if addressing else 0.0
-		var look_k := c + d * back * 0.06 * (1.0 - near) + Vector3(0, 0, ball_r * lerpf(0.95, 0.0, near))
+		var look_k := c + d * back * 0.06 + Vector3(0, 0, ball_r * 0.95)   # just ahead of the cue ball
 		if not addressing:
 			var ahead := look_k - eye_k
 			look_k = eye_k + ahead.rotated(Vector3(0, 0, 1), look_yaw)
@@ -1332,7 +1330,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		# one finger: X aims, Y tilts the view (overhead: aim at the touch point)
 		if ev.button_mask & MOUSE_BUTTON_MASK_LEFT and state == State.AIM:
 			if aim_view:
-				phi -= r.x * 0.0025 * _finger_gain(r.x) * aim_sens * _lens()
+				phi -= r.x * 0.0025 * _finger_gain(r.x) * aim_sens
 				view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 				_aim_changed()
 			else:
@@ -1382,7 +1380,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if state == State.AIM:
 		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
-		phi -= r.x * k * aim_sens * _lens()
+		phi -= r.x * k * aim_sens
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 
@@ -1428,7 +1426,7 @@ func _flash(text: String, secs := 2.5) -> void:
 
 func _zoom(f: float) -> void:
 	if aim_view:
-		aim_back = clamp(aim_back * f, 0.45, 2.5)
+		aim_back = clamp(aim_back * f, EYE_CLOSEST, EYE_FARTHEST)
 	else:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
 
