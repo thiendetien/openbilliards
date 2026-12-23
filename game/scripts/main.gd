@@ -12,7 +12,8 @@
 #   mouse X: aim (Shift = fine) · mouse Y: tilt the view
 #   hold S + mouse back/forward: stroke — the cue follows the hand 1:1 and
 #     strikes with the hand speed when it comes through the ball
-#   hold E + mouse: tip position on the cue ball (spin) — stays when released
+#   hold right button (or E) + mouse: tip position on the cue ball (spin) — stays when
+#     released; in the middle of a stroke the cue waits where it is meanwhile
 #   hold R + mouse Y: cue elevation (floored by the kernel's rail/ball clearance)
 #   hold V + mouse: look around the table from the cue ball; release to return
 #   while the balls run: mouse X turns the head, mouse Y raises and lowers the view
@@ -1039,12 +1040,12 @@ func _cue_pos() -> Vector2:
 func _mode_hint() -> String:
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
 		return _hint
+	if _placing_tip():
+		return "Chọn áp phê"
 	if _stroking:
 		if shoot_style == "drag":
 			return "Lực %.1f m/s, thả chuột để đánh" % _drag_speed()
 		return "Lùi cơ %.0f cm, tay %.1f m/s" % [pull * 100.0, stroke_pad.live_speed()]
-	if Input.is_key_pressed(KEY_E):
-		return "Chọn điểm đánh"
 	if Input.is_key_pressed(KEY_R):
 		return "Nâng, hạ cơ"
 	if Input.is_key_pressed(KEY_V):
@@ -1340,6 +1341,10 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 	if balls_run:
 		_turn_head(r)
 		return
+	if _placing_tip():   # also with the cue drawn back: it stays there meanwhile
+		var from := maxf(spin_b, tip_b) if r.y < 0.0 else spin_b   # up: from where the tip is seen
+		spin_widget.set_spin(spin_a + r.x * 0.004, from - r.y * 0.004)
+		return
 	if _stroking:
 		# mouse toward you (+y) draws the cue back
 		# never bank travel beyond the full backswing: pushing forward must move
@@ -1355,11 +1360,6 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 				_stroking = false   # struck
 		if state != State.AIM:
 			_stroking = false
-		return
-	if Input.is_key_pressed(KEY_E):
-		if state == State.AIM:
-			var from := maxf(spin_b, tip_b) if r.y < 0.0 else spin_b   # up: from where the tip is seen
-			spin_widget.set_spin(spin_a + r.x * 0.004, from - r.y * 0.004)
 		return
 	if Input.is_key_pressed(KEY_R):
 		if state == State.AIM:
@@ -1378,6 +1378,12 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		phi -= r.x * k * aim_sens
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
+
+
+## PC: the mouse moves the tip over the cue ball.
+func _placing_tip() -> bool:
+	return state == State.AIM and not touch_ui \
+		and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_E))
 
 
 func _begin_stroke() -> void:

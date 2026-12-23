@@ -104,7 +104,7 @@ func _words() -> String:
 			return "Ngắm chuẩn rồi. " + _stroke_words()
 		2:
 			if main.spin_b > LOW_TIP:
-				return ("Chạm Điểm đánh ở góc phải dưới, kéo chấm xanh" if touch else "Giữ phím E và rê chuột") \
+				return ("Chạm Điểm đánh ở góc phải dưới, kéo chấm xanh" if touch else "Giữ chuột phải và rê chuột") \
 					+ " xuống dưới, để đầu cơ chạm phần thấp của bi."
 			return "Được rồi, giờ đánh dứt khoát. Chạm bi vàng xong bi cái sẽ lùi về."
 		_:

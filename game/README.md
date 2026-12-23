@@ -76,7 +76,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | **Giữ chuột trái** (hoặc S) — kiểu *Đẩy cơ* | kéo chuột về phía mình để lùi cơ, rồi đẩy ra: tốc độ tay = lực |
 | **Giữ chuột trái** — kiểu *Kéo-thả* (phím **T** đổi kiểu) | kéo về càng xa càng mạnh, thả nút chuột là đánh |
 | **[** / **]** | giảm / tăng độ nhạy lực |
-| **Giữ E** + rê chuột | chọn điểm đánh trên bi cái (xoáy), thả ra thì giữ nguyên, đánh xong tự về giữa bi |
+| **Giữ chuột phải** (hoặc E) + rê chuột | chỉnh áp phê (điểm đánh trên bi cái), thả ra thì giữ nguyên, đánh xong tự về giữa bi. Đang giữ chuột trái kéo cơ cũng được: cơ đứng yên chờ, nhả chuột phải thì kéo tiếp |
 | **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
 | **1 / 2 / 3** | cơ đánh / cơ phá / cơ nhảy |
 | **Giữ V** + rê chuột | nhìn quanh bàn, thả ra thì về sau cơ |
