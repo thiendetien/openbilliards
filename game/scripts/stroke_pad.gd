@@ -20,11 +20,12 @@ const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later
 const PULL_MAX := 0.30          # longest backswing [m]
 const V_MIN := 0.1            # softest stroke [m/s] (a gentle touch shot)
 const V_MAX := 10.0
-# "drag" style, cue speed [m/s] at the shortest and the longest pull. Half a pull is a medium
-# shot, three quarters a hard one, and only the last stretch is for the break.
+# "drag" style, cue speed [m/s] at the shortest and the longest pull. Half a pull sends the
+# ball to the far rail and not quite back, three quarters is a hard shot, and only the last
+# stretch is for the break (2.0 felt far too strong at half).
 const DRAG_MIN := 0.15
 const DRAG_MAX := 8.0
-const DRAG_CURVE := 2.0
+const DRAG_CURVE := 3.0
 const WINDOW_S := 0.05          # fit window before the strike [s] (VP4 "accum time",
                                 # ShootersPool ~5x a 5-10 ms sample period)
 # input curve, cue speed = INPUT_M * hand speed + INPUT_C (ShootersPool exposes
