@@ -1463,10 +1463,9 @@ func _end_stroke() -> void:
 		stroke_pad.end_stroke()
 
 
-## Drag-and-release power: longer pull = harder, eased so soft shots are easy.
+## Drag-and-release power, the same as on the touch pad (here the pull starts at the ball).
 func _drag_speed() -> float:
-	var f: float = clamp(pull / StrokePad.PULL_MAX, 0.0, 1.0)
-	return lerp(V_MIN, V_MAX, pow(f, 1.4)) * clamp(stroke_pad.sensitivity / 1.4, 0.5, 1.6)
+	return minf(stroke_pad.pull_speed(pull + StrokePad.ADDRESS), StrokePad.V_MAX)
 
 
 func _flash(text: String, secs := 2.5) -> void:

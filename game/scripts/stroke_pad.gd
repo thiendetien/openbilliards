@@ -19,6 +19,11 @@ const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later
 const PULL_MAX := 0.30          # longest backswing [m]
 const V_MIN := 0.1            # softest stroke [m/s] (a gentle touch shot)
 const V_MAX := 10.0
+# "drag" style, cue speed [m/s] at the shortest and the longest pull. Half a pull is a medium
+# shot, three quarters a hard one, and only the last stretch is for the break.
+const DRAG_MIN := 0.15
+const DRAG_MAX := 8.0
+const DRAG_CURVE := 2.0
 const WINDOW_S := 0.05          # fit window before the strike [s] (VP4 "accum time",
                                 # ShootersPool ~5x a 5-10 ms sample period)
 # input curve, cue speed = INPUT_M * hand speed + INPUT_C (ShootersPool exposes
@@ -109,7 +114,7 @@ func move_stroke(y: float) -> void:
 ## "drag" style power: longer pull = harder, eased so soft shots are easy.
 func pull_speed(p: float) -> float:
 	var f: float = clamp((p - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
-	return lerp(V_MIN, V_MAX, pow(f, 1.4)) * clamp(sensitivity / 1.4, 0.5, 1.6)
+	return lerpf(DRAG_MIN, DRAG_MAX, pow(f, DRAG_CURVE)) * clampf(sensitivity / 1.4, 0.5, 1.6)
 
 
 ## Forward hand speed [m/s, after gain and input curve]: least-squares slope of

@@ -74,7 +74,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | Rê chuột ngang | ngắm (giữ Shift: ngắm tinh), ←/→ chỉnh 0,05° |
 | Rê chuột dọc | nghiêng góc nhìn |
 | **Giữ chuột trái** (hoặc S) — kiểu *Đẩy cơ* | kéo chuột về phía mình để lùi cơ, rồi đẩy ra: tốc độ tay = lực |
-| **Giữ chuột trái** — kiểu *Kéo-thả* (phím **T** đổi kiểu) | kéo về càng xa càng mạnh, thả nút chuột là đánh |
+| **Giữ chuột trái** — kiểu *Kéo-thả* (phím **T** đổi kiểu) | kéo về càng xa càng mạnh, thả nút chuột là đánh. Nửa thanh là cú vừa, ba phần tư là cú mạnh, đoạn cuối dành cho phá bi (`DRAG_*` trong `stroke_pad.gd`, cảm ứng cũng vậy) |
 | **[** / **]** | giảm / tăng độ nhạy lực |
 | **Giữ chuột phải** (hoặc E) + rê chuột | chỉnh áp phê (điểm đánh trên bi cái), thả ra thì giữ nguyên, đánh xong tự về giữa bi. Đang giữ chuột trái kéo cơ cũng được: cơ đứng yên chờ, nhả chuột phải thì kéo tiếp |
 | **Giữ R** + rê chuột dọc | nâng / hạ cơ (↑/↓) |
