@@ -48,6 +48,7 @@ CAST_CORNER = 0.097     # casting reaches this far into the rail from the cushio
 # covers them.
 SLOT_CORNER = (0.052, 0.0486, 0.0550, 0.0490)
 SLOT_SIDE = (0.055, 0.0568, 0.0592, 0.0525)
+CORNER_DEEP = 0.020      # a corner liner goes on this far behind the kernel's circle (pocket_fall.rs)
 COLLAR_W = (0.013, 0.025)   # rubber collar round a pocket: width beside the cushions, at the back
 COLLAR_H = 0.003            # how far it stands above the casting
 CAST_SIDE = 0.083       # half-length of the side castings
@@ -472,7 +473,9 @@ def main():
     cups = []
     for (cx, cy, top, low, back), (dx, dy, r) in zip(pockets, drops):
         cups.append(liner(cx, cy, top, low, back, ix - 0.001, iy - 0.001, rail_top - 0.0008, m_pocket))
-        cups.append(slab("floor", circle(dx, dy, r + 0.004), -0.157, -0.155, m_pocket))
+        back = CORNER_DEEP / math.sqrt(2) if abs(dy) > 0.5 else 0.0
+        floor = circle(dx, dy, r + 0.016) + circle(dx + math.copysign(back, dx), dy + math.copysign(back, dy), r + 0.004)
+        cups.append(slab("floor", hull_offset(floor, 0.0), -0.157, -0.155, m_pocket))
     cups_ob = join(cups, "Pockets")
     remove(inside)
     # side pockets reach the thin outer wall: a black plate just in front of the
@@ -530,6 +533,16 @@ def main():
         remove(o)
     for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim)):
         one_material(o, mt)
+    # beside the liner's ends the cut through the body can be seen from the table: black too
+    body.data.materials.append(m_pocket)
+    black, count = len(body.data.materials) - 1, 0
+    for f in body.data.polygons:
+        x, y, _ = f.center
+        within = abs(x) < ox - BODY_INSET - 0.003 and abs(y) < oy - BODY_INSET - 0.003   # not the outer wall
+        if within and abs(f.normal.z) < 0.5 and any(math.hypot(x - dx, y - dy) < 0.1 for dx, dy, _ in drops):
+            f.material_index = black
+            count += 1
+    print("black faces", count)
     seams = [(0, ix - CAST_CORNER), (1, iy - CAST_CORNER), (1, CAST_SIDE)]
     for o in (cap, castings):
         keep_sharp(o, seams)

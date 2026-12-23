@@ -21,6 +21,9 @@ const TOPPLE: f64 = 0.08;
 /// The back of a side pocket's liner, from the middle of the table [m]
 /// (build_table_modern.py SLOT_SIDE): nearer than the kernel's circle.
 const SIDE_BACK: f64 = 0.7425;
+/// The liner of a corner pocket goes on this far behind the kernel's circle [m]
+/// (build_table_modern.py CORNER_DEEP).
+pub const CORNER_DEEP: f64 = 0.020;
 /// What the liner gives back, and what it leaves of the motion along it.
 const LINER: (f64, f64) = (0.3, 0.8);
 /// Sunk below this height [R] a ball no longer rides on the edge.
@@ -103,6 +106,7 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
     let (mut vx, mut vy, mut vz) = (v.x, v.y, v.z);
     // away from the table: down the diagonal at a corner, straight across at a side
     let out = if hole.y.abs() > 0.3 { (hole.x.signum(), hole.y.signum()) } else { (hole.x.signum(), 0.0) };
+    let deep = if out.1 == 0.0 { 0.0 } else { CORNER_DEEP };
     let rho = x.hypot(y).max(1e-9);
     let short = TOPPLE + (vx * x + vy * y) / rho;
     if short > 0.0 {
@@ -116,10 +120,14 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
         x += vx * DT;
         y += vy * DT;
         z += vz * DT;
-        let rho = x.hypot(y).max(1e-9);
-        let (nx, ny) = (x / rho, y / rho);
+        // behind its middle a corner pocket is a slot: its round end lies deeper in
+        let along = (x * out.0 + y * out.1) / out.0.hypot(out.1);
+        let end = along.clamp(0.0, deep) / out.0.hypot(out.1);
+        let (cx, cy) = (x - out.0 * end, y - out.1 * end);
+        let rho = cx.hypot(cy).max(1e-9);
+        let (nx, ny) = (cx / rho, cy / rho);
         // the liner stands all round below the cloth, above it only at the back
-        let wall = if z < 0.0 || x * out.0 + y * out.1 > 0.0 {
+        let wall = if z < 0.0 || along > 0.0 {
             rim - r
         } else if z < SUNK * r {
             rim - (r * r - z * z).sqrt() // too low for the edge to lift it: pushed inward

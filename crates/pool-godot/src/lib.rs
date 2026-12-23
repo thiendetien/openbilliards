@@ -121,6 +121,9 @@ impl Drop for Thinking {
 /// measured on pictures of a reference table: five views solved together, one of them
 /// from above, which shows the plan of the pockets.
 /// `pool_core` takes the mouths between its jaw arcs, hence the odd numbers.
+/// One is not theirs: the drop at the corners lies 20 mm nearer to the table. Theirs left
+/// a shelf of 53 mm behind the mouth, and a ball could stop well inside the jaws; now it
+/// is 33 mm (1.3 in; the rules allow 1 to 2 1/4 in).
 fn tournament_table(old: &pool_core::Table) -> pool_core::Table {
     use pool_core::table::PocketTableSpec;
     let spec = PocketTableSpec {
@@ -131,7 +134,7 @@ fn tournament_table(old: &pool_core::Table) -> pool_core::Table {
         side_facing_deviation_deg: 5.9,
         corner_jaw_radius: 0.0086,
         side_jaw_radius: 0.003,
-        corner_pocket_depth: 0.050,
+        corner_pocket_depth: 0.050 - pocket_fall::CORNER_DEEP,
         corner_pocket_radius: 0.052,
         side_pocket_depth: 0.067,
         side_pocket_radius: 0.050,
