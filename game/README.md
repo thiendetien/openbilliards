@@ -96,7 +96,8 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 
 **Cảm ứng**
 - Một ngón trên bàn: rê ngang để ngắm (kéo chậm: ngắm tinh), rê dọc để nghiêng góc nhìn. Ở toàn bàn: chạm vào đâu ngắm vào đó.
-- Hai ngón: tách ra để cúi sát bi, chụm lại để đứng lên; chụm tiếp khi đã xa nhất thì ra toàn bàn. Ở toàn bàn: phóng to đúng chỗ giữa hai ngón, rê để dời bàn. Đang đặt bi: rê hai ngón để đi quanh bi. Hai ngón không làm lệch hướng ngắm.
+- Hai ngón: tách ra để cúi sát bi, chụm lại để đứng lên; chụm tiếp khi đã xa nhất thì ra toàn bàn. Ở toàn bàn: phóng to đúng chỗ giữa hai ngón, rê để dời bàn. Hai ngón không làm lệch hướng ngắm.
+- Đang đặt bi: chạm vào bi rồi kéo để dời; vuốt chỗ khác để đi quanh bi, vuốt dọc để cúi xuống hay nhìn từ trên.
 - Cây cơ ở mép phải: kéo xuống rồi thả là đánh, đẩy ngược lên hết rồi thả là bỏ. Dùng được khi ngón khác còn trên bàn. Đang đặt bi mà kéo cơ thì bi đứng luôn tại chỗ.
 - Icon dưới trái: menu, toàn bàn, xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
 

@@ -219,10 +219,17 @@ func _init() -> void:
 	main._toggle_place()
 	await shot("place")
 	var cue: Vector2 = main._cue_pos()
-	await press(0, mid)
+	await press(0, main.cam.unproject_position(main.ball_nodes[0].global_position))
 	await drag(0, Vector2(60, 0))
 	await lift(0)
-	ok("a finger moves the ball in hand", main._cue_pos().distance_to(cue) > 0.03)
+	ok("a finger on the ball in hand moves it", main._cue_pos().distance_to(cue) > 0.03)
+	phi = main.phi
+	cue = main._cue_pos()
+	var steep: float = main.place_pitch
+	await press(0, size * Vector2(0.25, 0.4))
+	await drag(0, Vector2(80, 60))
+	await lift(0)
+	ok("beside it the finger looks round it", absf(main.phi - phi) > 0.1 and main.place_pitch > steep + 0.1 and main._cue_pos() == cue)
 	phi = main.phi
 	cue = main._cue_pos()
 	await press(0, mid)

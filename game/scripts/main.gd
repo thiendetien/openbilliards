@@ -133,6 +133,10 @@ var _finger_at := 0.0
 var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
 var _finger_way := Vector2.ZERO   # which way it has been moving, smoothed
 var _fingers := {}           # touch: finger → where it is on the table
+var _on_ball := false        # ball in hand: the finger came down on the cue ball and moves it
+const GRAB := 80.0           # that near its middle counts as on it [px]
+var place_pitch := PLACE_PITCH   # ball in hand: how steeply the player looks down on it
+const PLACE_PITCH := 0.38
 var _pinched := false        # there were two of them since the first came down
 var _before := {}            # when that was, and the aim, view and ball in hand then
 var _over := 1.0             # how far a pinch has gone on past the farthest view
@@ -1115,7 +1119,7 @@ func _mode_hint() -> String:
 	if state == State.PLACE:
 		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
 		if touch_ui:
-			return "Đặt bi cái (%s): kéo để dời bi" % where
+			return "Đặt bi cái (%s): kéo bi để dời, vuốt chỗ khác để xoay nhìn" % where
 		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
 	if state == State.EDIT:
 		return "Kéo bi để xếp"
@@ -1207,7 +1211,7 @@ func _cam_goal() -> Transform3D:
 		var pitch: float = clamp(view_pitch + look_pitch, 0.04, 1.45)
 		var back := aim_back
 		if state == State.PLACE:   # stand back a little: room to see where the ball goes
-			pitch = maxf(pitch, 0.38)
+			pitch = place_pitch
 			back = maxf(back, EYE_BACK)
 		var butt := deg_to_rad(_theta_deg())
 		var lift := 0.0
@@ -1311,6 +1315,7 @@ func _finger_down(index: int, at: Vector2) -> void:
 		if Time.get_ticks_msec() - int(_before["at"]) < PINCH_MS:   # the first one was part of it
 			phi = _before["phi"]
 			view_pitch = _before["pitch"]
+			place_pitch = _before["place"]
 			if state == State.PLACE:
 				_place_at(_before["ball"])
 			_aim_changed()
@@ -1321,7 +1326,11 @@ func _finger_down(index: int, at: Vector2) -> void:
 	_finger_at = Time.get_ticks_usec() / 1e6
 	_finger_speed = 0.0
 	_finger_way = Vector2.ZERO
-	_before = {"at": Time.get_ticks_msec(), "phi": phi, "pitch": view_pitch, "ball": _cue_pos()}
+	_before = {"at": Time.get_ticks_msec(), "phi": phi, "pitch": view_pitch, "place": place_pitch, "ball": _cue_pos()}
+	var ball: Vector3 = ball_nodes[0].global_position
+	var rim := cam.unproject_position(ball + cam.global_basis.x * ball_r)
+	var middle := cam.unproject_position(ball)
+	_on_ball = at.distance_to(middle) < maxf(GRAB, middle.distance_to(rim) * 1.5)
 	if not aim_view and not watching:
 		if state == State.AIM:
 			_aim_at(at)
@@ -1354,8 +1363,11 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 	if watching:
 		return
 	if state == State.PLACE:
-		if aim_view:   # the view goes with the ball: move it by the drag
+		if aim_view and _on_ball:   # the view goes with the ball: move it by the drag
 			_push_ball(by * 1.5)
+		elif aim_view:   # anywhere else: walk round it, look down on it or along the cloth
+			phi -= by.x * 0.004
+			_tilt_place(by.y * 0.003)
 		else:
 			_place_at(_on_cloth(at))
 	elif state == State.PLAYBACK or state == State.WAIT:
@@ -1951,6 +1963,7 @@ func _toggle_edit() -> void:
 # ---- ball in hand -------------------------------------------------------------
 func _begin_place() -> void:
 	state = State.PLACE
+	place_pitch = maxf(view_pitch, PLACE_PITCH)
 	_look_ahead()
 	_pick_up_cue()
 	_place_want = _cue_pos()
@@ -1965,6 +1978,11 @@ func _toggle_place() -> void:
 		_begin_place()
 
 
+## Ball in hand: look down on it (+) or along the cloth.
+func _tilt_place(by: float) -> void:
+	place_pitch = clampf(place_pitch + by, 0.1, 1.45)
+
+
 ## Input while placing; true when it was used.
 func _place_input(ev: InputEvent) -> bool:
 	if ev is InputEventMouseMotion:
@@ -1973,7 +1991,7 @@ func _place_input(ev: InputEvent) -> bool:
 		if Input.is_key_pressed(KEY_V) or ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:   # walk round the ball
 			if aim_view:
 				phi -= ev.relative.x * 0.004
-				view_pitch = clamp(view_pitch + ev.relative.y * 0.003, 0.38, 1.45)
+				_tilt_place(ev.relative.y * 0.003)
 			else:
 				cam_yaw -= ev.relative.x * 0.004
 			return true

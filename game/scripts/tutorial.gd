@@ -109,7 +109,7 @@ func _words() -> String:
 			return "Được rồi, giờ đánh dứt khoát. Chạm bi vàng xong bi cái sẽ lùi về."
 		_:
 			if main.state == main.State.PLACE:
-				return "Đối thủ đánh lỗi thì bạn được đặt bi cái. " + ("Kéo để dời bi tới chỗ dễ đánh, rồi bấm Đặt xong." if touch
+				return "Đối thủ đánh lỗi thì bạn được đặt bi cái. " + ("Kéo bi tới chỗ dễ đánh, vuốt chỗ khác để xoay nhìn, rồi bấm Đặt xong." if touch
 					else "Rê chuột dời bi tới chỗ dễ đánh, bấm chuột trái để đặt.")
 			return "Giờ ngắm và đánh bi vàng vào lỗ."
 
