@@ -43,7 +43,7 @@ const BREAK_CUE := [
 	[0.0060, 0.0064, 0.0066, HARD_TIP, PHENOLIC],
 	[0.0220, 0.0067, 0.0067, PLAIN, WHITE],
 	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
-	[0.693, 0.0067, 0.0110, WOOD, MAPLE],         # stiff: thicker all the way
+	[0.693, 0.0067, 0.0112, WOOD, MAPLE],         # stiff: thicker all the way
 	[0.030, 0.0113, 0.0113, PLAIN, BLACK],
 	[0.006, 0.0114, 0.0114, PLAIN, RED],
 	[0.200, 0.0113, 0.0124, WEAVE, CARBON],
@@ -60,7 +60,7 @@ const JUMP_CUE := [
 	[0.0060, 0.0064, 0.0066, HARD_TIP, PHENOLIC],
 	[0.0120, 0.0067, 0.0067, PLAIN, WHITE],
 	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
-	[0.565, 0.0067, 0.0108, WOOD, MAPLE],
+	[0.565, 0.0067, 0.0110, WOOD, MAPLE],
 	[0.022, 0.0111, 0.0111, METAL, STEEL],
 	[0.008, 0.0112, 0.0112, PLAIN, ORANGE],
 	[0.110, 0.0112, 0.0120, WEAVE, GRAPHITE],
@@ -196,8 +196,8 @@ func dress(id: String) -> void:
 		[0.0008, 0.0063, 0.0063, MATT, BLACK],                         # fibre pad
 		[0.0210, 0.0063, 0.0063, PLAIN, WHITE],
 		[0.0008, 0.0063, 0.0063, PLAIN, BLACK],
-		[0.3334, 0.0063, 0.0066, shaft, d[2]],                          # a pro taper: hardly any
-		[0.370, 0.0066, 0.0103, shaft, d[2]],
+		# one straight cone: along the cue the eye sees any change of taper as a bend
+		[0.7034, 0.0063, 0.0105, shaft, d[2]],
 		[0.005, 0.0106, 0.0106, METAL, ring],
 		[0.012, 0.0106, 0.0106, PLAIN, BLACK],
 		[0.005, 0.0106, 0.0106, METAL, ring],
