@@ -103,6 +103,9 @@ var _stroke_acc := 0.0
 var CUE_DOTS := Quaternion(Vector3.BACK, 0.6) * Quaternion(Vector3.RIGHT, 0.45) * Quaternion(Vector3.UP, -PI * 0.25)
 var _through := 0.0             # follow-through: cue past the contact point [m]
 var _room := 0.0                # and how much of that fits before the cloth or a rail
+var _swing := 0.0               # let go: the cue still has to come forward, this long [s]
+var _swing_from := 0.0          # from this far back [m]
+var _shot_speed := 0.0
 var _follow_until := 0.0        # follow-through tracks the hand until this time
 var _shot_phi := 0.0            # the stroke as it actually struck
 var _shot_a := 0.0
@@ -837,7 +840,12 @@ func _fire(speed: float) -> void:
 	_shot_a = fa
 	_shot_b = fb
 	_room = CueStick.room_ahead(_shot_center, ball_r, fphi, theta, fa, fb, table_half)
-	t = 0.0
+	# pulled back and let go, the cue swings forward first: the clock runs from below zero to
+	# the hit. (Without it the cue was at the ball, and the ball gone, in a single frame.)
+	_shot_speed = speed
+	_swing_from = pull if shoot_style == "drag" and not watching else 0.0
+	_swing = clampf(2.0 * _swing_from / speed, SWING_MIN, SWING_MAX) if _swing_from > 0.0 else 0.0
+	t = -_swing
 	_look_ahead()
 	state = State.PLAYBACK
 	hand = Hand.NONE
@@ -868,8 +876,11 @@ func _process(delta: float) -> void:
 	if state == State.PLAYBACK and menu.is_open():
 		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
 	elif state == State.PLAYBACK:
-		t += delta
-		var s: PackedFloat64Array = sim.sample(t)
+		var was := t
+		t += minf(delta, 1.0 / 30.0) if t < 0.1 else delta   # a hitch must not swallow the hit
+		if was < -0.004 and t > -0.004:
+			t = 0.0   # one picture with the tip on the ball
+		var s: PackedFloat64Array = sim.sample(maxf(t, 0.0))
 		_apply_samples(s)
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
@@ -993,11 +1004,15 @@ func _pose_cue(delta: float) -> void:
 		cue.visible = back != INF
 		if cue.visible:
 			cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, maxf(back, -_room))
+	elif state == State.PLAYBACK and t <= 0.0 and _swing > 0.0:
+		cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, _swing_from * (1.0 - _swung(1.0 + t / _swing)))
 	elif follow_t >= 0.0:
 		# follow-through: the cue keeps going where the hand pushes it (mouse),
 		# then rests; on touch / release the hand is gone, so it coasts briefly
 		follow_t += delta
-		if Time.get_ticks_msec() / 1000.0 > _follow_until and _through < 0.02:
+		if _swing > 0.0:   # runs on through the ball and comes to rest
+			_through = minf(0.02 + 0.012 * _shot_speed, 0.10) * (1.0 - exp(-14.0 * follow_t))
+		elif Time.get_ticks_msec() / 1000.0 > _follow_until and _through < 0.02:
 			_through = min(_through + delta * 0.3, 0.02)
 		cue.pose(_shot_center, ball_r, _shot_phi, _shot_theta, _shot_a, _shot_b, -minf(_through, _room))
 		if follow_t > 1.2:
@@ -1007,6 +1022,15 @@ func _pose_cue(delta: float) -> void:
 		cue.visible = false
 
 
+## How much of the way forward is done (0..1), `u` of the time gone: from rest, and at the
+## ball as fast as the shot is.
+func _swung(u: float) -> float:
+	var s := minf(_shot_speed * _swing / _swing_from, 3.0)
+	return u * u * ((3.0 - s) + (s - 2.0) * u)
+
+
+const SWING_MIN := 0.06        # [s]
+const SWING_MAX := 0.12        # a soft shot would take longer, but a delay is felt
 var _shot_center := Vector3.ZERO
 var _mirrored := PackedVector4Array()
 var _tested := OS.get_cmdline_args().has("--script")   # tests run flat out

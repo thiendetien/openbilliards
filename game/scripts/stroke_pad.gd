@@ -202,9 +202,9 @@ func _forward_speed(_t: float, _pull: float) -> float:
 
 func _strike(v: float) -> void:
 	_active = false
-	_set_pull(0.0)
 	_last_speed = clamp(v, V_MIN, V_MAX)
-	struck.emit(_last_speed)
+	struck.emit(_last_speed)   # first: the cue swings from where it was drawn back to
+	_set_pull(0.0)
 
 
 ## Current forward hand speed [m/s] (0 when not pushing) — the HUD shows it
