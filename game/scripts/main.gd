@@ -1043,6 +1043,7 @@ const AIM_FOV := 30.0          # at EYE_BACK
 const EYE_BACK := 0.98
 const EYE_CLOSEST := 0.6
 const EYE_FARTHEST := 1.2       # standing up behind the shot, still over the butt of the cue
+const ALONG := 0.08            # how much the far end grows when all the way in
 const STANDS := 7.5            # from the cue ball to the stands, about [m]
 const OVER_CUE := 0.030        # the eye stays this far above the cue [m]: lower and it cuts into the butt
 const TABLE_FOV := 42.0
@@ -1222,9 +1223,11 @@ func _let_go_of_tab() -> void:
 		_set_aim_view(not aim_view)
 
 
-## The lens makes up for the eye moving, as far as the stands go: they stay as large.
+## The lens makes up for the eye moving, as far as the stands go, all but a little: with
+## the cue ball everything beyond it should come a touch nearer too.
 func _wider(back: float) -> float:
-	return (EYE_BACK + STANDS) / (back + STANDS)
+	var near := (EYE_BACK - back) / (EYE_BACK - EYE_CLOSEST)
+	return (EYE_BACK + STANDS) / (back + STANDS) / (1.0 + ALONG * near)
 
 
 func _aim_fov() -> float:
