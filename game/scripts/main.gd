@@ -1435,8 +1435,13 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 		# no finger moves dead straight: tilting the view must not nudge the aim
 		_finger_way = _finger_way * 0.8 + by.abs()
 		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
-		phi -= by.x * 0.0025 * _finger_gain(by.x) * aim_sens * smoothstep(0.25, 0.5, along)
-		view_pitch = clamp(view_pitch + by.y * 0.003 * smoothstep(0.25, 0.5, 1.0 - along), 0.04, 1.45)
+		var gain := _finger_gain(by.length())
+		phi -= by.x * 0.0025 * gain * aim_sens * smoothstep(0.25, 0.5, along)
+		# low over the cue a small angle changes the whole picture: gentler there, and with a
+		# slow finger. No lower than the cue lets the eye go, or the way back up starts dead.
+		var lowest := maxf(0.04, deg_to_rad(_theta_deg()) + OVER_CUE / EYE_BACK) if _theta_deg() < 17.0 else 0.04
+		var near := clampf(view_pitch / 0.35, 0.45, 1.0)
+		view_pitch = clampf(view_pitch + by.y * 0.003 * lerpf(0.2, 1.0, gain) * near * smoothstep(0.25, 0.5, 1.0 - along), lowest, 1.45)
 		_aim_changed()
 
 
