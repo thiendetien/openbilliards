@@ -18,6 +18,9 @@ pub const LIP: f64 = 0.006;
 const LONGEST: f64 = 0.6;
 /// A ball that only just reached the edge still topples in [m/s].
 const TOPPLE: f64 = 0.08;
+/// and ever faster [m/s2]: one that rattled in the jaws crosses the hole sideways, and
+/// would else ride along the edge for a quarter of a second as if on a wire.
+const LEAN: f64 = 7.0;
 /// The back of a side pocket's liner, from the middle of the table [m]
 /// (build_table_modern.py SLOT_SIDE): nearer than the kernel's circle.
 const SIDE_BACK: f64 = 0.7425;
@@ -159,7 +162,7 @@ fn path(from: (Vec3, Quat), v: Vec3, w: Vec3, hole: Vec3, rim: f64, r: f64) -> V
                     vz = (vz - hit * uz).min(vz.max(0.0));
                 }
                 // nor come to rest balanced on the edge
-                let short = TOPPLE + vx * nx + vy * ny;
+                let short = TOPPLE + LEAN * path.len() as f64 * DT + vx * nx + vy * ny;
                 if short > 0.0 {
                     vx -= nx * short;
                     vy -= ny * short;
