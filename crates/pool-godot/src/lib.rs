@@ -207,6 +207,17 @@ impl IRefCounted for PoolSim {
     }
 }
 
+impl PoolSim {
+    /// What the teacher works with, and the pocket nearest to (x, y).
+    fn lesson(&self, x: f64, y: f64) -> Option<(coach::Table<'_>, usize)> {
+        let system = self.system.as_ref()?;
+        let away = |p: &pool_core::table::Pocket| (p.center.x - x).hypot(p.center.y - y);
+        let pockets = &system.table.pockets;
+        let want = (0..pockets.len()).min_by(|&a, &b| away(&pockets[a]).total_cmp(&away(&pockets[b])))?;
+        Some((coach::Table { before: system, options: &self.options, cue: self.cue }, want))
+    }
+}
+
 #[godot_api]
 impl PoolSim {
     #[func]
@@ -475,12 +486,24 @@ impl PoolSim {
     /// the pocket nearest to (x, y): JSON, see coach.rs.
     #[func]
     fn coach(&self, ball: i64, x: f64, y: f64) -> GString {
-        let (Some(rec), Some(system)) = (&self.record, &self.system) else { return GString::from("{}") };
-        let away = |p: &pool_core::table::Pocket| (p.center.x - x).hypot(p.center.y - y);
-        let pockets = &system.table.pockets;
-        let want = (0..pockets.len()).min_by(|&a, &b| away(&pockets[a]).total_cmp(&away(&pockets[b]))).unwrap_or(0);
-        let table = coach::Table { before: system, options: &self.options, cue: self.cue };
+        let (Some(rec), Some((table, want))) = (&self.record, self.lesson(x, y)) else { return GString::from("{}") };
         GString::from(coach::teach(&table, &self.struck, rec, ball as u8, want).to_string().as_str())
+    }
+
+    /// The right shot for the table as it lies, before anything is played.
+    #[func]
+    fn coach_plan(&self, ball: i64, x: f64, y: f64) -> GString {
+        let Some((table, want)) = self.lesson(x, y) else { return GString::from("{}") };
+        GString::from(coach::plan(&table, ball as u8, want).to_string().as_str())
+    }
+
+    /// The same for a break that sends `ball` into the side pocket at (x, y), about `cut`
+    /// radians off full. `played`: judge the last shot (before commit_shot).
+    #[func]
+    fn coach_break(&self, ball: i64, x: f64, y: f64, cut: f64, played: bool) -> GString {
+        let Some((table, want)) = self.lesson(x, y) else { return GString::from("{}") };
+        let shot = self.record.as_ref().filter(|_| played).map(|rec| (&self.struck, rec));
+        GString::from(coach::teach_break(&table, shot, ball as u8, want, cut).to_string().as_str())
     }
 
     /// The cue in the player's hands: "play", "break" or "jump" (cues.rs).

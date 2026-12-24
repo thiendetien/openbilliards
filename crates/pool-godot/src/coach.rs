@@ -7,7 +7,7 @@
 use pool_core::{simulate, EventKind, MotionState, ShotParams, ShotRecord, SimOptions, SystemState};
 use serde_json::{json, Value};
 
-use crate::ai::{along, angle, balls, cue_of, ease, len, see, sub, wrap, P};
+use crate::ai::{along, angle, balls, cue_of, ease, len, see, spread, sub, wrap, P};
 use crate::cues::Cue;
 
 /// A stroke that gets any ball to any pocket and is not hard to control [m/s].
@@ -51,8 +51,16 @@ fn contact(rec: &ShotRecord, ball: u8) -> Option<Contact> {
     let of = |id: u8| e.post.iter().find(|p| p.0 .0 == id).map(|p| p.1);
     let (c, b) = (of(0)?, of(ball)?);
     let before = place(rec, 0, (e.t - 0.004).max(0.0))?;
-    let cue = (c.pos.x, c.pos.y);
-    Some(Contact { t: e.t, cue, ball: (b.pos.x, b.pos.y), came: angle(sub(cue, before)), sent: b.vel.y.atan2(b.vel.x) })
+    let way = angle(sub((c.pos.x, c.pos.y), before));
+    // Where they first touched, from the line it came on: a rack gives by a millimetre
+    // before the kernel parts them, which would look like a much thinner hit.
+    let one = place(rec, ball, (e.t - 0.004).max(0.0))?;
+    let two = 2.0 * rec.initial.balls.iter().find(|x| x.id.0 == ball)?.params.r;
+    let d = sub(one, before);
+    let cut = ((way.cos() * d.1 - way.sin() * d.0) / two).clamp(-1.0, 1.0).asin();
+    let to = way + cut;
+    let cue = (one.0 - two * to.cos(), one.1 - two * to.sin());
+    Some(Contact { t: e.t, cue, ball: one, came: way, sent: b.vel.y.atan2(b.vel.x) })
 }
 
 fn place(rec: &ShotRecord, ball: u8, t: f64) -> Option<P> {
@@ -100,6 +108,12 @@ fn fate(rec: &ShotRecord, ball: u8) -> (Option<usize>, usize) {
 impl Table<'_> {
     fn play(&self, s: &ShotParams) -> Option<ShotRecord> {
         simulate(self.before, &self.cue.stroke(*s), &self.cue.options(self.options)).ok()
+    }
+
+    /// A stroke through the middle of the ball, the cue as level as it goes.
+    fn level(&self, v0: f64, phi: f64) -> ShotParams {
+        let (b, deg) = self.cue.address(self.before, phi, 0.0, 0.0, 0.0).unwrap_or((0.0, 0.0));
+        ShotParams { v0, phi, theta: deg.to_radians(), a: 0.0, b, seed: 0 }
     }
 
     /// Does this stroke put the ball in pocket `k`, `clean` without touching a cushion?
@@ -175,11 +189,28 @@ fn drawn(rec: &ShotRecord, ball: u8) -> Value {
 /// middle the same aim pots · "aim" · "soft" / "hard" no aim pots at this speed · "lost"
 /// there is no such pot.
 pub fn teach(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, want: usize) -> Value {
+    judge(table, struck, rec, ball, want, true)
+}
+
+/// The right shot before anybody has played: `teach` for a plain stroke at the ball.
+pub fn plan(table: &Table, ball: u8, want: usize) -> Value {
+    let bs = balls(table.before);
+    let (Some(cue), Some(at)) = (cue_of(&bs), bs.iter().find(|b| b.0 == ball)) else { return json!({ "fault": "lost" }) };
+    let s = table.level(PLAIN, angle(sub(at.1, cue)));
+    match table.play(&s) {
+        Some(rec) => judge(table, &s, &rec, ball, want, false),
+        None => json!({ "fault": "lost" }),
+    }
+}
+
+/// `guess`: the ball may have been meant for another pocket than `want`.
+fn judge(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, want: usize, guess: bool) -> Value {
     let Some(at) = balls(table.before).into_iter().find(|b| b.0 == ball) else { return json!({ "fault": "lost" }) };
     let seen = see(rec);
     let potted = seen.potted.contains(&ball);
     let hit = contact(rec, ball);
-    let k = table.pocket(at, hit.as_ref().map(|h| h.sent), want.min(table.before.table.pockets.len() - 1));
+    let sent = hit.as_ref().map(|h| h.sent).filter(|_| guess);
+    let k = table.pocket(at, sent, want.min(table.before.table.pockets.len() - 1));
     let (home, bumps) = fate(rec, ball);
     // off a cushion or into some other pocket: luck, not a pot
     let luck = potted && (home != Some(k) || bumps > 2);
@@ -239,4 +270,127 @@ pub fn teach(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, wan
         "right": drawn(&shown, ball),
         "shot": [0.0, 0.0, 0.0, right.v0, right.phi, right.theta, right.a, right.b, 0.0, 0.0],
     })
+}
+
+// ---- the break ------------------------------------------------------------------
+
+/// A break that can be controlled [m/s of the hand].
+const BREAK: f64 = 6.5;
+/// So many cuts are tried on the head ball, half either side of the one taught, this far apart [rad].
+const CUTS: usize = 32;
+const CUT_STEP: f64 = 0.4 * std::f64::consts::PI / 180.0;
+
+/// The head ball drops in pocket `k`, off no more than the jaws, and the cue ball stays up.
+fn broke_well(rec: &ShotRecord, ball: u8, k: usize) -> bool {
+    let (pocket, bumps) = fate(rec, ball);
+    pocket == Some(k) && bumps <= 2 && !see(rec).potted.contains(&0)
+}
+
+/// Where the ball first meets a rail or drops, and when.
+fn first_rail(rec: &ShotRecord, ball: u8) -> (f64, Option<P>) {
+    for e in &rec.events {
+        let hit = match e.kind {
+            EventKind::BallLinearCushion { ball: b, .. }
+            | EventKind::BallCircularCushion { ball: b, .. }
+            | EventKind::BallPocket { ball: b, .. } => b.0 == ball,
+            _ => false,
+        };
+        if hit {
+            return (e.t, place(rec, ball, e.t));
+        }
+    }
+    (rec.duration(), None)
+}
+
+fn drawn_break(rec: &ShotRecord, ball: u8) -> Value {
+    let mut out = drawn(rec, ball);
+    let hit = contact(rec, ball).map_or(0.0, |h| h.t);
+    let dropped = fate(rec, ball).0.is_some_and(|_| fate(rec, ball).1 <= 2);
+    let (t, rail) = first_rail(rec, ball);
+    let until = if dropped { rec.duration() } else { (t + 0.25).min(rec.duration()) };
+    out["ball"] = json!(way(rec, ball, hit, until));
+    out["rail"] = json!(rail.map(|p| [p.0, p.1]));
+    out
+}
+
+/// The break that sends the head ball into side pocket `want`. `struck` and `rec`: what the
+/// player did; None before the shot.
+///
+/// fault: "" · "luck" the ball dropped elsewhere · "scratch" · "spin" the same without side
+/// goes · "thick" / "thin" / "aim" · "soft" / "hard" · "lost" no way with this rack.
+pub fn teach_break(table: &Table, struck: Option<(&ShotParams, &ShotRecord)>, ball: u8, want: usize, cut: f64) -> Value {
+    let bs = balls(table.before);
+    let (Some(cue), Some(at)) = (cue_of(&bs), bs.iter().find(|b| b.0 == ball)) else { return json!({ "fault": "lost" }) };
+    let r = table.before.balls[0].params.r;
+    let run = sub(at.1, cue);
+    // cut toward the side the cue ball comes from
+    let side = if cue.0 > at.1 .0 { -1.0 } else { 1.0 };
+    let steps: Vec<f64> = (0..=CUTS).map(|i| cut + (i as f64 - CUTS as f64 / 2.0) * CUT_STEP).collect();
+    let aim = |c: f64| angle(run) + side * (2.0 * r * c.sin() / len(run)).asin();
+    // the middle of the best run of cuts that work: wide, and near the one that is taught
+    let find = |v0: f64, b: Option<f64>| -> Option<(f64, ShotParams)> {
+        let shots: Vec<ShotParams> = steps
+            .iter()
+            .map(|&c| {
+                let s = table.level(v0, aim(c));
+                ShotParams { b: b.unwrap_or(s.b), ..s }
+            })
+            .collect();
+        let good = spread(&shots, |_, s| table.play(s).is_some_and(|rec| broke_well(&rec, ball, want)));
+        let mut best: Option<(f64, usize)> = None;
+        let mut i = 0;
+        while i < good.len() {
+            let mut j = i;
+            while j < good.len() && good[j] {
+                j += 1;
+            }
+            if j > i {
+                let mid = (i + j - 1) / 2;
+                let worth = (j - i) as f64 - ((steps[mid] - cut) / CUT_STEP).abs() * 0.4;
+                if best.is_none_or(|b| worth > b.0) {
+                    best = Some((worth, mid));
+                }
+            }
+            i = j + 1;
+        }
+        best.map(|(_, i)| (steps[i], shots[i]))
+    };
+    let own = struck.and_then(|(s, _)| find(s.v0, Some(s.b)));
+    let Some((right_cut, right)) = own.or_else(|| find(BREAK, None)).or_else(|| find(BREAK * 0.8, None)) else {
+        return json!({ "fault": "lost" });
+    };
+    let Some(shown) = table.play(&right) else { return json!({ "fault": "lost" }) };
+    let c = table.before.table.pockets[want].center;
+    let mut out = json!({
+        "fault": "",
+        "cut": right_cut,
+        "pocket": [c.x, c.y],
+        "right": drawn_break(&shown, ball),
+        "shot": [0.0, 0.0, 0.0, right.v0, right.phi, right.theta, right.a, right.b, 0.0, 0.0],
+    });
+    let Some((s, rec)) = struck else { return out };
+    let was = drawn_break(rec, ball);
+    let potted = see(rec).potted;
+    // as a cut toward our side, whatever the sign
+    let was_cut = was["cut"].as_f64().map(|w| w * out["right"]["cut"].as_f64().unwrap_or(1.0).signum());
+    out["fault"] = json!(if broke_well(rec, ball, want) {
+        ""
+    } else if fate(rec, ball).0 == Some(want) && fate(rec, ball).1 <= 2 {
+        "scratch"
+    } else if potted.contains(&ball) {
+        "luck"
+    } else if was_cut.is_none() {
+        "aim"
+    } else if s.a.abs() > 0.08 && table.play(&ShotParams { a: 0.0, ..*s }).is_some_and(|x| broke_well(&x, ball, want)) {
+        "spin"
+    } else if own.is_none() {
+        if s.v0 < BREAK { "soft" } else { "hard" }
+    } else if was_cut.unwrap_or(0.0) < right_cut {
+        "thick"
+    } else {
+        "thin"
+    });
+    out["was"] = was;
+    out["potted"] = json!(potted);
+    out
 }

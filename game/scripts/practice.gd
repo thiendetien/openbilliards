@@ -107,7 +107,12 @@ func reviewing() -> bool:
 	return false
 
 
-## Where to see that from, [eye, target] in kernel metres; empty: as always.
+## How the rack stands, "low" or "high"; "": as in the settings.
+func rack() -> String:
+	return ""
+
+
+## Where to see that from, [eye, target] in kernel metres and perhaps the lens [deg]; empty: as always.
 func camera() -> Array:
 	return []
 

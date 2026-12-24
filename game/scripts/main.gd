@@ -296,7 +296,8 @@ const TABLE_ID := "pool_pro_9ft"
 
 
 func _new_rack(seed: int) -> void:
-	sim.rack_high(GameSettings.read("match/rack") == "high")
+	var stands: String = practice.rack() if practice else ""
+	sim.rack_high((stands if stands != "" else GameSettings.read("match/rack")) == "high")
 	if not _use_ref():
 		var e: String = sim.new_rack_on(TABLE_ID, seed)
 		if e == "":
@@ -792,8 +793,8 @@ func _rerack() -> void:
 	_begin_aim()
 
 
-func _fresh_rack() -> void:
-	_new_rack(randi())
+func _fresh_rack(seed := -1) -> void:
+	_new_rack(seed if seed >= 0 else randi())
 	_past.clear()
 	_racked = true
 	_new_shot = true
@@ -892,7 +893,11 @@ func _process(delta: float) -> void:
 	_tilt_view(delta)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
-	cam.fov = lerpf(cam.fov, _aim_fov() if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
+	var seen := practice.camera()
+	var lens := _aim_fov() if _at_the_cue() else TABLE_FOV
+	if seen.size() > 2 and not _from_top():
+		lens = seen[2]
+	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
 
 	var free: bool = flow == null and practice.drill.is_empty()
@@ -901,11 +906,15 @@ func _process(delta: float) -> void:
 	undo_btn.disabled = _past.is_empty() or state == State.EDIT
 	replay_btn.disabled = not can_replay()
 	view_btn.disabled = state == State.EDIT
+	var reading := practice.reviewing()     # none of these does anything then
+	view_btn.visible = not reading
+	replay_btn.visible = not reading
 	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
 	placed_btn.visible = touch_ui and state == State.PLACE
 	var mine := not watching and state in [State.AIM, State.PLACE]
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		b.disabled = not mine
+		b.visible = not reading
 	cue_btn.caption = CUE_NAMES[cue_id]
 	elev_btn.caption = "Nâng %.0f°" % _theta_deg()
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
@@ -928,7 +937,7 @@ func _process(delta: float) -> void:
 
 ## The status plate: as small as its text, away when there is none.
 func _say(text: String) -> void:
-	if touch_ui and tutorial.speaking():   # it says the same, in the same place
+	if practice.reviewing() or (touch_ui and tutorial.speaking()):   # it says the same, in the same place
 		text = ""
 	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
@@ -1740,7 +1749,7 @@ func _play(cfg: Dictionary) -> void:
 		_capture_mouse()
 		state = State.AIM
 		if cfg.get("drill", "") != "":
-			practice = {Tutorial.LESSON["id"]: tutorial, Coach.LESSON["id"]: coach}.get(cfg["drill"], drills)
+			practice = {Tutorial.LESSON["id"]: tutorial, Coach.LESSON["id"]: coach}.get(String(cfg["drill"]).get_slice(":", 0), drills)
 			practice.start(cfg["drill"])
 		else:
 			_rerack()
@@ -2002,8 +2011,12 @@ func _leave_practice() -> void:
 
 
 func pick_drill() -> void:
+	var lesson := practice == coach
 	go_home()
-	menu.practice()
+	if lesson:
+		menu.learn()
+	else:
+		menu.practice()
 
 
 ## Free practice: the table, the aim and the tip as they were before the last shot.

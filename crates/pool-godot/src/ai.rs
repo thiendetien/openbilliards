@@ -307,7 +307,7 @@ struct Pot {
 }
 
 /// Run `f` over the items on a few threads, keeping their order.
-fn spread<T: Sync, R: Send>(items: &[T], f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
+pub fn spread<T: Sync, R: Send>(items: &[T], f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
     let n = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(2)).clamp(1, 4);
     let next = AtomicUsize::new(0);
     let worker = || {

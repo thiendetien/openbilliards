@@ -232,6 +232,11 @@ hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng 
 
 ## Thầy AI (AI dạy đánh bida)
 
-`scripts/coach.gd` ra thế bi và nói lỗi, `crates/pool-godot/src/coach.rs` tìm lỗi: đánh lại đúng cú
-đó bằng lõi, xoay ngắm từng chút để biết từ đâu tới đâu thì bi vào lỗ. Đường bi chỉ vẽ **sau khi**
-bi đã dừng và chỉ trong bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
+Mỗi bài là một hình: bi cái che bao nhiêu phần bi 1. Bốn bước **Xem, Đoán, Đánh, So**
+(`scripts/coach.gd`). Vào 3 lần cùng một thế thì đổi sang thế khác, vào thêm 3 lần là xong bài.
+`crates/pool-godot/src/coach.rs` tìm cú đúng và lỗi: đánh lại đúng cú đó bằng lõi, xoay ngắm từng
+chút để biết từ đâu tới đâu thì bi vào lỗ. Bi mờ và đường bi chỉ hiện trước và sau cú đánh, chỉ trong
+bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
+
+Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia. `teach_break` thử 33 độ dày mỏng
+trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.
