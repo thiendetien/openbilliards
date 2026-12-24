@@ -18,8 +18,8 @@ const LEVELS := [
 	["Mọi góc, xa hơn", 5.0, 50.0, 0.85, 0.80],
 ]
 const UP_AFTER := 3             # new positions potted in a row to go up a level
-const RIGHT := Color(0.98, 0.76, 0.18)
-const WAS := Color(0.95, 0.27, 0.22)
+const RIGHT := Color(0.95, 0.52, 0.02)      # deep: the exposure of the hall washes colours out
+const WAS := Color(0.80, 0.05, 0.04)
 
 var _card: PanelContainer
 var _title: Label
@@ -237,6 +237,8 @@ static func verdict(said: Dictionary) -> Array:
 			if said["edge"] < 0.4:
 				return ["Vào giữa lỗ!", "Chuẩn. Cú này bạn chạm %d%% mặt bi, nhớ lấy hình này." % need]
 			return ["Vào lỗ", "Được rồi, nhưng bi vào lệch về một mép lỗ. Muốn vào giữa thì ngắm sang %s thêm %s." % [_side(off), _mm(aside)]]
+		"luck":
+			return ["Ăn may!", "Bi dội ra rồi mới rơi lỗ, cú này chưa tính. " + move]
 		"scratch":
 			return ["Bi cái rơi lỗ", "Bi 1 vào rồi nhưng bi cái cũng rơi. Đánh nhẹ hơn, hoặc hạ điểm đánh xuống để bi cái không chạy theo."]
 		"spin":

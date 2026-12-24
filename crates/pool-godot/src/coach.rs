@@ -70,10 +70,11 @@ fn way(rec: &ShotRecord, ball: u8, from: f64, to: f64) -> Vec<P> {
     for i in 0..=steps as u32 {
         sampler.sample_at(from + (to - from) * f64::from(i) / steps, &mut all);
         let Some(s) = all.iter().find(|s| s.id.0 == ball) else { break };
-        if s.motion == MotionState::Pocketed {
+        let p = (s.pos.x, s.pos.y);
+        if s.motion == MotionState::Pocketed {   // where it went over the edge
+            out.push(p);
             break;
         }
-        let p = (s.pos.x, s.pos.y);
         if out.last().is_none_or(|&l| len(sub(p, l)) > 0.012) {
             out.push(p);
         }
@@ -81,15 +82,31 @@ fn way(rec: &ShotRecord, ball: u8, from: f64, to: f64) -> Vec<P> {
     out
 }
 
+/// Where the ball dropped, and how often it touched a cushion or a jaw on the way.
+fn fate(rec: &ShotRecord, ball: u8) -> (Option<usize>, usize) {
+    let mut bumps = 0;
+    for e in &rec.events {
+        match e.kind {
+            EventKind::BallPocket { ball: b, pocket } if b.0 == ball => return (Some(usize::from(pocket)), bumps),
+            EventKind::BallLinearCushion { ball: b, .. } | EventKind::BallCircularCushion { ball: b, .. } if b.0 == ball => {
+                bumps += 1;
+            }
+            _ => {}
+        }
+    }
+    (None, bumps)
+}
+
 impl Table<'_> {
     fn play(&self, s: &ShotParams) -> Option<ShotRecord> {
         simulate(self.before, &self.cue.stroke(*s), &self.cue.options(self.options)).ok()
     }
 
-    fn pots(&self, s: &ShotParams, ball: u8) -> bool {
+    /// Does this stroke put the ball in pocket `k`, `clean` without touching a cushion?
+    fn pots(&self, s: &ShotParams, ball: u8, k: usize, clean: bool) -> bool {
         self.play(s).is_some_and(|rec| {
-            let seen = see(&rec);
-            contact(&rec, ball).is_some() && seen.potted.contains(&ball)
+            let (pocket, bumps) = fate(&rec, ball);
+            contact(&rec, ball).is_some() && pocket == Some(k) && bumps <= if clean { 0 } else { 2 }
         })
     }
 
@@ -109,7 +126,7 @@ impl Table<'_> {
 
     /// Turn the stroke `s` until the ball goes for pocket `k`, then feel for both ends of
     /// the aims that pot it.
-    fn window(&self, mut s: ShotParams, ball: (u8, P), k: usize) -> Option<Window> {
+    fn window(&self, mut s: ShotParams, ball: (u8, P), k: usize, clean: bool) -> Option<Window> {
         let r = self.before.balls[0].params.r;
         let c = self.before.table.pockets[k].center;
         let dir = angle(sub((c.x, c.y), ball.1));
@@ -125,7 +142,7 @@ impl Table<'_> {
             s.phi += (off * lead).clamp(-0.06, 0.06);
         }
         let step = 0.004 / len(sub((c.x, c.y), ball.1)).max(0.12) * lead;
-        let hit = |i: i32| self.pots(&ShotParams { phi: s.phi + f64::from(i) * step, ..s }, ball.0);
+        let hit = |i: i32| self.pots(&ShotParams { phi: s.phi + f64::from(i) * step, ..s }, ball.0, k, clean);
         let start = (0..14).flat_map(|i| [i, -i]).find(|&i| hit(i))?;
         let end = |way: i32| {
             let mut i = start;
@@ -154,7 +171,7 @@ fn drawn(rec: &ShotRecord, ball: u8) -> Value {
 
 /// `struck` as the player asked for it, `rec` what became of it, `want` the pocket meant.
 ///
-/// fault: "" potted · "scratch" potted, and the cue ball too · "spin" with the tip in the
+/// fault: "" potted · "luck" potted off a cushion or somewhere else · "scratch" potted, and the cue ball too · "spin" with the tip in the
 /// middle the same aim pots · "aim" · "soft" / "hard" no aim pots at this speed · "lost"
 /// there is no such pot.
 pub fn teach(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, want: usize) -> Value {
@@ -163,7 +180,13 @@ pub fn teach(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, wan
     let potted = seen.potted.contains(&ball);
     let hit = contact(rec, ball);
     let k = table.pocket(at, hit.as_ref().map(|h| h.sent), want.min(table.before.table.pockets.len() - 1));
-    let same = table.window(*struck, at, k);
+    let (home, bumps) = fate(rec, ball);
+    // off a cushion or into some other pocket: luck, not a pot
+    let luck = potted && (home != Some(k) || bumps > 2);
+    // The way in that touches nothing: what a teacher shows. Along a rail there may be none.
+    let clean = |s: ShotParams| table.window(s, at, k, true).map(|w| (w, true));
+    let any = |s: ShotParams| table.window(s, at, k, false).map(|w| (w, false));
+    let same = clean(*struck);
     let on_line = |w: &Window| struck.phi >= w.low && struck.phi <= w.high;
 
     // the right shot: the player's own stroke if it can pot the ball, a plain one if not
@@ -172,23 +195,25 @@ pub fn teach(table: &Table, struck: &ShotParams, rec: &ShotRecord, ball: u8, wan
     let own = window.is_some();
     if !own {
         right = ShotParams { v0: PLAIN, a: 0.0, b: 0.0, ..*struck };
-        window = table.window(right, at, k);
+        window = clean(right).or_else(|| any(*struck).inspect(|_| right = *struck)).or_else(|| any(right));
     }
-    let Some(window) = window else { return json!({ "fault": "lost", "potted": potted }) };
+    let Some((window, untouched)) = window else { return json!({ "fault": "lost", "potted": potted }) };
     // the middle, or the nearest aim to it that is seen to work
     let half = 0.5 * (window.high - window.low);
     let sure = (0..=20)
         .flat_map(|i| [i, -i])
         .map(|i| ShotParams { phi: window.middle() + half * f64::from(i) / 20.0, ..right })
-        .find(|s| table.pots(s, ball));
+        .find(|s| table.pots(s, ball, k, untouched));
     let Some(right) = sure else { return json!({ "fault": "lost", "potted": potted }) };
     let Some(shown) = table.play(&right) else { return json!({ "fault": "lost", "potted": potted }) };
 
-    let fault = if potted {
+    let fault = if luck {
+        "luck"
+    } else if potted {
         if seen.potted.contains(&0) { "scratch" } else { "" }
     } else if own {
         let straight = ShotParams { a: 0.0, b: struck.b, ..*struck };
-        let spun = struck.a.abs() > 0.08 && !on_line(&window) && table.pots(&straight, ball);
+        let spun = struck.a.abs() > 0.08 && !on_line(&window) && table.pots(&straight, ball, k, false);
         if spun { "spin" } else { "aim" }
     } else if struck.v0 < PLAIN {
         "soft"
