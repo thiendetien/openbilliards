@@ -6,7 +6,6 @@ class_name GameSettings
 extends RefCounted
 
 const PATH := "user://settings.cfg"
-const MIX := 0.5              # the whole game, every sound alike
 const DEFAULTS := {
 	"sound/volume": 0.8,
 	"control/aim": 1.0,            # × mouse / finger aiming speed
@@ -64,7 +63,7 @@ static func write(key: String, value: Variant) -> void:
 static func apply_volume() -> void:
 	var v: float = read("sound/volume")
 	AudioServer.set_bus_mute(0, v < 0.01)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(MIX * v * v / 0.64, 0.0001)))   # 0.8 = the usual setting
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v / 0.64, 0.0001)))   # 0.8 = as mixed
 
 
 static func mobile() -> bool:
