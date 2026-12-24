@@ -442,27 +442,9 @@ func _build_balls(tex: Dictionary) -> void:
 	# contact shadow: a soft dark disc on the cloth under each ball. The renderer
 	# has no ambient occlusion on mobile, and without this a ball reads as
 	# floating however exact its height is.
-	var g := Gradient.new()
-	# how much of the light above a ball hides from the cloth beside it, to 3.2 radii
-	var hidden := func(x: float) -> float: return pow(1.0 + x * x * 3.2 * 3.2, -1.3)
-	g.set_color(0, Color(0, 0, 0, 0.93))
-	for x: float in [0.06, 0.12, 0.2, 0.3, 0.42, 0.56, 0.75]:
-		g.add_point(x, Color(0, 0, 0, 0.93 * (hidden.call(x) - hidden.call(1.0) * x)))
-	g.set_color(g.get_point_count() - 1, Color(0, 0, 0, 0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(0.5, 0.0)
-	gt.width = 128
-	gt.height = 128
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.albedo_texture = gt
-	sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var sm := BallTextures.shadow()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(ball_r * 6.4, ball_r * 6.4)
+	pm.size = Vector2.ONE * ball_r * 2.0 * BallTextures.SHADOW
 	for i in ball_nodes.size():
 		var sh := MeshInstance3D.new()
 		sh.mesh = pm
