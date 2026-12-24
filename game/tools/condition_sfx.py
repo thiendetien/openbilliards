@@ -147,7 +147,7 @@ write('roll', y / np.abs(y).max() * 0.5, R)
 
 # landing on the slate: a damped low knock with a little contact noise
 t = np.arange(int(R * 0.16)) / R
-y = np.sin(2 * np.pi * 165 * t) * np.exp(-t / 0.028) + 0.6 * np.sin(2 * np.pi * 390 * t) * np.exp(-t / 0.012)
+y = np.sin(2 * np.pi * 165 * t) * np.exp(-t / 0.014) + 0.6 * np.sin(2 * np.pi * 390 * t) * np.exp(-t / 0.008)
 y += 0.5 * lowpass(rng.standard_normal(len(t)), R, 1800) * np.exp(-t / 0.006)
 y[:22] *= np.arange(22) / 22
 y[-220:] *= np.arange(220)[::-1] / 220
@@ -159,8 +159,10 @@ rng = np.random.default_rng(5)
 def cushion(g, take):
     t = np.arange(int(R * 0.17)) / R
     pitch = 1 + 0.02 * (take - 1.5) + 0.05 * g
-    y = sum(a * np.sin(2 * np.pi * f * pitch * t * (1 + 0.05 * np.exp(-t / 0.01))) * np.exp(-t / d)
-            for f, a, d in [(92, 1, 0.034), (148, 0.75, 0.026), (235, 0.35, 0.014)]) * np.minimum(t / 0.0012, 1)
+    # a soft touch is a short pat; only a hard hit gets the deep note, and none of them ring
+    short = 0.36 + 0.36 * g
+    y = sum(a * np.sin(2 * np.pi * f * pitch * t * (1 + 0.05 * np.exp(-t / 0.01))) * np.exp(-t / (d * short))
+            for f, a, d in [(92, 0.15 + 0.85 * g, 0.034), (148, 0.75, 0.026), (235, 0.5, 0.014)]) * np.minimum(t / 0.0012, 1)
     n = lowpass(rng.standard_normal(len(t)), R, 900 + 1500 * g)
     n = (n - lowpass(n, R, 250)) * np.exp(-t / 0.007) * np.minimum(t / 0.0006, 1)
     y = y / np.abs(y).max() + (0.10 + 0.25 * g) * n / np.abs(n).max()

@@ -6,6 +6,7 @@
 class_name SoundBank
 extends Node3D
 
+const CUSHION := 2
 const POCKET := 3
 const THUD := 4
 const LANDED := 6            # a potted ball on the bottom of the pocket (sound.rs)
@@ -14,9 +15,9 @@ const KINDS := [
 	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
 	# eight speeds, four takes each (tools/condition_sfx.py CLICK_SPEEDS / 7 m/s, limits between them)
 	["click", 32, [0, 4, 8, 12, 16, 20, 24, 28], [0.027, 0.061, 0.116, 0.206, 0.341, 0.531, 0.81], 6.0, 1.1],
-	["cushion", 12, [0, 4, 8], [0.35, 0.7], 2.05, 0.9],
+	["cushion", 12, [0, 4, 8], [0.35, 0.7], 0.95, 1.2],
 	["pocket", 4, [0], [], 1.08, 1.2],
-	["thud", 1, [0], [], 1.4, 1.2],
+	["thud", 1, [0], [], 0.8, 1.4],
 	["break", 4, [0], [], 6.5, 1.1],
 ]
 const ROLL_LEVEL := 0.033      # the cloth stays well under the hits
@@ -112,7 +113,7 @@ func advance(t: float, rolling: float) -> void:
 
 func _play(kind: int, s: float, at: Vector3) -> void:
 	if kind == LANDED:   # on the leather, and off down the return
-		_voice(_clips[THUD][0], KINDS[THUD][4] * 0.14, at, 0.0)
+		_voice(_clips[THUD][0], KINDS[THUD][4] * 0.245, at, 0.0)
 		_voice(_gully.pick_random(), KINDS[POCKET][4] * 0.24, at, 0.05)
 		played += 1
 		return
@@ -123,16 +124,18 @@ func _play(kind: int, s: float, at: Vector3) -> void:
 	var end: int = k[2][tier + 1] if tier + 1 < k[2].size() else k[1]
 	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
 	var gain: float = k[4] * pow(maxf(s, 0.05), k[5])
-	_voice(clip, gain, at, 0.0)
+	# rubber under cloth is dry: the hall would draw every touch out
+	_voice(clip, gain, at, 0.0, &"Master" if kind == CUSHION else BUS)
 	played += 1
 
 
-func _voice(clip: AudioStream, gain: float, at: Vector3, delay: float) -> void:
+func _voice(clip: AudioStream, gain: float, at: Vector3, delay: float, bus: StringName = BUS) -> void:
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout
 	var p := _voices[_next]
 	_next = (_next + 1) % VOICES
 	p.stream = clip
+	p.bus = bus
 	p.position = at
 	p.volume_db = linear_to_db(gain) + randf_range(-0.8, 0.8)
 	p.pitch_scale = randf_range(0.97, 1.03)
