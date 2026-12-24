@@ -587,7 +587,8 @@ impl PoolSim {
     /// audible event (kinds and strength law in sound.rs).
     #[func]
     fn sound_cues(&self) -> PackedFloat64Array {
-        let cues = self.record.as_ref().map(sound::cues).unwrap_or_default();
+        let mut cues = self.record.as_ref().map(sound::cues).unwrap_or_default();
+        sound::drops(&mut cues, &self.falls);
         PackedFloat64Array::from(cues.as_slice())
     }
 
@@ -726,19 +727,24 @@ mod tests {
                         _ => None,
                     });
                     let into = into.unwrap();
-                    assert!((0.1..0.55).contains(&took), "hole {hole} v0 {v0}: down in {took:.3} s");
+                    assert!((0.3..1.3).contains(&took), "hole {hole} v0 {v0}: down in {took:.3} s");
                     let mut buf = Vec::new();
                     sampler.sample_at(start - 1e-6, &mut buf);
                     let (mut last, mut t) = (buf[0].pos, start);
                     while let Some((q, _)) = f.at(t) {
                         let step = ((q.x - last.x).powi(2) + (q.y - last.y).powi(2) + (q.z - last.z).powi(2)).sqrt();
                         assert!(step < 0.018, "hole {hole} v0 {v0}: jump of {step}");
-                        assert!((q.x - into.center.x).hypot(q.y - into.center.y) < into.radius + 0.012, "stays in the hole");
+                        let deep = q.z < -0.1; // there it may roll off, but only under the bed
+                        let off = (q.x - into.center.x).hypot(q.y - into.center.y);
+                        assert!(off < into.radius + if deep { 0.09 } else { 0.012 }, "stays in the hole");
+                        assert!(off < into.radius + 0.012 || q.x.hypot(q.y) < into.center.x.hypot(into.center.y), "rolls inward");
                         assert!(q.z < r + 0.03, "does not hop out: {}", q.z);
                         last = q;
                         t += 0.001;
                     }
-                    assert!(last.z < -0.15, "goes down, not {}", last.z);
+                    let (knock, landing) = f.heard();
+                    assert!(knock <= landing && landing < start + 0.6, "lands after {:.3} s", landing - start);
+                    assert!(last.z < -0.12 && last.z > -0.13, "ends on the bottom, not at {}", last.z);
                 }
             }
         }

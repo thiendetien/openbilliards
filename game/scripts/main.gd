@@ -1076,6 +1076,7 @@ func _mirror_balls() -> void:
 	_mirrored = at
 	_mirrored_cloth = tint
 	cue.set_cloth(tint)
+	TableBuilder.set_liner_balls(at)
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("balls", at)

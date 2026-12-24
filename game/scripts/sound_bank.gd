@@ -7,6 +7,8 @@ class_name SoundBank
 extends Node3D
 
 const POCKET := 3
+const THUD := 4
+const LANDED := 6            # a potted ball on the bottom of the pocket (sound.rs)
 # prefix, clip count, tier starts (clip indices), tier limits (strength), level, exponent
 const KINDS := [
 	["cue", 8, [0, 4], [0.55], 1.08, 1.25],
@@ -109,6 +111,11 @@ func advance(t: float, rolling: float) -> void:
 
 
 func _play(kind: int, s: float, at: Vector3) -> void:
+	if kind == LANDED:   # on the leather, and off down the return
+		_voice(_clips[THUD][0], KINDS[THUD][4] * 0.14, at, 0.0)
+		_voice(_gully.pick_random(), KINDS[POCKET][4] * 0.24, at, 0.05)
+		played += 1
+		return
 	var k: Array = KINDS[kind]
 	var tier := 0
 	while tier < k[3].size() and s >= k[3][tier]:
@@ -117,8 +124,6 @@ func _play(kind: int, s: float, at: Vector3) -> void:
 	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
 	var gain: float = k[4] * pow(maxf(s, 0.05), k[5])
 	_voice(clip, gain, at, 0.0)
-	if kind == POCKET:   # the ball then runs down the return
-		_voice(_gully.pick_random(), gain * 0.5, at, 0.22)
 	played += 1
 
 

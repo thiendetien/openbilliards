@@ -8,12 +8,14 @@ use std::collections::HashMap;
 
 use pool_core::{EventKind, ShotRecord};
 
+use crate::pocket_fall::Fall;
+
 /// Settling micro-contacts below this velocity change [m/s] stay silent.
 const MIN_DV: f64 = 0.04;
 
 /// Flat `[t, kind, strength, x, y]` per audible event, in time order. Kinds:
 /// 0 tip, 1 ball-ball, 2 cushion, 3 pocket, 4 landing on the bed,
-/// 5 a rack bursting open.
+/// 5 a rack bursting open. `drops` adds 6, a potted ball landing.
 pub fn cues(record: &ShotRecord) -> Vec<f64> {
     let mut vel: HashMap<_, [f64; 3]> = HashMap::new(); // absent = at rest
     let mut out = Vec::new();
@@ -52,4 +54,21 @@ pub fn cues(record: &ShotRecord) -> Vec<f64> {
         }
     }
     out
+}
+
+/// For the kernel a ball is potted at the edge of the hole; what is heard is it knocking
+/// against the liner a moment later, and then landing.
+pub fn drops(cues: &mut Vec<f64>, falls: &[Fall]) {
+    let mut all: Vec<[f64; 5]> = cues.chunks_exact(5).map(|c| [c[0], c[1], c[2], c[3], c[4]]).collect();
+    // (the falls are in the order of the pottings)
+    let potted: Vec<usize> = (0..all.len()).filter(|&i| all[i][1] == 3.0).collect();
+    if potted.len() == falls.len() {
+        for (&i, f) in potted.iter().zip(falls) {
+            let (knock, landing) = f.heard();
+            all[i][0] = knock;
+            all.push([landing, 6.0, 0.5, all[i][3], all[i][4]]);
+        }
+    }
+    all.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    *cues = all.concat();
 }

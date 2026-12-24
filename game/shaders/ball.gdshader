@@ -18,6 +18,7 @@ uniform vec4 balls[10];                         // world centre, 1 = on the tabl
 uniform vec3 paints[10];                        // linear
 
 #include "tonemap.gdshaderinc"
+#include "pocket.gdshaderinc"
 
 // what the ball mirrors, worked out ray by ray (world space, y up, cloth at y = 0)
 vec3 mirrored(vec3 w, vec3 r, vec3 c0) {
@@ -98,7 +99,11 @@ void fragment() {
 		col += vec3(0.9) * inside * (1.0 - smoothstep(0.05, 0.05 + px, spot)) * min(0.25 / px, 1.0);
 	}
 
-	col *= smoothstep(-0.16, 0.01, w.y);   // no light down in the pockets (the cloth is y = 0)
+	// down a pocket the light only comes from above, through a hole that gets smaller: what
+	// faces the walls goes dark first (the cloth is y = 0)
+	float sunk = smoothstep(0.02, -0.05, c0.y - radius);
+	float open = pocket_light(w.y);
+	col *= mix(1.0, open * mix(0.10, 1.12, smoothstep(-0.25, 1.0, n.y)), sunk) * pocket_open(w);
 
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }

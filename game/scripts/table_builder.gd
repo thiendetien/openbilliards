@@ -31,6 +31,7 @@ const POCKET_LIP := 0.006       # the slate rounds off this far before the hole 
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
+static var _liner: ShaderMaterial
 static var _cloth: ShaderMaterial          # bed
 static var _cushion_cloth: ShaderMaterial
 
@@ -71,9 +72,17 @@ static func _twill() -> ImageTexture:
 
 ## The leather inside the pockets, fading into the dark further down.
 static func liner_material() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/liner.gdshader")
-	return m
+	if _liner == null:
+		_liner = ShaderMaterial.new()
+		_liner.shader = preload("res://shaders/liner.gdshader")
+	return _liner
+
+
+## The balls throw their shadow on the inside of the pockets (world centres, w: 1 = there).
+static func set_liner_balls(at: PackedVector4Array) -> void:
+	var m := liner_material()
+	m.set_shader_parameter("balls", at)
+	m.set_shader_parameter("count", at.size())
 
 
 static var on_cloth: Array[ShaderMaterial] = []   # what lies on it: the cue's shadow falls there too
