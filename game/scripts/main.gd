@@ -412,6 +412,7 @@ func _build_env() -> void:
 	add_child(room)
 
 	cam = Camera3D.new()
+	cam.near = 0.02   # the cue passes just under the eye
 	cam.fov = TABLE_FOV
 	add_child(cam)
 
@@ -1043,7 +1044,7 @@ const EYE_BACK := 0.98
 const EYE_CLOSEST := 0.6
 const EYE_FARTHEST := 1.2       # standing up behind the shot, still over the butt of the cue
 const STANDS := 7.5            # from the cue ball to the stands, about [m]
-const OVER_CUE := 0.044        # the eye stays this far above the cue [m]
+const OVER_CUE := 0.030        # the eye stays this far above the cue [m]: lower and it cuts into the butt
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
 const TOP := 2.6               # and how high up, straight above it [m]
@@ -1254,7 +1255,7 @@ func _cam_goal() -> Transform3D:
 		var butt := deg_to_rad(_theta_deg())
 		var lift := 0.0
 		if butt < 0.3:                         # keep the eye above the butt of the cue
-			pitch = maxf(pitch, butt + 0.045)
+			pitch = maxf(pitch, butt + OVER_CUE / EYE_BACK)
 			lift = maxf(0.0, OVER_CUE - back * (pitch - butt))
 		var d := Vector3(cos(yaw), sin(yaw), 0)
 		var eye_k := c - d * back * cos(pitch) + Vector3(0, 0, back * sin(pitch) + lift + ball_r)
