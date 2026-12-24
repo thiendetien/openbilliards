@@ -39,6 +39,7 @@ const RELEASE_STALE_S := 0.08   # ...if the hand moved within this long
 const LEAST := 0.005            # "drag" style: a shorter pull is no shot [m]
 
 const GROOVE := 58.0            # how wide the groove is drawn [px]
+const SLACK := 8.0              # a finger this far beside the groove still takes the cue [px]
 # from .. to behind the tip [px]: chalked leather, ferrule, maple, ring, forearm, ring, wrap
 const CUE := [[0.0, 6.0, Color("3f86c6")], [6.0, 20.0, Color("ece6d6")], [20.0, 250.0, Color("d9b27c")],
 	[250.0, 254.0, Color("c9a227")], [254.0, 262.0, Color("15100d")], [262.0, 266.0, Color("c9a227")],
@@ -63,6 +64,12 @@ var release_fires := false      # "drag" style: letting go strikes, power = pull
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(120, 300)
+
+
+## Only the groove takes the cue. The marks and the number beside it are there to look at: a
+## finger on them aims, as anywhere on the table.
+func _has_point(at: Vector2) -> bool:
+	return Rect2(size.x - GROOVE - 2.0 - SLACK, 0.0, GROOVE + 2.0 + SLACK, size.y).has_point(at)
 
 
 func _now() -> float:
@@ -233,7 +240,7 @@ func _share() -> float:
 
 
 ## A groove with the cue in it and the ball at its end. Drawing back leaves the groove lit
-## behind the tip; how much that is stands beside it. The rest of the pad is only to touch.
+## behind the tip; how much that is stands beside it. The rest of the pad does not take touches (_has_point).
 func _draw() -> void:
 	var x := size.x - GROOVE * 0.5 - 2.0
 	var top := GROOVE + 4.0                  # where the tip rests

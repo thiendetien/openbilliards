@@ -96,7 +96,7 @@ func _init() -> void:
 	var size := root.get_visible_rect().size
 	var mid := Vector2(size.x * 0.42, size.y * 0.5)
 	var on_pad := pad.get_global_rect()
-	var grip := Vector2(on_pad.get_center().x, on_pad.position.y + 70.0)
+	var grip := Vector2(on_pad.end.x - pad.GROOVE * 0.5, on_pad.position.y + 70.0)
 	ok("the pad is on the screen, most of its height", root.get_visible_rect().encloses(on_pad) and on_pad.size.y > size.y * 0.65, str(on_pad))
 	ok("and clear of the tools", not on_pad.intersects(main.face_btn.get_global_rect()))
 	await fresh()
@@ -188,6 +188,7 @@ func _init() -> void:
 	await up()
 
 	# --- the stroke pad
+	ok("only the groove takes the cue", pad._has_point(Vector2(pad.size.x - 30.0, 200.0)) and not pad._has_point(Vector2(pad.size.x - 80.0, 200.0)))
 	await fresh()
 	await press(0, grip)
 	await drag(0, Vector2(0, on_pad.size.y * 0.31))
