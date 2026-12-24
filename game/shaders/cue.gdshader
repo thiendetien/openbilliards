@@ -23,6 +23,7 @@ const float METAL = 5.0;
 const float CARBON = 6.0;
 const float MATT = 7.0;
 const float TIP = 8.0;
+const float HARD_TIP = 9.0;
 const vec3 CHALK = vec3(0.045, 0.17, 0.36);
 
 varying vec3 at;
@@ -90,6 +91,10 @@ void fragment() {
 		float chalk = 1.0 - smoothstep(0.0016, 0.0046, UV.y + (dust - 0.5) * 0.0045);
 		base = mix(base, CHALK * (0.75 + 0.5 * rough), chalk * (0.80 + 0.20 * dust));
 		gloss = 0.0;
+	} else if (what == HARD_TIP) {             // black phenolic: a dull shine, chalk hardly holds on it
+		float dust = texture(grain, vec2(UV.x + 0.4, UV.y * 200.0)).r;
+		base = mix(base, CHALK, 0.30 * smoothstep(0.45, 0.75, dust) * (1.0 - smoothstep(0.0010, 0.0035, UV.y)));
+		gloss = 0.45;
 	} else if (what == PLAIN && UV.y < 0.02) { // a breath of it on the ferrule
 		base = mix(base, CHALK, 0.22 * (1.0 - smoothstep(0.007, 0.013, UV.y)));
 	}

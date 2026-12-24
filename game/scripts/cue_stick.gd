@@ -25,24 +25,22 @@ const DESIGNS := [
 ]
 
 const GRAPHITE := Color(0.16, 0.165, 0.18)
-const PHENOLIC := Color(0.62, 0.42, 0.24)
+const PHENOLIC := Color(0.10, 0.10, 0.105)     # break and jump tips are black
 const LEATHER := Color(0.40, 0.29, 0.21)
-const HARD_LEATHER := Color(0.29, 0.21, 0.17)
 const RED := Color(0.62, 0.03, 0.03)
 const ORANGE := Color(0.85, 0.30, 0.03)
 const BLACK := Color(0.03, 0.03, 0.032)
 const WHITE := Color(0.93, 0.92, 0.88)
 
 # what a piece is made of, see cue.gdshader
-enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT, TIP }
+enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT, TIP, HARD_TIP }
 
 # Lengths match cues.rs, no piece is thicker than there. From the tip back:
 # [length m, radius at tip end, radius at butt end, made of, colour]
 # A piece that starts from radius 0 is a dome: tips are ground to the curve of a coin.
 const BREAK_CUE := [
-	[0.0020, 0.0, 0.0064, TIP, HARD_LEATHER],
-	[0.0050, 0.0064, 0.0066, TIP, HARD_LEATHER],
-	[0.0010, 0.0066, 0.0066, MATT, RED],          # fibre pad
+	[0.0020, 0.0, 0.0064, HARD_TIP, PHENOLIC],
+	[0.0060, 0.0064, 0.0066, HARD_TIP, PHENOLIC],
 	[0.0220, 0.0067, 0.0067, PLAIN, WHITE],
 	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
 	[0.693, 0.0067, 0.0110, WOOD, MAPLE],         # stiff: thicker all the way
@@ -58,8 +56,8 @@ const BREAK_CUE := [
 	[0.029, 0.0146, 0.0140, MATT, BLACK],
 ]
 const JUMP_CUE := [
-	[0.0020, 0.0, 0.0064, TIP, PHENOLIC],
-	[0.0060, 0.0064, 0.0066, TIP, PHENOLIC],
+	[0.0020, 0.0, 0.0064, HARD_TIP, PHENOLIC],
+	[0.0060, 0.0064, 0.0066, HARD_TIP, PHENOLIC],
 	[0.0120, 0.0067, 0.0067, PLAIN, WHITE],
 	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
 	[0.565, 0.0067, 0.0108, WOOD, MAPLE],
