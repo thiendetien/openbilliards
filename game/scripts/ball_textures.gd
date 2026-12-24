@@ -142,11 +142,11 @@ class Numeral extends Control:
 				draw_line(way[i - 1], way[i], BLACK, pen)
 
 
-const SHADOW := 1.45       # how far the dark under a ball reaches [ball radii]
+const SHADOW := 1.12       # how far the dark under a ball reaches [ball radii]
 
 
-## The dark on the cloth under a ball. The lamp is a wide frame right overhead: the light
-## comes in from all sides, so it stays under the belly and hardly shows from above.
+## The dark on the cloth under a ball, kept under its belly so that from above none shows.
+## A choice of looks: the lamp alone would throw a faint one to some 2.5 radii.
 static func shadow() -> StandardMaterial3D:
 	var g := Gradient.new()
 	g.set_color(0, Color(0, 0, 0, 0.92))

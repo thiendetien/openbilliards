@@ -48,7 +48,7 @@ vec3 mirrored(vec3 w, vec3 r, vec3 c0) {
 	if (y < 0.0) {
 		vec2 hit = w.xz + r.xz * (w.y / -r.y);
 		float d = length(hit - c0.xz) / radius;
-		return cloth * (1.0 - 0.92 * pow(1.0 - smoothstep(0.0, 1.45, d), 1.2));   // its own shadow
+		return cloth * (1.0 - 0.92 * pow(1.0 - smoothstep(0.0, 1.12, d), 1.2));   // its own shadow
 	}
 	float px = fwidth(y) + 0.0005;
 	return mix(cloth * 0.5, vec3(0.015, 0.014, 0.016), smoothstep(0.04 - px, 0.04 + px, y));
