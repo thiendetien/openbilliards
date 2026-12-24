@@ -19,6 +19,7 @@ const DEFAULTS := {
 	"table/cue": "ebony",
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
+	"coach/level": 0,
 	"match/race": 5,
 	"match/rack": "low",           # low: the 1 on the foot spot | high: the 9
 	"match/ai_level": 2,

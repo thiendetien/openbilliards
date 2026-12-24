@@ -50,6 +50,12 @@ func judge_push() -> void:
 	_ask(0, false, flow.ai[1 - flow.shooter()], Step.JUDGE)
 
 
+## A shot worked out elsewhere (coach.gd): turn to it, stroke, strike.
+func show_shot(shot: PackedFloat64Array) -> void:
+	_shot = shot
+	_go(Step.TURN)
+
+
 func cancel() -> void:
 	main.sim.ai_cancel()
 	step = Step.IDLE

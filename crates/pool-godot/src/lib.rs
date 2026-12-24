@@ -15,6 +15,7 @@
 mod ai;
 #[cfg(test)]
 mod ai_test;
+mod coach;
 mod cues;
 mod layout;
 #[cfg(test)]
@@ -98,6 +99,8 @@ pub struct PoolSim {
     /// The table before each committed shot of this rack.
     past: Vec<SystemState>,
     shot_seed: u64,
+    /// The last stroke as it was asked for.
+    struck: ShotParams,
     /// The next racks go up with the 9 on the spot, not the 1.
     high_rack: bool,
     thinking: Option<Thinking>,
@@ -196,6 +199,7 @@ impl IRefCounted for PoolSim {
             played: None,
             past: Vec::new(),
             shot_seed: 0,
+            struck: ShotParams { v0: 0.0, phi: 0.0, theta: 0.0, a: 0.0, b: 0.0, seed: 0 },
             high_rack: false,
             thinking: None,
             base,
@@ -369,6 +373,7 @@ impl PoolSim {
         let shot = ShotParams { v0, phi, theta, a, b, seed: self.shot_seed };
         match simulate(system, &self.cue.stroke(shot), &self.cue.options(&self.options)) {
             Ok(record) => {
+                self.struck = shot;
                 self.show(Some(record));
                 GString::new()
             }
@@ -464,6 +469,18 @@ impl PoolSim {
             })
             .next()
             .map_or(-1, |b| i64::from(b.0))
+    }
+
+    /// What was right and wrong about the last shot (before commit_shot) at `ball`, meant for
+    /// the pocket nearest to (x, y): JSON, see coach.rs.
+    #[func]
+    fn coach(&self, ball: i64, x: f64, y: f64) -> GString {
+        let (Some(rec), Some(system)) = (&self.record, &self.system) else { return GString::from("{}") };
+        let away = |p: &pool_core::table::Pocket| (p.center.x - x).hypot(p.center.y - y);
+        let pockets = &system.table.pockets;
+        let want = (0..pockets.len()).min_by(|&a, &b| away(&pockets[a]).total_cmp(&away(&pockets[b]))).unwrap_or(0);
+        let table = coach::Table { before: system, options: &self.options, cue: self.cue };
+        GString::from(coach::teach(&table, &self.struck, rec, ball as u8, want).to_string().as_str())
     }
 
     /// The cue in the player's hands: "play", "break" or "jump" (cues.rs).

@@ -72,11 +72,12 @@ func home() -> void:
 	first.custom_minimum_size.y = 70
 	v.add_child(first)
 	v.add_child(_gap(6))
-	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
+	var items := [["Học với Thầy AI", func(): play.emit({"mode": "practice", "drill": Coach.LESSON["id"]})],
+		["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
 	var learn := ["Hướng dẫn", func(): play.emit({"mode": "practice", "drill": Tutorial.LESSON["id"]})]
 	var taught: bool = GameSettings.read("game/taught")
-	items.insert(3 if taught else 0, learn)
+	items.insert(4 if taught else 0, learn)
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
 	for i in items:

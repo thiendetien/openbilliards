@@ -117,31 +117,31 @@ fn shaky(s: &ShotParams, l: &Level, rng: &mut Rng) -> ShotParams {
 }
 
 // ---- geometry -----------------------------------------------------------------
-type P = (f64, f64);
+pub type P = (f64, f64);
 
-fn sub(a: P, b: P) -> P {
+pub fn sub(a: P, b: P) -> P {
     (a.0 - b.0, a.1 - b.1)
 }
 
 /// `a` moved `d` along direction `dir`.
-fn along(a: P, dir: f64, d: f64) -> P {
+pub fn along(a: P, dir: f64, d: f64) -> P {
     (a.0 + d * dir.cos(), a.1 + d * dir.sin())
 }
 
-fn len(a: P) -> f64 {
+pub fn len(a: P) -> f64 {
     a.0.hypot(a.1)
 }
 
-fn angle(a: P) -> f64 {
+pub fn angle(a: P) -> f64 {
     a.1.atan2(a.0)
 }
 
-fn wrap(a: f64) -> f64 {
+pub fn wrap(a: f64) -> f64 {
     (a + PI).rem_euclid(TAU) - PI
 }
 
 /// Balls on the table with their places.
-fn balls(sys: &SystemState) -> Vec<(u8, P)> {
+pub fn balls(sys: &SystemState) -> Vec<(u8, P)> {
     sys.balls
         .iter()
         .filter(|b| b.state.motion != MotionState::Pocketed)
@@ -149,7 +149,7 @@ fn balls(sys: &SystemState) -> Vec<(u8, P)> {
         .collect()
 }
 
-fn cue_of(bs: &[(u8, P)]) -> Option<P> {
+pub fn cue_of(bs: &[(u8, P)]) -> Option<P> {
     bs.iter().find(|b| b.0 == 0).map(|b| b.1)
 }
 
@@ -168,7 +168,7 @@ fn clear(bs: &[(u8, P)], skip: [u8; 2], a: P, b: P, r: f64) -> bool {
 
 /// Chance of potting ball `t` in pocket `k` from `cue`, judged by the room there
 /// is at the pocket and how far an aim error of `sigma` grows on the way.
-fn ease(sys: &SystemState, bs: &[(u8, P)], cue: P, t: (u8, P), k: usize, sigma: f64) -> f64 {
+pub fn ease(sys: &SystemState, bs: &[(u8, P)], cue: P, t: (u8, P), k: usize, sigma: f64) -> f64 {
     let r = sys.balls[0].params.r;
     let c = sys.table.pockets[k].center;
     let to = sub((c.x, c.y), t.1);
@@ -206,14 +206,14 @@ fn prospect(sys: &SystemState, goal: &Goal, sigma: f64) -> f64 {
 }
 
 // ---- judging a trial ------------------------------------------------------------
-struct Seen {
-    first: Option<u8>,
-    potted: Vec<u8>,
-    rail: bool,
-    off: bool,
+pub struct Seen {
+    pub first: Option<u8>,
+    pub potted: Vec<u8>,
+    pub rail: bool,
+    pub off: bool,
 }
 
-fn see(rec: &ShotRecord) -> Seen {
+pub fn see(rec: &ShotRecord) -> Seen {
     let mut s = Seen { first: None, potted: Vec::new(), rail: false, off: false };
     for e in &rec.events {
         match e.kind {

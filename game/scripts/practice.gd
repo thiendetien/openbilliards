@@ -102,6 +102,16 @@ func start(id: String) -> void:
 	main.ui.announce(drill["name"], drill["about"], false, 6.0)
 
 
+## The game waits while the player reads what is said about the shot.
+func reviewing() -> bool:
+	return false
+
+
+## Where to see that from, [eye, target] in kernel metres; empty: as always.
+func camera() -> Array:
+	return []
+
+
 func scoring() -> bool:
 	return _panel != null and _panel.visible
 

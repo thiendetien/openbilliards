@@ -132,6 +132,7 @@ var stroke_pad: StrokePad
 var slider_box: PanelContainer
 var drills: Practice
 var tutorial: Tutorial
+var coach: Coach
 var _finger_at := 0.0
 var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
 var _finger_way := Vector2.ZERO   # which way it has been moving, smoothed
@@ -503,6 +504,8 @@ func _build_hud() -> void:
 	add_child(drills)
 	tutorial = Tutorial.new(self)
 	add_child(tutorial)
+	coach = Coach.new(self)
+	add_child(coach)
 	practice = drills
 	editor = LayoutEditor.new(self)
 	editor.done.connect(func(): _toggle_edit())
@@ -922,7 +925,7 @@ func _process(delta: float) -> void:
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
 	stroke_pad.ready_for = mine and shoot_style != "slider"
-	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching   # (it would hide balls)
+	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching and not practice.reviewing()   # (it would hide balls)
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -941,7 +944,7 @@ func _process(delta: float) -> void:
 func _say(text: String) -> void:
 	if touch_ui and tutorial.speaking():   # it says the same, in the same place
 		text = ""
-	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or drills.scoring()) else 12.0   # a phone: under the scores
+	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
 	hud.reset_size()   # every frame: a wrapped label knows its height one frame late
 	if text == hud.text:
@@ -1194,7 +1197,7 @@ func _narrow() -> float:
 
 ## Seen from behind the cue ball (not from above, from the menu or in a replay).
 func _at_the_cue() -> bool:
-	return aim_view and not watching and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+	return aim_view and (not watching or flow == null) and not practice.reviewing() and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
 ## Tab is held: the table straight from above, only for as long as that.
@@ -1239,13 +1242,16 @@ func _cam_goal() -> Transform3D:
 		var v := replay.camera()
 		if not v.is_empty():
 			return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
+	var seen := practice.camera()
+	if not seen.is_empty() and not _from_top():
+		return Transform3D.IDENTITY.translated(kroot.to_global(seen[0])).looking_at(kroot.to_global(seen[1]), Vector3.UP)
 	if state == State.MENU:
 		cam_yaw += get_process_delta_time() * 0.06
 	if _at_the_cue():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
 		# run the view still rises and sinks there, but sideways the head turns.
-		var addressing := state == State.AIM or state == State.PLACE
+		var addressing := state in [State.AIM, State.PLACE, State.AI]
 		var c := ball_nodes[0].position if addressing else _shot_center
 		if _holds_ball():
 			c = _stand
@@ -1717,7 +1723,7 @@ func _play(cfg: Dictionary) -> void:
 		_capture_mouse()
 		state = State.AIM
 		if cfg.get("drill", "") != "":
-			practice = tutorial if cfg["drill"] == Tutorial.LESSON["id"] else drills
+			practice = {Tutorial.LESSON["id"]: tutorial, Coach.LESSON["id"]: coach}.get(cfg["drill"], drills)
 			practice.start(cfg["drill"])
 		else:
 			_rerack()
@@ -1966,7 +1972,7 @@ func _aim_at_ball(id: int) -> void:
 
 
 func _capture_mouse() -> void:
-	if not touch_ui and not args.has("screenshot"):
+	if not touch_ui and not args.has("screenshot") and not practice.reviewing():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

@@ -229,3 +229,9 @@ Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).
 Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Trên iPhone/iPad phải bấm đồng ý
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
+
+## Thầy AI (AI dạy đánh bida)
+
+`scripts/coach.gd` ra thế bi và nói lỗi, `crates/pool-godot/src/coach.rs` tìm lỗi: đánh lại đúng cú
+đó bằng lõi, xoay ngắm từng chút để biết từ đâu tới đâu thì bi vào lỗ. Đường bi chỉ vẽ **sau khi**
+bi đã dừng và chỉ trong bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
