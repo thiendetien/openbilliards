@@ -42,6 +42,9 @@ func back() -> void:
 # ---- screens ------------------------------------------------------------------
 func home() -> void:
 	in_match = false
+	if Legal.must_ask():
+		consent()
+		return
 	close()
 	_back = Callable()
 	var side := TextureRect.new()   # darkness under the words, none over the table
@@ -315,7 +318,7 @@ func settings(from: Callable) -> void:
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["gear", "Bàn và cơ"]], _tab, func(t):
+	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["gear", "Bàn và cơ"], ["about", "Giới thiệu"]], _tab, func(t):
 		_tab = t
 		settings(from), 160, 50)
 	v.add_child(tabs)
@@ -332,6 +335,53 @@ func settings(from: Callable) -> void:
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
 		"gear":
 			_gear(v)
+		"about":
+			for p in [["privacy", "Chính sách quyền riêng tư", "Game lưu gì và không lưu gì"], ["terms", "Điều khoản sử dụng", "Bạn được làm gì với game"]]:
+				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))
+			v.add_child(_line("Giấy phép", "Phần mềm và phông chữ của người khác có trong game", "", UiKit.DIM, notices.bind(from), 700, 72))
+
+
+## Before the first game on a phone or tablet. There is no way round it.
+func consent() -> void:
+	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
+	for t in ["Game không thu thập dữ liệu cá nhân và không cần tài khoản.",
+			"Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn."]:
+		v.add_child(UiKit.label(t, 22))
+	v.add_child(_gap(6))
+	for p in [["privacy", "Chính sách quyền riêng tư"], ["terms", "Điều khoản sử dụng"]]:
+		var b := UiKit.button("Đọc " + p[1].to_lower(), func(): _read(p[1], Legal.page(p[0]), consent), 420, 56)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(b)
+	v.add_child(_gap(6))
+	v.add_child(UiKit.label("Bấm nút dưới đây là bạn đồng ý với cả hai.", 19, UiKit.DIM))
+	v.add_child(UiKit.primary("Đồng ý và chơi", func():
+		Legal.agree()
+		home()))
+
+
+func notices(from: Callable) -> void:
+	var v := _screen("Giấy phép", settings.bind(from), 0.55 if in_match else 0.35, false)
+	for n in Legal.notices():
+		v.add_child(_line(n[0], n[1], "", UiKit.DIM, func(): _read(n[0], n[2].call(), notices.bind(from)), 700, 62))
+
+
+## A long text to scroll through.
+func _read(title: String, text: String, back_to: Callable) -> void:
+	var v := _screen(title, back_to, 0.55 if in_match else 0.35, false)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(860, 240)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var col := UiKit.vbox(0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(col)
+	var lines := text.split("\n")   # in pieces: one label of a whole licence is slow to lay out
+	for i in range(0, lines.size(), 40):
+		var l := UiKit.label("\n".join(lines.slice(i, i + 40)), 20)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 820
+		col.add_child(l)
 
 
 func _gear(v: Container) -> void:

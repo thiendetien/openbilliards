@@ -223,3 +223,9 @@ Mọi bảng, nút, thanh trượt lấy kiểu từ `scripts/ui_kit.gd`, muốn
 Màu lấy từ bàn bida: đá phiến (nền), lơ xanh (đang chọn), ngà (chữ), vàng bi 9 (nút chính, lượt
 đánh, kỷ lục), đỏ (lỗi). Font Barlow và Barlow Condensed, giấy phép OFL trong `assets/fonts/`.
 Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).
+
+## Giấy phép và chính sách
+
+Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Trên iPhone/iPad phải bấm đồng ý
+mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
+hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
