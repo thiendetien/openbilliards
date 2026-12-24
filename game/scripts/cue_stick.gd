@@ -26,21 +26,26 @@ const DESIGNS := [
 
 const GRAPHITE := Color(0.16, 0.165, 0.18)
 const PHENOLIC := Color(0.62, 0.42, 0.24)
+const LEATHER := Color(0.40, 0.29, 0.21)
+const HARD_LEATHER := Color(0.29, 0.21, 0.17)
 const RED := Color(0.62, 0.03, 0.03)
 const ORANGE := Color(0.85, 0.30, 0.03)
 const BLACK := Color(0.03, 0.03, 0.032)
 const WHITE := Color(0.93, 0.92, 0.88)
 
 # what a piece is made of, see cue.gdshader
-enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT }
+enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT, TIP }
 
 # Lengths match cues.rs, no piece is thicker than there. From the tip back:
 # [length m, radius at tip end, radius at butt end, made of, colour]
+# A piece that starts from radius 0 is a dome: tips are ground to the curve of a coin.
 const BREAK_CUE := [
-	[0.003, 0.0040, 0.0063, MATT, PHENOLIC],
-	[0.011, 0.0063, 0.0066, PLAIN, PHENOLIC],
-	[0.020, 0.0067, 0.0067, PLAIN, BLACK],
-	[0.690, 0.0067, 0.0110, WOOD, MAPLE],         # stiff: thicker all the way
+	[0.0020, 0.0, 0.0064, TIP, HARD_LEATHER],
+	[0.0050, 0.0064, 0.0066, TIP, HARD_LEATHER],
+	[0.0010, 0.0066, 0.0066, MATT, RED],          # fibre pad
+	[0.0220, 0.0067, 0.0067, PLAIN, WHITE],
+	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
+	[0.693, 0.0067, 0.0110, WOOD, MAPLE],         # stiff: thicker all the way
 	[0.030, 0.0113, 0.0113, PLAIN, BLACK],
 	[0.006, 0.0114, 0.0114, PLAIN, RED],
 	[0.200, 0.0113, 0.0124, WEAVE, CARBON],
@@ -53,10 +58,11 @@ const BREAK_CUE := [
 	[0.029, 0.0146, 0.0140, MATT, BLACK],
 ]
 const JUMP_CUE := [
-	[0.003, 0.0040, 0.0063, MATT, PHENOLIC],
-	[0.011, 0.0063, 0.0066, PLAIN, PHENOLIC],
-	[0.012, 0.0067, 0.0067, PLAIN, WHITE],
-	[0.560, 0.0067, 0.0108, WOOD, MAPLE],
+	[0.0020, 0.0, 0.0064, TIP, PHENOLIC],
+	[0.0060, 0.0064, 0.0066, TIP, PHENOLIC],
+	[0.0120, 0.0067, 0.0067, PLAIN, WHITE],
+	[0.0010, 0.0067, 0.0067, PLAIN, BLACK],
+	[0.565, 0.0067, 0.0108, WOOD, MAPLE],
 	[0.022, 0.0111, 0.0111, METAL, STEEL],
 	[0.008, 0.0112, 0.0112, PLAIN, ORANGE],
 	[0.110, 0.0112, 0.0120, WEAVE, GRAPHITE],
@@ -106,6 +112,15 @@ func _turn(pieces: Array, front := MAPLE, veneer := STEEL) -> MeshInstance3D:
 	var first := 0
 	var rings: Array = []          # [z, radius, slope, made of, colour, along]
 	for s in pieces:
+		if s[1] == 0.0:            # a dome: part of a sphere, its slope on every ring
+			const STEPS := 7
+			var ball: float = (s[2] * s[2] + s[0] * s[0]) / (2.0 * s[0])
+			for k in STEPS + 1:
+				var r: float = s[2] * k / STEPS
+				var deep := ball - sqrt(ball * ball - r * r)
+				rings.append([z + deep, r, (ball - deep) / maxf(r, 1e-6), s[3], s[4], float(k) / STEPS])
+			z += s[0]
+			continue
 		var slope: float = (s[2] - s[1]) / s[0]
 		rings.append([z, s[1], slope, s[3], s[4], 0.0])
 		z += s[0]
@@ -178,10 +193,12 @@ func dress(id: String) -> void:
 	var ring: Color = d[5]
 	var shaft := WEAVE if d[2] == CARBON else WOOD
 	_cues["play"] = _turn([
-		[0.003, 0.0038, 0.0060, MATT, Color(0.16, 0.36, 0.62)],        # chalked leather
-		[0.009, 0.0060, 0.0062, MATT, Color(0.30, 0.20, 0.13)],
-		[0.021, 0.0063, 0.0063, PLAIN, WHITE],
-		[0.330, 0.0063, 0.0066, shaft, d[2]],                          # a pro taper: hardly any
+		[0.0019, 0.0, 0.0061, TIP, LEATHER],
+		[0.0051, 0.0061, 0.0063, TIP, LEATHER],
+		[0.0008, 0.0063, 0.0063, MATT, BLACK],                         # fibre pad
+		[0.0210, 0.0063, 0.0063, PLAIN, WHITE],
+		[0.0008, 0.0063, 0.0063, PLAIN, BLACK],
+		[0.3334, 0.0063, 0.0066, shaft, d[2]],                          # a pro taper: hardly any
 		[0.370, 0.0066, 0.0103, shaft, d[2]],
 		[0.005, 0.0106, 0.0106, METAL, ring],
 		[0.012, 0.0106, 0.0106, PLAIN, BLACK],

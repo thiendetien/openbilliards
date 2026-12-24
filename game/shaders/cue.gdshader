@@ -22,6 +22,8 @@ const float WRAP = 4.0;
 const float METAL = 5.0;
 const float CARBON = 6.0;
 const float MATT = 7.0;
+const float TIP = 8.0;
+const vec3 CHALK = vec3(0.045, 0.17, 0.36);
 
 varying vec3 at;
 varying vec3 up_n;
@@ -81,6 +83,15 @@ void fragment() {
 		base *= mix(1.0, 0.8 + 0.4 * weave, clamp(0.0008 / fwidth(UV.y), 0.0, 1.0));
 	} else if (what == MATT) {
 		gloss = 0.0;
+	} else if (what == TIP) {                  // leather, chalked on top and wearing off down its side
+		float rough = texture(grain, vec2(UV.x * 3.0, UV.y * 600.0)).r;   // (as fine around as along)
+		float dust = texture(grain, vec2(UV.x + 0.4, UV.y * 200.0)).r;
+		base *= 0.75 + 0.5 * rough;
+		float chalk = 1.0 - smoothstep(0.0016, 0.0046, UV.y + (dust - 0.5) * 0.0045);
+		base = mix(base, CHALK * (0.75 + 0.5 * rough), chalk * (0.80 + 0.20 * dust));
+		gloss = 0.0;
+	} else if (what == PLAIN && UV.y < 0.02) { // a breath of it on the ferrule
+		base = mix(base, CHALK, 0.22 * (1.0 - smoothstep(0.007, 0.013, UV.y)));
 	}
 
 	vec3 cloth = 1.0 - exp(-6.0 * cloth_tint);
