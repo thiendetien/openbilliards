@@ -5,7 +5,7 @@
 # conditionClip(): cut to the impact, drop the room tail, level the clips; the
 # strength-dependent lowpass the web applies live is baked in per clip here.
 # Ball on ball comes from a recording of its own (sfx_src). Synthesized here: a
-# seamless rolling loop and the thud of a ball landing on the slate.
+# seamless rolling loop, the cushions and the thud of a ball landing on the slate.
 #   python game/tools/condition_sfx.py      (from the repo root; needs numpy)
 import os
 import wave
@@ -14,19 +14,16 @@ import numpy as np
 SRC, DST = 'web/assets/sfx', 'game/assets/sfx'
 LADDER = {   # dull -> bright, soft -> hard (web/app/synth.js SFX_FILES)
     'cue': 'm3 m1 m4 m2 h3 h4 h2 h1'.split(),
-    'cushion': 's4 s3 s2 s1 m3 m2 m1 m4 h1 h3 h2 h4'.split(),
     'pocket': 'd1 d2 d3 d4 r1 r2 r3'.split(),
 }
 SHAPE = {    # hold, high/low decay [ms], low-band balance, length [ms], energy
     'cue': (8.5, 6.5, 6.5, 1.3, 60, 1.95e-4),
-    'cushion': (5.5, 2.5, 5, 0, 45, 2.2e-4),
     'pocket': (40, 45, 70, 0, 420, 5.6e-4),
 }
 
 
 def corner(kind, g):
-    return {'cushion': 600 + 4200 * g ** 0.9,
-            'cue': 2400 + 5000 * g ** 0.8, 'pocket': 1200 + 5200 * 0.6}[kind]
+    return {'cue': 2400 + 5000 * g ** 0.8, 'pocket': 1200 + 5200 * 0.6}[kind]
 
 
 def one_pole(x, a):
@@ -155,4 +152,25 @@ y += 0.5 * lowpass(rng.standard_normal(len(t)), R, 1800) * np.exp(-t / 0.006)
 y[:22] *= np.arange(22) / 22
 y[-220:] *= np.arange(220)[::-1] / 220
 write('thud', y / np.abs(y).max() * 0.6, R)
+# a ball on the cushion: deep rubber, three strengths with four takes each
+rng = np.random.default_rng(5)
+
+
+def cushion(g, take):
+    t = np.arange(int(R * 0.17)) / R
+    pitch = 1 + 0.02 * (take - 1.5) + 0.05 * g
+    y = sum(a * np.sin(2 * np.pi * f * pitch * t * (1 + 0.05 * np.exp(-t / 0.01))) * np.exp(-t / d)
+            for f, a, d in [(92, 1, 0.034), (148, 0.75, 0.026), (235, 0.35, 0.014)]) * np.minimum(t / 0.0012, 1)
+    n = lowpass(rng.standard_normal(len(t)), R, 900 + 1500 * g)
+    n = (n - lowpass(n, R, 250)) * np.exp(-t / 0.007) * np.minimum(t / 0.0006, 1)
+    y = y / np.abs(y).max() + (0.10 + 0.25 * g) * n / np.abs(n).max()
+    y[-300:] *= np.arange(300)[::-1] / 300
+    # as loud as each other above 120 Hz, which is what small speakers play
+    k = int(R * 0.025)
+    y *= 0.21 / np.sqrt(np.convolve((y - lowpass(y, R, 120)) ** 2, np.ones(k) / k).max())
+    return y / max(1, np.abs(y).max() / 0.95)
+
+
+for i in range(12):
+    write(f'cushion-{i:02d}', cushion([0.2, 0.5, 0.85][i // 4], i % 4), R)
 print(len([n for n in os.listdir(DST) if n.endswith('.wav')]), 'clips')
