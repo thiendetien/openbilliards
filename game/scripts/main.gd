@@ -135,6 +135,9 @@ var tutorial: Tutorial
 var coach: Coach
 var _finger_at := 0.0
 var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
+var _tilt_px := 0.0           # how far it has moved up and down and the view not yet [px]
+var _tilt_now := 0.0          # and how far in this frame
+var _tilt_speed := 0.0        # [px/s]
 var _finger_way := Vector2.ZERO   # which way it has been moving, smoothed
 var _fingers := {}           # touch: finger → where it is on the table
 var _on_ball := false        # ball in hand: the finger came down on the cue ball and moves it
@@ -904,6 +907,7 @@ func _process(delta: float) -> void:
 	# seen from above, the lamp would hide the table
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	_carry_ball(delta)
+	_tilt_view(delta)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	cam.fov = lerpf(cam.fov, _aim_fov() if _at_the_cue() else TABLE_FOV, 1.0 - exp(-10.0 * delta))
@@ -955,12 +959,18 @@ func _say(text: String) -> void:
 	hud.custom_minimum_size.x = 296.0 if wide else 0.0
 
 
+## A window can lie behind others. An app on a phone or tablet cannot, and there the focus
+## may stay away after a screenshot or a notification: it ran on at 15 pictures a second.
+func _looked_at() -> bool:
+	return OS.has_feature("mobile") or get_window().has_focus()
+
+
 ## Do not make the graphics card work for nothing.
 func _pace() -> void:
 	if _tested:
 		return
 	var most := int(GameSettings.read("video/max_fps"))   # 0: as fast as the screen
-	if not get_window().has_focus():
+	if not _looked_at():
 		most = 15
 	elif state == State.MENU or menu.is_open():
 		most = 60 if most == 0 else mini(most, 60)
@@ -970,7 +980,7 @@ func _pace() -> void:
 
 ## "Tự động" graphics: a device that cannot keep up drops one level.
 func _watch_speed(delta: float) -> void:
-	if not get_window().has_focus():   # the system slows a window nobody looks at
+	if not _looked_at():   # the system slows a window nobody looks at
 		return
 	delta /= Engine.time_scale         # the tests run speeded up
 	# (a hitch — a load, a dragged window — is not a slow device)
@@ -1362,6 +1372,7 @@ func _finger_down(index: int, at: Vector2) -> void:
 		if Time.get_ticks_msec() - int(_before["at"]) < PINCH_MS:   # the first one was part of it
 			phi = _before["phi"]
 			view_pitch = _before["pitch"]
+			_tilt_px = 0.0
 			place_pitch = _before["place"]
 			if state == State.PLACE:
 				_place_at(_before["ball"])
@@ -1374,6 +1385,8 @@ func _finger_down(index: int, at: Vector2) -> void:
 	_finger_from = at
 	_finger_at = Time.get_ticks_usec() / 1e6
 	_finger_speed = 0.0
+	_tilt_px = 0.0
+	_tilt_speed = 0.0
 	_finger_way = Vector2.ZERO
 	_before = {"at": Time.get_ticks_msec(), "phi": phi, "pitch": view_pitch, "place": place_pitch, "ball": _cue_pos()}
 	var ball: Vector3 = ball_nodes[0].global_position
@@ -1435,14 +1448,31 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 		# no finger moves dead straight: tilting the view must not nudge the aim
 		_finger_way = _finger_way * 0.8 + by.abs()
 		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
-		var gain := _finger_gain(by.length())
-		phi -= by.x * 0.0025 * gain * aim_sens * smoothstep(0.25, 0.5, along)
-		# low over the cue a small angle changes the whole picture: gentler there, and with a
-		# slow finger. No lower than the cue lets the eye go, or the way back up starts dead.
-		var lowest := maxf(0.04, deg_to_rad(_theta_deg()) + OVER_CUE / EYE_BACK) if _theta_deg() < 17.0 else 0.04
-		var near := clampf(view_pitch / 0.35, 0.45, 1.0)
-		view_pitch = clampf(view_pitch + by.y * 0.003 * lerpf(0.2, 1.0, gain) * near * smoothstep(0.25, 0.5, 1.0 - along), lowest, 1.45)
+		phi -= by.x * 0.0025 * _finger_gain(by.length()) * aim_sens * smoothstep(0.25, 0.5, along)
+		_tilt_px += by.y * smoothstep(0.25, 0.5, 1.0 - along)
+		_tilt_now += absf(by.y)
 		_aim_changed()
+
+
+## The up and down of the aiming finger, once a frame: a touch screen reports several times
+## in one, and timed one by one those look like a very quick finger.
+func _tilt_view(delta: float) -> void:
+	if state != State.AIM or not _at_the_cue():
+		_tilt_px = 0.0
+		_tilt_speed = 0.0
+		return
+	_tilt_speed = lerpf(_tilt_speed, _tilt_now / maxf(delta, 0.001), 1.0 - exp(-12.0 * delta))
+	_tilt_now = 0.0
+	# paid out over a few frames, so that no single report is seen as a jerk
+	var px := _tilt_px * (1.0 - exp(-20.0 * delta))
+	_tilt_px -= px
+	if absf(px) < 0.001:
+		return
+	# low over the cue a small angle changes the whole picture: gentler there, and with a
+	# slow finger. No lower than the cue lets the eye go, or the way back up starts dead.
+	var lowest := maxf(0.04, deg_to_rad(_theta_deg()) + OVER_CUE / EYE_BACK) if _theta_deg() < 17.0 else 0.04
+	var near := clampf(view_pitch / 0.35, 0.3, 1.0)
+	view_pitch = clampf(view_pitch + px * 0.003 * lerpf(0.3, 1.0, smoothstep(80.0, 900.0, _tilt_speed)) * near, lowest, 1.45)
 
 
 func _holds_ball() -> bool:
