@@ -9,13 +9,15 @@
 class_name BallTextures
 extends RefCounted
 
-# sampled from photos of a real tournament set (sRGB, as lit from above)
+# sampled from photos of a tournament set the player likes (sRGB). Nothing on them is pure
+# white: the resin of the spots and of the cue ball is the colour of old ivory.
 const COLORS := {
-	1: Color8(250, 172, 10), 2: Color8(6, 48, 192), 3: Color8(208, 10, 26),
-	4: Color8(234, 72, 138), 5: Color8(98, 40, 190), 6: Color8(8, 150, 112),
-	7: Color8(206, 84, 18), 8: Color8(10, 10, 12),
+	1: Color8(255, 164, 14), 2: Color8(0, 68, 152), 3: Color8(210, 14, 28),
+	4: Color8(240, 82, 98), 5: Color8(98, 54, 144), 6: Color8(0, 140, 98),
+	7: Color8(176, 74, 32), 8: Color8(12, 11, 13),
 }
-const IVORY := Color8(238, 232, 206)
+const IVORY := Color8(234, 224, 178)
+const CREAM := Color8(238, 224, 190)      # the cue ball
 const BLACK := Color8(10, 10, 12)
 const W := 1024
 const H := 512
@@ -25,7 +27,7 @@ const H := 512
 static func paints(ids: PackedInt32Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for id in ids:
-		var c: Color = IVORY if id == 0 else COLORS[id if id < 9 else id - 8]
+		var c: Color = CREAM if id == 0 else COLORS[id if id < 9 else id - 8]
 		c = c.srgb_to_linear()
 		out.append(Vector3(c.r, c.g, c.b))
 	return out
@@ -61,7 +63,7 @@ static func _paint(root: Control, id: int) -> void:
 	if id == 0:
 		# cue ball: four dots on the equator, one on each pole (a full-width
 		# strip at the texture's edge is a disc on the sphere) — spin reads well
-		_rect(root, Vector2.ZERO, Vector2(W, H), IVORY)
+		_rect(root, Vector2.ZERO, Vector2(W, H), CREAM)
 		for u in [0.125, 0.375, 0.625, 0.875]:
 			_spot(root, Vector2(W * u, H * 0.5), 22, BLACK)
 		_rect(root, Vector2.ZERO, Vector2(W, 22), BLACK)
@@ -69,23 +71,29 @@ static func _paint(root: Control, id: int) -> void:
 		return
 	if id >= 9:
 		_rect(root, Vector2.ZERO, Vector2(W, H), BLACK)
-		_rect(root, Vector2(0, H * 0.24), Vector2(W, H * 0.52), COLORS[id - 8])
+		_rect(root, Vector2(0, H * 0.295), Vector2(W, H * 0.41), COLORS[id - 8])
 	else:
 		_rect(root, Vector2.ZERO, Vector2(W, H), COLORS[id])
 	for u in [0.25, 0.75]:
 		var at := Vector2(W * u, H * 0.5)
+		for k in 4:                    # where the resins meet they run into each other a little
+			_spot(root, at, 74.0 - k * 1.7, Color(IVORY, 0.3))
 		_spot(root, at, 68, IVORY)
+		_spot(root, at, 61, BLACK)
+		_spot(root, at, 53, IVORY)
 		var lbl := Label.new()
 		lbl.text = str(id)
-		lbl.add_theme_font_size_override("font_size", 92 if id < 10 else 76)
+		lbl.add_theme_font_size_override("font_size", 86 if id < 10 else 70)
 		lbl.add_theme_color_override("font_color", BLACK)
 		lbl.add_theme_color_override("font_outline_color", BLACK)
 		lbl.add_theme_constant_override("outline_size", 4)   # heavier digits
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.size = Vector2(120, 120)
-		lbl.position = at - Vector2(60, 60)
+		lbl.position = at - Vector2(60, 64 if id == 6 or id == 9 else 60)
 		root.add_child(lbl)
+		if id == 6 or id == 9:         # which way up
+			_rect(root, at + Vector2(-14, 34), Vector2(28, 6), BLACK)
 
 
 ## Returns { id: ImageTexture } for every id. Awaitable (needs one frame).
