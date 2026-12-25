@@ -7,11 +7,12 @@ use pool_core::{shot_min_elevation_deg, CueGeometry, CueParams, EquipmentCatalog
 /// The game's playing cue has an ideal tip. Leather gives back 0.73, so a hand
 /// speed is worth this much more with a cue whose tip is entered as measured.
 const HAND: f64 = 2.0 / 1.73;
-/// What the front of a plain maple shaft weighs on the ball, by the kernel's own rule
-/// from a pivot 9 in behind the tip [kg]; robots measured 7.6 (break cues) to 14.1 in
-/// (the best low-deflection shafts). It pushes the cue ball off the line of the cue, 3
-/// degrees at the most side. The kernel's default, 5.7 g, deflects less than all of those.
-const MAPLE_END: f64 = 0.0103;
+/// What the front of the playing cue's shaft weighs on the ball, by the kernel's own rule
+/// from a pivot 12.5 in behind the tip [kg]; robots measured 7.6 in (break cues) to 14.1 in
+/// (the best low-deflection shafts). It pushes the cue ball off the line of the cue, 2.3
+/// degrees with the tip half a radius to the side. Tried by hand: the kernel's default,
+/// 5.7 g, deflects too little, a plain maple shaft, 10.3 g, too much.
+const SHAFT_END: f64 = 0.0070;
 /// No cue sends the ball off faster than the playing cue at full power, 31 mph.
 const FASTEST_BREAK: f64 = 9.0 * 2.0 / 1.85;
 /// The tip goes up the ball rather than the butt higher than this [deg]. Above it
@@ -41,7 +42,7 @@ impl Cue {
 
     fn params(self, playing: CueParams) -> CueParams {
         let id = match self {
-            Self::Play => return CueParams { end_mass: MAPLE_END, ..playing },
+            Self::Play => return CueParams { end_mass: SHAFT_END, ..playing },
             Self::Break => "break_phenolic",
             Self::Jump => "jump_phenolic",
         };
