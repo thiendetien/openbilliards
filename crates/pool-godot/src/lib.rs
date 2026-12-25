@@ -166,6 +166,9 @@ fn equip(table_id: &str) -> Result<pool_core::ResolvedEquipment, pool_core::SimE
     // Its rolling resistance is the middle of two readings, 0.0086 at a crawl and
     // 0.012 at walking pace. Most rolls are decided at the faster one.
     kit.cloth.u_r = 0.012;
+    // At the kernel's 0.85 a rolling ball came off a rail with 81 % of its speed. Real ones
+    // keep 65 % (the catalog's measured table) to 70 % (Dr. Dave, TP B.6); this gives 71 %.
+    kit.table.cushion_response.e0 = 0.75;
     if table_id == "pool_pro_9ft" {
         kit.table = tournament_table(&kit.table);
     }

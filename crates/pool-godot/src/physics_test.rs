@@ -259,7 +259,7 @@ fn side_spin_kicks_one_two_three_diamonds() {
     // Dr. Dave: a third, two thirds and full english bring a ball sent straight
     // up the table back 1, 2 and 3 diamonds to the side.
     for third in 1..=3 {
-        let rec = play(&[(0, -0.45, -1.2)], shot(2.0, FRAC_PI_2, 0.5 * f64::from(third) / 3.0, 0.0));
+        let rec = play(&[(0, -0.45, -1.2)], shot(2.4, FRAC_PI_2, 0.5 * f64::from(third) / 3.0, 0.0));
         let mut rails = rec.events.iter().filter(|e| matches!(e.kind, EventKind::BallLinearCushion { .. }));
         let back = rails.nth(1).unwrap();
         let off = (post(back, 0).unwrap().pos.x + 0.45) / DIAMOND;
