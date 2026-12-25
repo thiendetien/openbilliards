@@ -500,8 +500,8 @@ impl PoolSim {
         GString::from(coach::plan(&table, ball as u8, want).to_string().as_str())
     }
 
-    /// The same for a break that sends `ball` into the side pocket at (x, y), about `cut`
-    /// radians off full. `played`: judge the last shot (before commit_shot).
+    /// The same for a break off `ball` that sends it into the side pocket at (x, y), or the wing
+    /// ball into the corner there, about `cut` radians off full. `played`: judge the last shot (before commit_shot).
     #[func]
     fn coach_break(&self, ball: i64, x: f64, y: f64, cut: f64, played: bool) -> GString {
         let Some((table, want)) = self.lesson(x, y) else { return GString::from("{}") };

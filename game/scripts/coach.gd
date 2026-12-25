@@ -6,8 +6,8 @@
 #   ĐOÁN  the player picks the picture that this position needs
 #   ĐÁNH  the player shoots. Nothing is drawn: the game has no aiming aids
 #   SO    the picture that was made beside the right one, and one line about it
-# The same position until it has gone in three times, then a new one every time. Two lessons
-# are the break: the 1 off the rack into the side pocket. All numbers come from coach.rs.
+# The same position until it has gone in three times, then a new one every time. Four lessons
+# are the break: the wing ball into the corner, the 1 into the side pocket. All numbers come from coach.rs.
 class_name Coach
 extends Practice
 
@@ -20,14 +20,19 @@ const LESSONS := [
 	{"id": "three", "cover": 0.75, "name": "Che 3/4 bi", "about": "Cắt nhẹ, bi 1 chỉ đổi hướng một chút."},
 	{"id": "quarter", "cover": 0.25, "name": "Che 1/4 bi", "about": "Cắt mỏng, bi 1 đi ngang nhiều."},
 	{"id": "mix", "cover": 0.0, "name": "Trộn các kiểu", "about": "Mỗi cú một thế. Nhìn góc tới lỗ rồi tự chọn hình."},
-	{"id": "low", "cover": 0.75, "name": "Phá bi xếp thấp", "about": "Bi 1 nằm trên điểm chấm. Phá cho bi 1 vào lỗ giữa bên kia."},
-	{"id": "high", "cover": 0.67, "name": "Phá bi xếp cao", "about": "Bi 9 nằm trên điểm chấm. Vẫn ăn bi 1 lỗ giữa, nhưng phải đánh mỏng hơn."},
+	# breaks: how the rack stands, where the cue ball lies and the pocket, for a player on the right
+	{"id": "wing_low", "rack": "low", "cover": 0.75, "from": Vector2(0.18, -0.66), "to": CORNER,
+		"name": "Phá xếp thấp, ăn lỗ góc", "about": "Đứng lệch một bên, che 3/4 bi 1. Bi cánh bên đó vào góc."},
+	{"id": "wing_high", "rack": "high", "cover": 0.67, "from": Vector2(0.18, -0.66), "to": CORNER,
+		"name": "Phá xếp cao, ăn lỗ góc", "about": "Vẫn chỗ đó, che 2/3 bi 1. Khó hơn xếp thấp."},
+	{"id": "low", "rack": "low", "cover": 0.75, "from": Vector2(0.45, -0.66), "to": Vector2(-0.70, 0.0),
+		"name": "Phá xếp thấp, bi 1 lỗ giữa", "about": "Đứng sát băng dài, phá cho bi 1 vào lỗ giữa (lỗ 10) bên kia."},
+	{"id": "high", "rack": "high", "cover": 0.67, "from": Vector2(0.45, -0.66), "to": Vector2(-0.70, 0.0),
+		"name": "Phá xếp cao, bi 1 lỗ giữa", "about": "Vẫn ăn bi 1 lỗ giữa (lỗ 10), nhưng phải đánh mỏng hơn."},
 ]
 const COVERS := {1.0: "Hết bi", 0.75: "3/4", 0.67: "2/3", 0.5: "Nửa bi", 0.33: "1/3", 0.25: "1/4"}
 const STEPS := ["Xem", "Đoán", "Đánh", "So"]
 const REPS := 3
-const BREAK_FROM := Vector2(0.45, -0.66)    # the cue ball for the break: near the long rail
-const SIDE := Vector2(0.70, 0.0)
 const RIGHT := Color(0.95, 0.52, 0.02)      # deep: the exposure of the hall washes colours out
 const WAS := Color(0.80, 0.05, 0.04)
 const RIGHT_RIM := Color("f5b81c")          # the same two on the panels
@@ -155,11 +160,11 @@ func camera() -> Array:
 
 ## Which way the rack stands in this lesson; "": as the player likes it.
 func rack() -> String:
-	return _lesson["id"] if not drill.is_empty() and _is_break() else ""
+	return _lesson.get("rack", "") if not drill.is_empty() else ""
 
 
 func _is_break() -> bool:
-	return _lesson["id"] in ["low", "high"]
+	return _lesson.has("rack")
 
 
 static func done(id: String) -> bool:
@@ -223,7 +228,7 @@ func _new_position() -> void:
 	for i in 40:
 		if _is_break():
 			var side: float = signf(_set["cue"].x) if _set.has("seed") and not _mixed else (1.0 if rng.randf() < 0.5 else -1.0)
-			_set = {"seed": rng.randi() & 0xffffff, "cue": BREAK_FROM * Vector2(side, 1), "pocket": SIDE * Vector2(-side, 1), "cover": _lesson["cover"]}
+			_set = {"seed": rng.randi() & 0xffffff, "cue": _lesson["from"] * Vector2(side, 1), "pocket": _lesson["to"] * Vector2(side, 1), "cover": _lesson["cover"]}
 		else:
 			_set = position(_lesson["cover"] if _lesson["id"] != "mix" else [1.0, 0.75, 0.5, 0.25].pick_random(), _ease, main.ball_r, rng)
 		_lay_out()
@@ -268,8 +273,8 @@ func _ask(played: bool) -> Dictionary:
 	return got if got is Dictionary else {}
 
 
-func _ball() -> Vector2:
-	var at: Vector3 = main.ball_nodes[main.ball_ids.find(SPOT_BALL)].position
+func _ball(id := SPOT_BALL) -> Vector2:
+	var at: Vector3 = main.ball_nodes[main.ball_ids.find(id)].position
 	return Vector2(at.x, at.y)
 
 
@@ -348,6 +353,8 @@ func _watch() -> void:
 
 
 func _lesson_line() -> String:
+	if _goal() != SPOT_BALL:
+		return "Che %s bi 1, lệch về phía lỗ: bi %d vào góc" % [COVERS[_set["cover"]].to_lower(), _goal()]
 	if _set.has("seed"):
 		return "Che %s bi 1, về phía bạn đứng" % COVERS[_set["cover"]]
 	return "Che hết bi 1" if _set["cover"] == 1.0 else ("Che đúng nửa bi" if _set["cover"] == 0.5 else "Che %s bi" % COVERS[_set["cover"]])
@@ -362,7 +369,7 @@ func _guess() -> void:
 		_stand_behind(cue, _set["pocket"])
 	_draw_way()
 	var v := _plate(8)
-	var ask := _words("Muốn bi 1 vào lỗ này thì che bao nhiêu?", 26)
+	var ask := _words("Muốn bi %d vào lỗ này thì che bi 1 bao nhiêu?" % _goal(), 26)
 	v.add_child(ask)
 	var row := UiKit.hbox(12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -553,12 +560,12 @@ static func sentence(said: Dictionary, breaking := false) -> String:
 			return "Cú này khó quá, thử lại nhé"
 		"":
 			if breaking:
-				return "Bi 1 vào lỗ giữa! Phá chuẩn"
+				return "Bi 1 vào lỗ giữa! Phá chuẩn" if int(said.get("goal", 1)) == 1 else "Bi %d vào lỗ góc! Phá chuẩn" % said["goal"]
 			return "Vào giữa lỗ! Nhớ lấy hình này" if said["edge"] < 0.4 else "Vào rồi, nhưng lệch về một mép lỗ"
 		"luck":
 			return "Ăn may! Bi dội lung tung rồi mới rơi, chưa tính"
 		"scratch":
-			return "Bi 1 vào, nhưng bi cái cũng rơi lỗ"
+			return "Bi %d vào, nhưng bi cái cũng rơi lỗ" % said.get("goal", 1)
 		"spin":
 			return "Ngắm đúng rồi, nhưng đánh lệch tâm bi cái"
 		"soft":
@@ -606,6 +613,11 @@ static func fullness(cut: float) -> int:
 
 
 # ---- where to see it from ------------------------------------------------------------
+## The ball that is to drop: the 1, or the wing ball of a break.
+func _goal() -> int:
+	return int(_plan.get("goal", SPOT_BALL))
+
+
 ## Where the cue ball is when it meets the 1.
 func _contact(said: Dictionary) -> Vector2:
 	var at: Variant = said["right"]["at"]
@@ -669,12 +681,12 @@ func _from_above() -> void:
 
 
 # ---- lines on the cloth --------------------------------------------------------------
-## Dashes from the 1 to the pocket it is meant for.
+## Dashes from the ball to the pocket it is meant for.
 func _draw_way() -> void:
 	var im := _lines.mesh as ImmediateMesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var from := _ball()
+	var from := _ball(_goal())
 	var to: Vector2 = _set["pocket"]
 	var d := from.direction_to(to)
 	var u: float = main.ball_r * 1.3

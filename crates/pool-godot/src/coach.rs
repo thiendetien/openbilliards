@@ -280,7 +280,7 @@ const BREAK: f64 = 6.5;
 const CUTS: usize = 32;
 const CUT_STEP: f64 = 0.4 * std::f64::consts::PI / 180.0;
 
-/// The head ball drops in pocket `k`, off no more than the jaws, and the cue ball stays up.
+/// The ball meant drops in pocket `k`, off no more than the jaws, and the cue ball stays up.
 fn broke_well(rec: &ShotRecord, ball: u8, k: usize) -> bool {
     let (pocket, bumps) = fate(rec, ball);
     pocket == Some(k) && bumps <= 2 && !see(rec).potted.contains(&0)
@@ -302,9 +302,10 @@ fn first_rail(rec: &ShotRecord, ball: u8) -> (f64, Option<P>) {
     (rec.duration(), None)
 }
 
-fn drawn_break(rec: &ShotRecord, ball: u8) -> Value {
-    let mut out = drawn(rec, ball);
-    let hit = contact(rec, ball).map_or(0.0, |h| h.t);
+/// `head` is the ball that is hit, `ball` the one that is meant to drop.
+fn drawn_break(rec: &ShotRecord, head: u8, ball: u8) -> Value {
+    let mut out = drawn(rec, head);
+    let hit = contact(rec, head).map_or(0.0, |h| h.t);
     let dropped = fate(rec, ball).0.is_some_and(|_| fate(rec, ball).1 <= 2);
     let (t, rail) = first_rail(rec, ball);
     let until = if dropped { rec.duration() } else { (t + 0.25).min(rec.duration()) };
@@ -313,18 +314,30 @@ fn drawn_break(rec: &ShotRecord, ball: u8) -> Value {
     out
 }
 
-/// The break that sends the head ball into side pocket `want`. `struck` and `rec`: what the
+/// The outermost ball of the rack on that side.
+fn wing(bs: &[(u8, P)], right: bool) -> u8 {
+    let out = |b: &(u8, P)| if right { b.1 .0 } else { -b.1 .0 };
+    bs.iter().filter(|b| b.0 != 0).max_by(|a, b| out(a).total_cmp(&out(b))).map_or(1, |b| b.0)
+}
+
+/// The break off the head ball `head`: that ball into side pocket `want`, or, when `want` is a
+/// corner, the wing ball on that side into it ("goal" says which ball it is). `struck` and `rec`: what the
 /// player did; None before the shot.
 ///
 /// fault: "" · "luck" the ball dropped elsewhere · "scratch" · "spin" the same without side
 /// goes · "thick" / "thin" / "aim" · "soft" / "hard" · "lost" no way with this rack.
-pub fn teach_break(table: &Table, struck: Option<(&ShotParams, &ShotRecord)>, ball: u8, want: usize, cut: f64) -> Value {
+pub fn teach_break(table: &Table, struck: Option<(&ShotParams, &ShotRecord)>, head: u8, want: usize, cut: f64) -> Value {
     let bs = balls(table.before);
-    let (Some(cue), Some(at)) = (cue_of(&bs), bs.iter().find(|b| b.0 == ball)) else { return json!({ "fault": "lost" }) };
+    let (Some(cue), Some(at)) = (cue_of(&bs), bs.iter().find(|b| b.0 == head)) else { return json!({ "fault": "lost" }) };
+    let hole = table.before.table.pockets[want].center;
+    let corner = hole.y.abs() > 0.3;
+    let ball = if corner { wing(&bs, hole.x > 0.0) } else { head };
     let r = table.before.balls[0].params.r;
     let run = sub(at.1, cue);
-    // cut toward the side the cue ball comes from
-    let side = if cue.0 > at.1 .0 { -1.0 } else { 1.0 };
+    // the 1 goes across, cut on the side the cue ball comes from; the wing ball goes when
+    // the head ball is hit on its side
+    let across = if corner { hole.x < 0.0 } else { cue.0 <= at.1 .0 };
+    let side = if across { 1.0 } else { -1.0 };
     let steps: Vec<f64> = (0..=CUTS).map(|i| cut + (i as f64 - CUTS as f64 / 2.0) * CUT_STEP).collect();
     let aim = |c: f64| angle(run) + side * (2.0 * r * c.sin() / len(run)).asin();
     // the middle of the best run of cuts that work: wide, and near the one that is taught
@@ -360,16 +373,16 @@ pub fn teach_break(table: &Table, struck: Option<(&ShotParams, &ShotRecord)>, ba
         return json!({ "fault": "lost" });
     };
     let Some(shown) = table.play(&right) else { return json!({ "fault": "lost" }) };
-    let c = table.before.table.pockets[want].center;
     let mut out = json!({
         "fault": "",
+        "goal": ball,
         "cut": right_cut,
-        "pocket": [c.x, c.y],
-        "right": drawn_break(&shown, ball),
+        "pocket": [hole.x, hole.y],
+        "right": drawn_break(&shown, head, ball),
         "shot": [0.0, 0.0, 0.0, right.v0, right.phi, right.theta, right.a, right.b, 0.0, 0.0],
     });
     let Some((s, rec)) = struck else { return out };
-    let was = drawn_break(rec, ball);
+    let was = drawn_break(rec, head, ball);
     let potted = see(rec).potted;
     // as a cut toward our side, whatever the sign
     let was_cut = was["cut"].as_f64().map(|w| w * out["right"]["cut"].as_f64().unwrap_or(1.0).signum());
