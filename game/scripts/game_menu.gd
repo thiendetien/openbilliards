@@ -138,6 +138,7 @@ func practice() -> void:
 	alone.add_child(_line("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "", UiKit.DIM, func(): play.emit({"mode": "practice"}), 480, 92))
 	alone.add_child(_line("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "%d lượt" % rec_solo if rec_solo > 0 else "",
 		UiKit.GOLD, func(): play.emit({"mode": "solo"}), 480, 92))
+	_rack_row(v)
 	v.add_child(_heading("Bài tập tính điểm"))
 	var grid := GridContainer.new()
 	grid.columns = 2
