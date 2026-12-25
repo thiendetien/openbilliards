@@ -20,6 +20,7 @@ const SPEED_GAIN := 1.0         # cue speed = hand speed × gain (settings later
 const PULL_MAX := 0.30          # longest backswing [m]
 const V_MIN := 0.1            # softest stroke [m/s] (a gentle touch shot)
 const V_MAX := 10.0
+const KNEE := 3.5               # up to here a stroke is worth what it always was [m/s]
 # "drag" style, cue speed [m/s] at the shortest and the longest pull. Set by the
 # player's hand: at half a pull 2.0 felt far too strong and 3.0 a little weak; this gives at
 # half what 3.0 gave at 60 %.
@@ -46,6 +47,7 @@ const CUE := [[0.0, 6.0, Color("3f86c6")], [6.0, 20.0, Color("ece6d6")], [20.0, 
 	[266.0, 390.0, Color("4a2317")], [390.0, 394.0, Color("c9a227")], [394.0, 1200.0, Color("1d1a1a")]]
 
 var sensitivity := 1.4          # player setting ([ and ] on PC)
+var hardest := V_MAX           # what the cue in hand gives at full power [m/s]
 var fine := 1.0                 # 0.5 while Shift is held (soft, precise shots)
 var _active := false
 var _finger := -1               # touch: which one has the cue
@@ -166,7 +168,15 @@ func _px_to_m() -> float:
 ## "drag" style power: longer pull = harder, eased so soft shots are easy.
 func pull_speed(p: float) -> float:
 	var f: float = clamp((p - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
-	return lerpf(DRAG_MIN, DRAG_MAX, pow(f, DRAG_CURVE)) * clampf(sensitivity / 1.4, 0.5, 1.6)
+	return _held(lerpf(DRAG_MIN, DRAG_MAX, pow(f, DRAG_CURVE)) * clampf(sensitivity / 1.4, 0.5, 1.6), DRAG_MAX)
+
+
+## Above the knee the strokes up to `top` share what is left to the hardest one, so that the
+## end of the way is not all the same shot.
+func _held(v: float, top: float) -> float:
+	if hardest >= top or v <= KNEE:
+		return v
+	return lerpf(KNEE, hardest, minf((v - KNEE) / (top - KNEE), 1.0))
 
 
 ## Forward hand speed [m/s, after gain and input curve]: least-squares slope of
@@ -197,7 +207,7 @@ func _forward_speed(_t: float, _pull: float) -> float:
 	if den <= 1e-12:
 		return 0.0
 	var hand: float = max(0.0, -num / den) * SPEED_GAIN * sensitivity * fine
-	return INPUT_M * hand + (INPUT_C if hand > 0.0 else 0.0)
+	return _held(INPUT_M * hand + (INPUT_C if hand > 0.0 else 0.0), V_MAX)
 
 
 func _strike(v: float) -> void:

@@ -35,6 +35,7 @@ const V_MIN := 0.5
 const CUE_NAMES := {"play": "Cơ đánh", "break": "Cơ phá", "jump": "Cơ nhảy"}
 const JUMP_ELEV := 40.0
 const V_MAX := 9.0
+const PLAY_MAX := 6.0          # the playing cue: a hard shot; beyond it is for the break cue
 const ELEV_MAX := 80.0
 const AIM_UP := 0.20
 
@@ -608,6 +609,7 @@ func _build_hud() -> void:
 
 	# right edge: stroke pad
 	stroke_pad = StrokePad.new()
+	stroke_pad.hardest = _hardest()
 	stroke_pad.anchor_left = 1.0
 	stroke_pad.anchor_right = 1.0
 	stroke_pad.anchor_top = 1.0
@@ -656,7 +658,7 @@ func _build_hud() -> void:
 		power_label.text = "%.1f m/s" % v)
 	power_row.add_child(ps)
 	power_row.add_child(power_label)
-	power_row.add_child(UiKit.primary("Đánh", func(): _fire(power), 130))
+	power_row.add_child(UiKit.primary("Đánh", func(): _fire(minf(power, _hardest())), 130))
 
 	help_label = KeyHelp.new()
 	help_label.visible = false   # H shows it
@@ -739,6 +741,7 @@ func _take_cue(id: String) -> void:
 		return
 	var was := cue_id
 	cue_id = id
+	stroke_pad.hardest = _hardest()
 	sim.take_cue(id)
 	if id == "jump":
 		_play_elev = elev_slider.value
@@ -746,6 +749,10 @@ func _take_cue(id: String) -> void:
 	elif was == "jump":
 		elev_slider.value = _play_elev
 	_aim_changed()
+
+
+func _hardest() -> float:
+	return PLAY_MAX if cue_id == "play" else StrokePad.V_MAX
 
 
 ## Any cue for any shot.
@@ -1624,7 +1631,7 @@ func _on_key(ev: InputEventKey) -> void:
 			choose_cue(CUE_NAMES.keys()[ev.keycode - KEY_1])
 		KEY_SPACE:
 			if shoot_style == "slider":
-				_fire(power)
+				_fire(minf(power, _hardest()))
 		KEY_B:
 			_toggle_place()
 		KEY_P:
