@@ -107,6 +107,16 @@ func reviewing() -> bool:
 	return false
 
 
+## The player puts the cue ball where the lesson wants it.
+func placing() -> bool:
+	return false
+
+
+## The cue ball has been put down; true: the lesson sees to what comes next.
+func placed() -> bool:
+	return false
+
+
 ## How the rack stands, "low" or "high"; "": as in the settings.
 func rack() -> String:
 	return ""

@@ -926,7 +926,7 @@ func _process(delta: float) -> void:
 	view_btn.visible = not reading
 	replay_btn.visible = not reading
 	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
-	placed_btn.visible = touch_ui and state == State.PLACE
+	placed_btn.visible = touch_ui and state == State.PLACE and not practice.placing()
 	var mine := not watching and state in [State.AIM, State.PLACE]
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		b.disabled = not mine
@@ -936,7 +936,7 @@ func _process(delta: float) -> void:
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
 	stroke_pad.ready_for = mine and shoot_style != "slider"
-	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching and not practice.reviewing()   # (it would hide balls)
+	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching and not practice.reviewing() and not practice.placing()   # (it would hide balls)
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
@@ -953,7 +953,7 @@ func _process(delta: float) -> void:
 
 ## The status plate: as small as its text, away when there is none.
 func _say(text: String) -> void:
-	if practice.reviewing() or (touch_ui and tutorial.speaking()):   # it says the same, in the same place
+	if practice.reviewing() or practice.placing() or (touch_ui and tutorial.speaking()):   # it says the same, in the same place
 		text = ""
 	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
@@ -2185,6 +2185,8 @@ func _begin_place() -> void:
 
 
 func _toggle_place() -> void:
+	if practice and practice.placed():
+		return
 	if state == State.PLACE:
 		if flow:
 			_aim_at_ball(flow.on_ball())

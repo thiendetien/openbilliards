@@ -241,5 +241,6 @@ Mỗi bài là một hình: bi cái che bao nhiêu phần bi 1. Bốn bước **
 chút để biết từ đâu tới đâu thì bi vào lỗ. Bi mờ và đường bi chỉ hiện trước và sau cú đánh, chỉ trong
 bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
 
-Bốn bài phá bi 9, xếp thấp và xếp cao: cho bi cánh vào lỗ góc cùng bên, hoặc bi 1 vào lỗ giữa bên kia. `teach_break` thử 33 độ dày mỏng
+Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia. Có thêm bước **Đặt** ở đầu:
+tự đặt bi cái cách băng dài 1 bi rưỡi, ngay sau vạch bếp. `teach_break` thử 33 độ dày mỏng
 trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.
