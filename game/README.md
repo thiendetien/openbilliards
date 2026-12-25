@@ -242,5 +242,6 @@ chút để biết từ đâu tới đâu thì bi vào lỗ. Bi mờ và đườ
 bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
 
 Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia. Có thêm bước **Đặt** ở đầu:
-tự đặt bi cái cách băng dài 1 bi rưỡi, ngay sau vạch bếp. `teach_break` thử 33 độ dày mỏng
+tự đặt bi cái ngay sau vạch bếp. Xếp thấp: cách băng dài 1 bi rưỡi, che 4/5 bi 1. Xếp cao: trong khung
+phá, cách vạch khung 1 bi, ngắm thẳng bi kề bi 1 (phía mình đứng) và phá hết lực. `teach_break` thử 33 độ dày mỏng
 trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.
