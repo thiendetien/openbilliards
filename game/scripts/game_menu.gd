@@ -353,6 +353,7 @@ func settings(from: Callable) -> void:
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
 			_slider(v, "Cỡ bi khi ngắm", "video/aim_zoom", 1.0, 1.6, 0.1, "%.0f%%", 100.0)
+			_choice(v, "Cảnh đầu trận", "video/intro", [[true, "Bật"], [false, "Tắt"]])
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
 		"gear":
@@ -407,7 +408,7 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 
 
 func _gear(v: Container) -> void:
-	_choice(v, "Phòng đấu", "table/hall", [["blue", "Thảm xanh"], ["red", "Thảm đỏ"]], 150)
+	_choice(v, "Phòng đấu", "table/hall", [["studio", "Trường quay"], ["red", "Sàn đỏ"], ["blue", "Nhà thi đấu"]], 150)
 	v.add_child(_heading("Màu nỉ"))
 	var pick := ClothPicker.new()
 	v.add_child(pick)

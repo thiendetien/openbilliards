@@ -156,13 +156,28 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
-Có hai phòng, chọn ở Cài đặt → Bàn và cơ (`table/hall`; thử nhanh bằng `--hall=red`), đổi được ngay giữa trận.
+Có ba phòng, chọn ở Cài đặt → Bàn và cơ (`table/hall`; thử nhanh bằng `--hall=studio|red|blue`), đổi được ngay
+giữa trận.
 
-**Thảm đỏ** – `scripts/red_arena.gd` + `shaders/red_arena.gdshader`: sàn đỏ có vòng tám cạnh quanh bàn, rào đệm
+**Trường quay** (mặc định) – `scripts/studio.gd` + `assets/studio/`: ánh sáng tính trước bằng Blender Cycles rồi in
+vào bề mặt, nên có bóng mềm và sáng dội mà máy chỉ việc hiện ảnh. Sàn, khán đài và rèm mỗi thứ một ảnh; giàn sắt,
+băng rôn, ghế lưu ánh sáng theo đỉnh. Muốn sửa phòng thì sửa `tools/blender/studio.py` rồi chạy trong `game/`:
+
+```bash
+python tools/blender/studio_art.py                                         # chữ và hình in trên băng rôn, màn hình
+blender -b --python tools/blender/studio.py -- look anh.png wide eye side  # xem nhanh vài góc
+BAKE_K=0.12 BAKE_TMP=<thư mục> blender -b --python tools/blender/studio.py -- bake   # nướng nháp; bỏ BAKE_K: bản nét
+python tools/blender/studio_pack.py <thư mục>                              # thành ảnh cho game
+```
+
+Đầu trận camera lượn từ khán đài vào bàn (`scripts/intro.gd`), chạm hay bấm phím bất kỳ để bỏ qua, tắt hẳn ở
+Cài đặt → Hình và tiếng. Góc ảnh tối dần là `shaders/vignette.gdshader`.
+
+**Sàn đỏ** – `scripts/red_arena.gd` + `shaders/red_arena.gdshader`: sàn đỏ có vòng tám cạnh quanh bàn, rào đệm
 xanh có đèn chân, bảng điện, ghế bành, cúp, giàn đèn treo và khán đài dốc để trống. Mỗi loại bề mặt gộp thành một
 mesh nên ít lệnh vẽ hơn phòng kia. Giàn đèn tự ẩn khi camera lên cao để không che bàn.
 
-**Thảm xanh** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
+**Nhà thi đấu** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
 đèn hắt, sinh bằng code. Không dùng đèn thật: ánh sáng hắt từ đèn bàn, bóng bàn trên thảm và
 đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
 Camera xa nhất 6 m vẫn nằm trong rào.

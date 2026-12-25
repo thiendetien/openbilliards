@@ -42,7 +42,8 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
-var hall: Node3D                # ArenaRoom | RedArena
+var hall: Node3D                # Studio | RedArena | ArenaRoom
+var intro := Intro.new()
 var _hall_id := ""
 var cloth_index := 0           # into ClothPicker.COLORS
 var env: Environment
@@ -423,6 +424,17 @@ func _build_env() -> void:
 	kroot.add_child(lamp)
 
 	_set_hall()
+	intro.over.connect(_intro_over)
+	add_child(intro)
+	var lens := CanvasLayer.new()          # over the picture, under everything to press
+	lens.layer = -1
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.material = ShaderMaterial.new()
+	dim.material.shader = preload("res://shaders/vignette.gdshader")
+	lens.add_child(dim)
+	add_child(lens)
 
 	cam = Camera3D.new()
 	cam.near = 0.02   # the cue passes just under the eye
@@ -438,7 +450,11 @@ func _set_hall() -> void:
 	if hall:
 		hall.queue_free()
 	_hall_id = id
-	hall = RedArena.new() if id == "red" else ArenaRoom.new()
+	match id:
+		"red": hall = RedArena.new()
+		"blue": hall = ArenaRoom.new()
+		_: hall = Studio.new()
+	env.background_color = Studio.BACKDROP if hall is Studio else Color(0.035, 0.032, 0.03)
 	hall.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
 	add_child(hall)
 
@@ -918,13 +934,22 @@ func _process(delta: float) -> void:
 	_pace()
 	# seen from above, the lamp would hide the table
 	var cam_up := kroot.to_local(cam.global_position).z
-	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03)
-	if hall is RedArena:
+	if intro.playing():
+		cam_up = 0.0
+	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03 and not hall is Studio)   # the studio brings its own
+	if not hall is ArenaRoom:
 		hall.seen_from(cam_up + TableBuilder.BED_HEIGHT)
 	_carry_ball(delta)
 	_tilt_view(delta)
 	_stand_up(delta)
 	var goal := _cam_goal()
+	if intro.playing():
+		intro.advance(delta)
+	if intro.playing():
+		cam.global_transform = intro.view()
+		cam.fov = intro.lens()
+		cam.h_offset = 0.0
+		return
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	var seen := practice.camera()
 	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
@@ -1841,11 +1866,30 @@ func _play(cfg: Dictionary) -> void:
 	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
+	if _tested or args.has("screenshot") or not GameSettings.read("video/intro"):
+		_start_rack()
+		return
+	_fresh_rack()
+	state = State.WAIT
+	hud_layer.visible = false
+	_capture_mouse()
+	var who := "Chơi một mình" if flow.solo else "%s – %s" % [flow.names[0], flow.names[1]]
+	intro.play(HALLS[_hall_id][0] + ("" if flow.solo else ", đua %d ván" % flow.race), who, HALLS[_hall_id][1])
+
+
+const HALLS := {               # name, how far back the intro starts [m]
+	"studio": ["Trường quay", 9.4], "red": ["Sàn đỏ", 7.4], "blue": ["Nhà thi đấu", 6.4],
+}
+
+
+func _intro_over() -> void:
+	hud_layer.visible = true
 	_start_rack()
 
 
 func go_home() -> void:
 	sound.stop()
+	intro.stop()
 	ai.cancel()
 	watching = false
 	flow = null

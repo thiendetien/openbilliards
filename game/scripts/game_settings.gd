@@ -14,11 +14,12 @@ const DEFAULTS := {
 	"video/graphics": "auto",      # auto | low | medium | high
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/aim_zoom": 1.4,         # × the size of the balls behind the cue (1 on phones/tablets, see read)
+	"video/intro": true,           # the camera comes in from the stands before a match
 	"video/fps": false,
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",
-	"table/hall": "blue",          # blue: arena_room.gd | red: red_arena.gd
+	"table/hall": "studio",        # studio: studio.gd | red: red_arena.gd | blue: arena_room.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
 	"coach/done": [],              # lessons of Thầy AI gone through
