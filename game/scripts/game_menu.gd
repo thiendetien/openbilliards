@@ -11,6 +11,7 @@ signal quit_to_home
 signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
+signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
 
@@ -46,12 +47,14 @@ func home() -> void:
 		consent()
 		return
 	close()
+	scene.emit("home")
 	_back = Callable()
 	var side := TextureRect.new()   # darkness under the words, none over the table
 	var fade := GradientTexture2D.new()
 	fade.gradient = Gradient.new()
 	fade.gradient.set_color(0, Color(UiKit.PANEL, 0.96))
 	fade.gradient.set_color(1, Color(UiKit.PANEL, 0.0))
+	fade.gradient.add_point(0.55, Color(UiKit.PANEL, 0.86))
 	side.texture = fade
 	side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	side.anchor_right = 0.52
@@ -98,14 +101,64 @@ func versus() -> void:
 	_race_row(v)
 	_rack_row(v)
 	v.add_child(_gap(6))
-	v.add_child(UiKit.primary("Bắt đầu", func():
+	v.add_child(UiKit.primary("Chọn bàn", func():
 		var level: int = GameSettings.read("match/ai_level")
-		play.emit({
+		choose_table({
 			"mode": "ai",
 			"race": GameSettings.read("match/race"),
 			"names": [GameSettings.read("match/name1"), "Máy (%s)" % AiPlayer.NAMES[level - 1].to_lower()],
 			"ai": [0, level],
-		})))
+		}, versus)))
+
+
+## The last step before a game: which hall and which cloth, with the real thing beside it.
+func choose_table(cfg: Dictionary, from: Callable) -> void:
+	var v := _screen("Chọn bàn", from, 0.0, false)
+	scene.emit("table")
+	var cards := UiKit.hbox(10)
+	v.add_child(cards)
+	var group := ButtonGroup.new()
+	for id: String in ClothPicker.HALLS:
+		var b := UiKit.button("", func():
+			GameSettings.write("table/hall", id)
+			settings_changed.emit(), 183, 142)
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(GameSettings.read("table/hall") == id)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE if "pressed" in st else UiKit.RAISED, 4, UiKit.GOLD if "pressed" in st else Color.TRANSPARENT))
+		var pic := TextureRect.new()
+		pic.texture = load("res://assets/halls/%s.webp" % id)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.position = Vector2(4, 4)
+		pic.size = Vector2(175, 98)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+		var l := UiKit.label(ClothPicker.HALLS[id], 21, UiKit.IVORY, UiKit.HEAD)
+		l.position = Vector2(12, 107)
+		b.add_child(l)
+		cards.add_child(b)
+	v.add_child(_gap(4))
+	var cloth := _heading("")
+	v.add_child(cloth)
+	var pick := ClothPicker.new()
+	v.add_child(pick)
+	var pick_out := func(i: int):
+		pick.select(i)
+		cloth.text = "Màu nỉ: " + ClothPicker.COLORS[i][1].to_lower()
+	pick_out.call(ClothPicker.load_choice())
+	pick.picked.connect(func(i):
+		pick_out.call(i)
+		cloth_picked.emit(i))
+	var locked := PackedStringArray()
+	for i in ClothPicker.COLORS.size():
+		if not ClothPicker.unlocked(i):
+			locked.append(Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"])
+	if not locked.is_empty():
+		v.add_child(UiKit.label("Màu bị khóa: thắng %s để mở" % ", ".join(locked), 17, UiKit.DIM))
+	v.add_child(_gap(10))
+	v.add_child(UiKit.primary("Vào bàn", func(): play.emit(cfg)))
 
 
 func hotseat() -> void:
@@ -121,13 +174,13 @@ func hotseat() -> void:
 	_race_row(v)
 	_rack_row(v)
 	v.add_child(_gap(6))
-	v.add_child(UiKit.primary("Bắt đầu", func():
+	v.add_child(UiKit.primary("Chọn bàn", func():
 		var out := []
 		for i in 2:
 			var n := names[i].text.strip_edges()
 			out.append(n if n != "" else GameSettings.DEFAULTS["match/name%d" % (i + 1)])
 			GameSettings.write("match/name%d" % (i + 1), out[i])
-		play.emit({"mode": "hotseat", "race": GameSettings.read("match/race"), "names": out})))
+		choose_table({"mode": "hotseat", "race": GameSettings.read("match/race"), "names": out}, hotseat)))
 
 
 func practice() -> void:
@@ -135,9 +188,9 @@ func practice() -> void:
 	var alone := UiKit.hbox(32)
 	v.add_child(alone)
 	var rec_solo: int = GameSettings.read("solo/best")
-	alone.add_child(_line("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "", UiKit.DIM, func(): play.emit({"mode": "practice"}), 480, 92))
+	alone.add_child(_line("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "", UiKit.DIM, func(): choose_table({"mode": "practice"}, practice), 480, 92))
 	alone.add_child(_line("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "%d lượt" % rec_solo if rec_solo > 0 else "",
-		UiKit.GOLD, func(): play.emit({"mode": "solo"}), 480, 92))
+		UiKit.GOLD, func(): choose_table({"mode": "solo"}, practice), 480, 92))
 	_rack_row(v)
 	v.add_child(_heading("Bài tập tính điểm"))
 	var grid := GridContainer.new()
@@ -221,10 +274,10 @@ func bracket() -> void:
 	var foot := UiKit.hbox(12)
 	v.add_child(foot)
 	var go := UiKit.primary("%s: gặp %s (%s)" % [Cup.ROUNDS[run["round"]], foe[0], AiPlayer.NAMES[foe[1] - 1].to_lower()], func():
-		play.emit({
+		choose_table({
 			"mode": "cup", "race": cup["race"], "ai": [0, foe[1]],
 			"names": [GameSettings.read("match/name1"), foe[0]],
-		}))
+		}, bracket))
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(go)
 	_confirmed(foot, "Bỏ giải", func():
@@ -339,7 +392,7 @@ func settings(from: Callable) -> void:
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["gear", "Bàn và cơ"], ["about", "Giới thiệu"]], _tab, func(t):
+	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["gear", "Cơ của bạn"], ["about", "Giới thiệu"]], _tab, func(t):
 		_tab = t
 		settings(from), 160, 50)
 	v.add_child(tabs)
@@ -353,7 +406,7 @@ func settings(from: Callable) -> void:
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
 			_slider(v, "Cỡ bi khi ngắm", "video/aim_zoom", 1.0, 1.6, 0.1, "%.0f%%", 100.0)
-			_choice(v, "Cảnh đầu trận", "video/intro", [[true, "Bật"], [false, "Tắt"]])
+			_choice(v, "Cảnh quay mở đầu", "video/intro", [[true, "Bật"], [false, "Tắt"]])
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
 		"gear":
@@ -408,16 +461,6 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 
 
 func _gear(v: Container) -> void:
-	_choice(v, "Phòng đấu", "table/hall", [["studio", "Trường quay"], ["red", "Sàn đỏ"], ["blue", "Nhà thi đấu"]], 150)
-	v.add_child(_heading("Màu nỉ"))
-	var pick := ClothPicker.new()
-	v.add_child(pick)
-	pick.select(ClothPicker.load_choice())
-	pick.picked.connect(func(i):
-		pick.select(i)
-		cloth_picked.emit(i))
-	v.add_child(_gap(8))
-	v.add_child(_heading("Cơ của bạn"))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	for sep in ["h_separation", "v_separation"]:
@@ -460,6 +503,7 @@ func _draw_cue(b: Button, d: Array) -> void:
 ## a way back. `narrow`: a short list of buttons.
 func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back := "Quay lại") -> VBoxContainer:
 	close()
+	scene.emit("home")
 	_back = back_to
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, dim)
@@ -571,11 +615,11 @@ func _rack_row(v: Container) -> void:
 
 
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].
-func _choice(v: Container, title: String, key: String, options: Array, w := 84) -> void:
+func _choice(v: Container, title: String, key: String, options: Array) -> void:
 	var track := PanelContainer.new()
 	UiKit.segments(track, options, GameSettings.read(key), func(value):
 		GameSettings.write(key, value)
-		settings_changed.emit(), w)
+		settings_changed.emit(), 84)
 	_row(v, title, track)
 
 

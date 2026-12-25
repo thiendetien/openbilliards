@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# cloth_picker.gd — the cloth colours on offer, and the swatch panel that picks
-# one. The choice is remembered (GameSettings).
+# cloth_picker.gd — the cloth colours on offer, and the swatches that pick one, with the
+# halls to play in beside them. The choice is remembered (GameSettings).
 class_name ClothPicker
 extends PanelContainer
 
@@ -22,27 +22,26 @@ const COLORS := [
 	["teal", "Xanh ngọc", Color(0.02, 0.215, 0.225)],
 ]
 
+const HALLS := {"studio": "Trường quay", "red": "Sàn đỏ", "blue": "Nhà thi đấu"}   # pictures: assets/halls (tools/hall_pictures.gd)
+
 var _swatches: Array[Button] = []
 
 
 func _ready() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(grid)
 	for i in COLORS.size():
 		var b := Button.new()
-		b.text = COLORS[i][1]
 		if not unlocked(i):
-			b.text += "\n%s" % Cup.CUPS[Cup.giving("cloth", COLORS[i][0])]["name"]
+			b.text = "Khóa"
 			b.disabled = true
-		b.custom_minimum_size = Vector2(169, 52)
+		b.custom_minimum_size = Vector2(90, 56 if UiKit.touch else 48)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 20)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_constant_override("line_spacing", -4)
+		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): picked.emit(i))
 		grid.add_child(b)
 		_swatches.append(b)

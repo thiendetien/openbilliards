@@ -259,7 +259,7 @@ func _ready() -> void:
 		return
 	match args.get("mode", "practice" if args.has("screenshot") else ""):
 		"":
-			go_home()
+			_open()
 		"practice":
 			_play({"mode": "practice", "drill": args.get("drill", "")})
 			if args.has("edit"):
@@ -424,7 +424,9 @@ func _build_env() -> void:
 	kroot.add_child(lamp)
 
 	_set_hall()
-	intro.over.connect(_intro_over)
+	intro.over.connect(func():
+		sim.take_cue(cue_id)   # the film may have borrowed the break cue
+		_after_film.call())
 	add_child(intro)
 	var lens := CanvasLayer.new()          # over the picture, under everything to press
 	lens.layer = -1
@@ -520,6 +522,9 @@ func _build_hud() -> void:
 	menu.quit_to_home.connect(go_home)
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
+	menu.scene.connect(func(reel: String):
+		if state == State.MENU:
+			intro.loop(reel))
 	menu.command.connect(func(cb: String):
 		_resume()
 		call(cb))
@@ -934,7 +939,7 @@ func _process(delta: float) -> void:
 	_pace()
 	# seen from above, the lamp would hide the table
 	var cam_up := kroot.to_local(cam.global_position).z
-	if intro.playing():
+	if intro.rolling():
 		cam_up = 0.0
 	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03 and not hall is Studio)   # the studio brings its own
 	if not hall is ArenaRoom:
@@ -943,20 +948,19 @@ func _process(delta: float) -> void:
 	_tilt_view(delta)
 	_stand_up(delta)
 	var goal := _cam_goal()
-	if intro.playing():
+	if intro.rolling():
 		intro.advance(delta)
-	if intro.playing():
-		cam.global_transform = intro.view()
-		cam.fov = intro.lens()
-		cam.h_offset = 0.0
+	if intro.rolling():
+		_film_frame()
 		return
+	cam.attributes = null
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	var seen := practice.camera()
 	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
 	if seen.size() > 2 and not _from_top():
 		lens = seen[2]
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
-	cam.h_offset = lerpf(cam.h_offset, -0.55 if state == State.MENU else 0.0, 1.0 - exp(-10.0 * delta))   # beside the menu
+	cam.h_offset = lerpf(cam.h_offset, 0.0, 1.0 - exp(-10.0 * delta))
 
 	var free: bool = flow == null and practice.drill.is_empty()
 	# greyed rather than gone, so the tools never change places under the thumb
@@ -1343,8 +1347,6 @@ func _cam_goal() -> Transform3D:
 	var seen := practice.camera()
 	if not seen.is_empty() and not _from_top():
 		return Transform3D.IDENTITY.translated(kroot.to_global(seen[0])).looking_at(kroot.to_global(seen[1]), Vector3.UP)
-	if state == State.MENU:
-		cam_yaw += get_process_delta_time() * 0.06
 	if _at_the_cue():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
@@ -1844,6 +1846,7 @@ func _aim_at(screen: Vector2) -> void:
 # ---- match ------------------------------------------------------------------
 func _play(cfg: Dictionary) -> void:
 	menu.close()
+	intro.stop()
 	hud_layer.visible = true
 	ui.hush()
 	cam_yaw = PI * 0.5
@@ -1866,25 +1869,76 @@ func _play(cfg: Dictionary) -> void:
 	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
-	if _tested or args.has("screenshot") or not GameSettings.read("video/intro"):
+	if not _films():
 		_start_rack()
 		return
 	_fresh_rack()
 	state = State.WAIT
 	hud_layer.visible = false
 	_capture_mouse()
+	_after_film = func():
+		hud_layer.visible = true
+		_start_rack()
 	var who := "Chơi một mình" if flow.solo else "%s – %s" % [flow.names[0], flow.names[1]]
-	intro.play(HALLS[_hall_id][0] + ("" if flow.solo else ", đua %d ván" % flow.race), who, HALLS[_hall_id][1])
+	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", đua %d ván" % flow.race), who)
 
 
-const HALLS := {               # name, how far back the intro starts [m]
-	"studio": ["Trường quay", 9.4], "red": ["Sàn đỏ", 7.4], "blue": ["Nhà thi đấu", 6.4],
-}
+const HALL_DEPTH := {"studio": 9.4, "red": 7.4, "blue": 6.4}   # how far back a film may start [m]
+var _after_film := Callable()
+var _film_break := false       # the break of the opening film has been struck
 
 
-func _intro_over() -> void:
-	hud_layer.visible = true
-	_start_rack()
+func _films() -> bool:
+	return GameSettings.read("video/intro") and not _tested and not args.has("screenshot")
+
+
+## The game opens with a film; then the menu.
+func _open() -> void:
+	if not _films():
+		go_home()
+		return
+	state = State.WAIT
+	hud_layer.visible = false
+	help_label.visible = false
+	_fresh_rack()
+	_after_film = go_home
+	intro.play("opening", HALL_DEPTH[_hall_id])
+
+
+## The camera of the film, its focus, and the balls when the film has the break in it.
+func _film_frame() -> void:
+	cam.global_transform = intro.view()
+	cam.fov = intro.lens()
+	cam.h_offset = -intro.side()
+	var sharp := intro.focus()
+	if sharp > 0.0 and GameSettings.level() != "low":
+		var a := cam.attributes as CameraAttributesPractical
+		if a == null:
+			a = CameraAttributesPractical.new()
+			a.dof_blur_far_enabled = true
+			a.dof_blur_near_enabled = true
+			a.dof_blur_amount = 0.09
+			cam.attributes = a
+		a.dof_blur_far_distance = sharp * 1.16
+		a.dof_blur_far_transition = sharp * 1.3
+		a.dof_blur_near_distance = sharp * 0.86
+		a.dof_blur_near_transition = sharp * 0.4
+	else:
+		cam.attributes = null
+	var clock := intro.break_clock()
+	if clock < 0.0:
+		_film_break = false
+		return
+	if not _film_break:
+		_film_break = true
+		sim.take_cue("break")
+		var c := _cue_pos()
+		var one := ball_nodes[ball_ids.find(1)].position
+		sim.shoot(8.0, atan2(one.y - c.y, one.x - c.x), 0.03, 0.0, 0.0)
+		sound.begin(sim.sound_cues())
+	film.visible = false
+	_apply_samples(sim.sample(clock))
+	sound.advance(clock, 0.0)
 
 
 func go_home() -> void:
@@ -1906,6 +1960,7 @@ func go_home() -> void:
 	_fresh_rack()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	menu.home()
+	intro.loop("home")
 
 
 func _pause() -> void:

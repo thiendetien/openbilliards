@@ -156,8 +156,9 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
-Có ba phòng, chọn ở Cài đặt → Bàn và cơ (`table/hall`; thử nhanh bằng `--hall=studio|red|blue`), đổi được ngay
-giữa trận.
+Có ba phòng. Phòng và màu nỉ chọn ở màn "Chọn bàn", bước cuối khi tạo trận (`GameMenu.choose_table`), không nằm trong
+Cài đặt; thử nhanh bằng `--hall=studio|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
+`godot --path . --script res://tools/hall_pictures.gd`.
 
 **Trường quay** (mặc định) – `scripts/studio.gd` + `assets/studio/`: ánh sáng tính trước bằng Blender Cycles rồi in
 vào bề mặt, nên có bóng mềm và sáng dội mà máy chỉ việc hiện ảnh. Sàn, khán đài và rèm mỗi thứ một ảnh; giàn sắt,
@@ -170,8 +171,10 @@ BAKE_K=0.12 BAKE_TMP=<thư mục> blender -b --python tools/blender/studio.py --
 python tools/blender/studio_pack.py <thư mục>                              # thành ảnh cho game
 ```
 
-Đầu trận camera lượn từ khán đài vào bàn (`scripts/intro.gd`), chạm hay bấm phím bất kỳ để bỏ qua, tắt hẳn ở
-Cài đặt → Hình và tiếng. Góc ảnh tối dần là `shaders/vignette.gdshader`.
+Máy quay phim là `scripts/intro.gd`: mỗi cảnh (`TAKES`) có đường đi, ống kính, chỗ lấy nét; ghép lại thành cuộn (`REELS`):
+mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua, tắt ở Cài đặt → Hình và tiếng.
+Xóa phông tắt ở mức đồ họa Thấp. Cú phá quay chậm là cú đánh thật của lõi.
+Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
 **Sàn đỏ** – `scripts/red_arena.gd` + `shaders/red_arena.gdshader`: sàn đỏ có vòng tám cạnh quanh bàn, rào đệm
 xanh có đèn chân, bảng điện, ghế bành, cúp, giàn đèn treo và khán đài dốc để trống. Mỗi loại bề mặt gộp thành một
