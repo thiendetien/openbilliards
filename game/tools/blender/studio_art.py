@@ -3,14 +3,15 @@
 # studio_art.py — the printed things in the studio hall (banners, screens, flags),
 # all drawn here: python tools/blender/studio_art.py  →  assets/studio/art.webp
 import os
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "assets", "studio", "art.webp")
 FONT = os.path.join(HERE, "..", "..", "assets", "fonts", "BarlowCondensed-Bold.ttf")
 S = 2                                                   # drawn this much larger, then shrunk
 BALLS = ["f2b90f", "1c4fa8", "c8202a", "5b2a86", "e8671b", "0d6b45", "7a1f1e", "17171a", "f2b90f"]
-WHITE, RED = (238, 240, 244), (196, 28, 36)
+WHITE, GOLD = (238, 240, 244), (226, 176, 74)
 
 
 def rgb(h):
@@ -58,66 +59,99 @@ def ball(im, cx, cy, r, n):
     d.text((cx * S, cy * S), str(n), font=font(r * 0.86), fill=(20, 20, 24), anchor="mm")
 
 
-def striped(d, w, h):
-    d.rectangle([0, 0, w * S, 26 * S], fill=RED)
-    d.rectangle([0, 26 * S, w * S, 34 * S], fill=WHITE)
-    d.rectangle([0, (h - 60) * S, w * S, h * S], fill=(214, 217, 222))
-    d.rectangle([0, (h - 66) * S, w * S, (h - 60) * S], fill=RED)
+def round_ball(im, cx, cy, r, n):
+    """The same ball, but round: shaded, with the light of two lamps on it."""
+    q = int(r * S * 1.02)
+    x, y = int(cx * S), int(cy * S)
+    tile = Image.new("RGB", (2 * q, 2 * q))
+    ball(tile, q / S, q / S, r, n)
+    v, u = np.mgrid[-q:q, -q:q] / (r * S)
+    d = np.sqrt(u * u + v * v)
+    z = np.sqrt(np.clip(1 - d * d, 0, 1))
+    light = 0.16 + 0.95 * np.clip(-0.42 * u - 0.55 * v + 0.72 * z, 0, 1)
+    px = np.asarray(tile).astype(np.float32) * light[..., None]
+    shine = np.exp(-(((u + 0.34) / 0.13) ** 2 + ((v + 0.48) / 0.07) ** 2) ** 2) + 0.55 * np.exp(-(((u - 0.02) / 0.12) ** 2 + ((v + 0.58) / 0.05) ** 2) ** 2)
+    rim = 0.20 * np.clip((d - 0.80) / 0.2, 0, 1) * np.clip(u + 0.3 * v, 0, 1)
+    k = np.clip(shine, 0, 1)[..., None] * 0.9
+    px = px * (1 - k) + 250 * k + rim[..., None] * np.array([90, 140, 255])
+    mask = Image.fromarray((np.clip((1 - d) * r * S + 0.5, 0, 1) * 255).astype(np.uint8))
+    im.paste(Image.fromarray(np.clip(px, 0, 255).astype(np.uint8)), (x - q, y - q), mask)
+
+
+def night(w, h, seed):
+    """The ground of all the prints: deep blue going dark, a few shafts of light, dots that thin out."""
+    im, _ = sheet(w, h, (15, 33, 84), (4, 9, 28))
+    shafts = Image.new("L", im.size)
+    d = ImageDraw.Draw(shafts)
+    rnd = np.random.default_rng(seed)
+    for _ in range(5):
+        x, wide = rnd.uniform(-0.1, 1.0) * w, rnd.uniform(0.02, 0.11) * w
+        d.polygon([(x * S, h * S), ((x + wide) * S, h * S), ((x + wide + h * 0.62) * S, 0), ((x + h * 0.62) * S, 0)], fill=int(rnd.uniform(26, 70)))
+    im = ImageChops.add(im, Image.composite(Image.new("RGB", im.size, (34, 78, 190)), Image.new("RGB", im.size), shafts.filter(ImageFilter.GaussianBlur(3 * S))))
+    d = ImageDraw.Draw(im)
+    for i in range(0, w, 16):
+        for j in range(0, h, 16):
+            q = 3.4 * max(0.0, 1.0 - (i / w * 0.9 + (1 - j / h) * 0.9))
+            if q > 0.5:
+                d.ellipse([(i - q) * S, (j - q) * S, (i + q) * S, (j + q) * S], fill=(30, 64, 150))
+    return im
+
+
+def lozenge(d, x, y, a, b, fill):
+    d.polygon([((x - a) * S, y * S), (x * S, (y - b) * S), ((x + a) * S, y * S), (x * S, (y + b) * S)], fill=fill)
 
 
 def banner(kind):
     w, h = 1024, 480
-    im, d = sheet(w, h, (24, 62, 158), (13, 38, 112))
-    for i in range(-3, 9):                              # broad slanted bands
-        x = i * 170
-        d.polygon([(x * S, h * S), ((x + 60) * S, h * S), ((x + 250) * S, 0), ((x + 190) * S, 0)], fill=(27, 70, 174))
-    striped(d, w, h)
+    im = night(w, h, 3 + kind)
     if kind == 0:
-        slanted(im, "BIDA 9 BI", w / 2, 222, 270, WHITE)
-        slanted(im, "TRỰC TIẾP TỪ TRƯỜNG QUAY", w / 2, 451, 44, (26, 40, 80), 0.0)
+        slanted(im, "BIDA 9 BI", w / 2, 210, 190, WHITE)
+        d = ImageDraw.Draw(im)
+        for e in (-1, 1):
+            d.rectangle([(w / 2 + e * 250 - 100) * S, 366 * S, (w / 2 + e * 250 + 100) * S, 369 * S], fill=GOLD)
+        slanted(im, "TRƯỜNG QUAY", w / 2, 368, 46, GOLD, 0.0)
     elif kind == 1:
         for i in range(9):
-            ball(im, 100 + i * 103, 226, 47, i + 1)
-        slanted(im, "CHẠM BI NHỎ NHẤT TRƯỚC", w / 2, 451, 44, (26, 40, 80), 0.0)
+            round_ball(im, 104 + i * 102, 240, 41, i + 1)
     elif kind == 2:
-        ball(im, 205, 224, 128, 9)
-        slanted(im, "GIẢI ĐẤU", 640, 158, 150, WHITE)
-        slanted(im, "CHÍN BI", 640, 300, 150, (247, 196, 40))
+        round_ball(im, 250, 240, 158, 9)
+        slanted(im, "GIẢI ĐẤU", 660, 178, 118, WHITE)
+        slanted(im, "CHÍN BI", 660, 304, 118, GOLD)
     else:
-        slanted(im, "CÚ PHÁ", w / 2, 160, 160, WHITE)
-        slanted(im, "QUYẾT ĐỊNH", w / 2, 302, 150, (247, 196, 40))
+        d = ImageDraw.Draw(im)
+        for i in range(9):
+            k = abs(i - 4)
+            lozenge(d, w / 2 + (i - 4) * 104, 240, 17 - k * 2.2, 40 - k * 5, tuple(int(c * (1 - 0.13 * k)) for c in GOLD))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w * S, 9 * S], fill=GOLD)
+    d.rectangle([0, (h - 7) * S, w * S, h * S], fill=(112, 88, 40))
     return im.resize((w, h), Image.LANCZOS)
 
 
 def screen():
     w, h = 1280, 720
-    im, d = sheet(w, h, (38, 120, 214), (16, 62, 160))
-    for i in range(16):
-        for j in range(9):
-            if (i * 7 + j * 5) % 11 < 3:
-                c = 24 if (i + j) % 2 else 12
-                d.rectangle([(i * 80 + 5) * S, (j * 80 + 5) * S, (i * 80 + 75) * S, (j * 80 + 75) * S], fill=(48 + c, 134 + c, 224))
+    im = night(w, h, 21)
     glow = Image.new("L", im.size)
-    ImageDraw.Draw(glow).ellipse([250 * S, 100 * S, 1030 * S, 620 * S], fill=110)
-    im.paste((120, 196, 255), (0, 0), glow.filter(ImageFilter.GaussianBlur(120 * S)))
-    slanted(im, "BIDA", 640 + 8, 214 + 8, 250, (8, 24, 70))
-    slanted(im, "BIDA", 640, 214, 250, WHITE)
-    slanted(im, "9 BI", 640 + 9, 440 + 9, 330, (8, 24, 70))
-    slanted(im, "9 BI", 640, 440, 330, (250, 200, 44))
+    ImageDraw.Draw(glow).ellipse([40 * S, 60 * S, 700 * S, 700 * S], fill=150)
+    im = ImageChops.add(im, Image.composite(Image.new("RGB", im.size, (40, 104, 232)), Image.new("RGB", im.size), glow.filter(ImageFilter.GaussianBlur(110 * S))))
+    round_ball(im, 360, 372, 228, 9)
+    slanted(im, "BIDA", 900, 236, 210, WHITE)
+    slanted(im, "9 BI", 900, 428, 236, GOLD)
     d = ImageDraw.Draw(im)
-    d.rectangle([250 * S, 606 * S, 1030 * S, 612 * S], fill=WHITE)
-    slanted(im, "TRƯỜNG QUAY", 640, 652, 62, WHITE, 0.0)
+    d.rectangle([720 * S, 556 * S, 1080 * S, 560 * S], fill=GOLD)
+    slanted(im, "TRƯỜNG QUAY", 900, 606, 58, WHITE, 0.0)
     return im.resize((w, h), Image.LANCZOS)
 
 
 def flag(blue):
     w, h = 380, 1080
-    im, d = sheet(w, h, (24, 60, 150) if blue else (170, 24, 30), (10, 28, 86) if blue else (92, 10, 16))
-    ball(im, w / 2, 170, 120, 9)
-    side = Image.new("L", (700 * S, w * S))
-    ImageDraw.Draw(side).text((350 * S, w * S // 2), "BIDA" if blue else "CHÍN BI", font=font(250), fill=255, anchor="mm")
+    im, d = sheet(w, h, (18, 40, 104) if blue else (122, 14, 20), (5, 12, 36) if blue else (44, 4, 8))
+    d.rectangle([18 * S, 18 * S, (w - 18) * S, (h - 18) * S], outline=GOLD, width=4 * S)
+    round_ball(im, w / 2, 200, 118, 9)
+    side = Image.new("L", (640 * S, w * S))
+    ImageDraw.Draw(side).text((320 * S, w * S // 2), "BIDA 9 BI", font=font(178), fill=255, anchor="mm")
     side = side.rotate(90, expand=True)
-    im.paste(WHITE, (0, 340 * S), side)
+    im.paste(WHITE, (0, 372 * S), side)
     return im.resize((w, h), Image.LANCZOS)
 
 

@@ -92,20 +92,25 @@ def art_material(name, glow):
 
 
 MAT = {
-    "mat_a": material("mat_a", (0.105, 0.108, 0.115), 0.55, 1.3),
-    "mat_b": material("mat_b", (0.080, 0.083, 0.090), 0.55, 1.7),
-    "mat_c": material("mat_c", (0.130, 0.132, 0.138), 0.55, 1.1),
+    "mat_a": material("mat_a", (0.094, 0.096, 0.102), 0.22, 2.3),
+    "mat_b": material("mat_b", (0.078, 0.080, 0.086), 0.22, 2.7),
+    "mat_c": material("mat_c", (0.110, 0.112, 0.118), 0.22, 2.1),
     "black": material("black", (0.018, 0.019, 0.023), 0.4, 3.0),
     "step": material("step", (0.045, 0.052, 0.085), 0.5, 2.0),
-    "nosing": material("nosing", (0.32, 0.35, 0.44), 0.3, 5.0),
-    "red": material("red", (0.30, 0.030, 0.028), 0.35, 1.5),
+    "nosing": material("nosing", (0.16, 0.17, 0.20), 0.3, 5.0),
+    "seat": material("seat", (0.085, 0.092, 0.130)),
+    "shell": material("shell", (0.030, 0.031, 0.036)),
+    "red": material("red", (0.27, 0.021, 0.022), 0.35, 1.5),
+    "drape": material("drape", (0.17, 0.18, 0.22), 0.35, 1.5),
+    "led": material("led", (0.20, 0.42, 1.0), emit=7.0),
+    "step_led": material("step_led", (1.0, 0.74, 0.44), emit=5.0),
     "steel": material("steel", (0.42, 0.43, 0.46)),
     "dark": material("dark", (0.030, 0.031, 0.036)),
     "chair": material("chair", (0.120, 0.128, 0.145), 0.35, 9.0),
     "table": material("table", (0.03, 0.03, 0.03)),
     "panel": material("panel", (1.0, 0.965, 0.92), emit=11.0),
     "lens": material("lens", (1.0, 0.80, 0.46), emit=14.0),
-    "art": art_material("art", 0.10),
+    "art": art_material("art", 0.35),
     "screen": art_material("screen", 0.9),
 }
 
@@ -208,7 +213,7 @@ def spot(at, to, watts, color, angle, soft=0.12, blend=0.6):
 
 # ---- the hall -------------------------------------------------------------------
 def floor():
-    """The stage: rubber mats, no two alike, with dark joints."""
+    """The stage: rubber tiles, no two alike, with dark joints."""
     b = Build("floor")
     b.box((0, 0, -0.30), (FX * 2, FY * 2, 0.58), "black", skip="+z")
     b.face([(-FX, -FY, -0.008), (FX, -FY, -0.008), (FX, FY, -0.008), (-FX, FY, -0.008)], "black")
@@ -219,15 +224,8 @@ def floor():
             z = random.uniform(-0.0015, 0.0015)
             kind = random.choice(["mat_a", "mat_a", "mat_a", "mat_b", "mat_c"])
             x, y = -FX + (i + 0.5) * w, -FY + (j + 0.5) * d
-            g = 0.0035
-            # teeth along the joints, as such mats have
-            pts, teeth = [], 17                # odd: the teeth of neighbours fit
-            for side in range(4):
-                for k in range(teeth):
-                    t = -0.5 + k / teeth
-                    o = 0.008 if (k + side) % 2 else -0.008
-                    c = [(t * w, -d / 2 + o + g), (w / 2 - o - g, t * d), (-t * w, d / 2 - o - g), (-w / 2 + o + g, -t * d)][side]
-                    pts.append((x + c[0], y + c[1], z))
+            g = 0.0030
+            pts = [(x - w / 2 + g, y - d / 2 + g, z), (x + w / 2 - g, y - d / 2 + g, z), (x + w / 2 - g, y + d / 2 - g, z), (x - w / 2 + g, y + d / 2 - g, z)]
             b.face(pts, kind)
     return b.done()
 
@@ -249,12 +247,50 @@ def stands():
             d = start + k * DEPTH
             b.box(r @ Vector((d + DEPTH / 2 + 0.02, 0, top / 2 - 0.3)), (DEPTH, half * 2, top + 0.6), "step", r, "-z+x")
             b.box(r @ Vector((d + 0.02, 0, top + 0.012)), (0.05, half * 2, 0.024), "nosing", r, "-z")
-            b.box(r @ Vector((d + 0.52, 0, top + 0.20)), (0.34, half * 2 - 1.5, 0.05), "step", r)       # bench
-            b.box(r @ Vector((d + 0.355, 0, top + 0.205)), (0.014, half * 2 - 1.5, 0.045), "nosing", r)
             if k:
                 for e in (-1, 1):                                                                   # half steps in the aisles
                     b.box(r @ Vector((d - 0.14, e * (half - 0.36), top - RISE * 0.75)), (0.30, 0.6, RISE * 0.5), "step", r, "-z")
                     b.box(r @ Vector((d - 0.275, e * (half - 0.36), top - RISE * 0.5 + 0.008)), (0.04, 0.6, 0.02), "nosing", r)
+            for e in (-1, 1):                                                                       # a light in every riser of them
+                b.box(r @ Vector((d - 0.004, e * (half - 0.36), top - 0.045)), (0.012, 0.44, 0.016), "step_led", r)
+    return b.done()
+
+
+def seats():
+    """Empty tip-up chairs, row on row. Shaded per vertex."""
+    b = Build("seats")
+    for turn, start, half in SIDES.values():
+        r = Matrix.Rotation(math.radians(turn), 3, "Z")
+        n = int((half * 2 - 1.55) / 0.56)
+        for k in range(ROWS):
+            top, d = 0.05 + k * RISE, start + k * DEPTH
+            for i in range(n):
+                s = (i - (n - 1) / 2) * 0.56
+                at = lambda x, y, z: r @ Vector((d + x, s + y, top + z))
+                # the back: leaning, its upper corners rounded off
+                shape = [(-0.235, 0.36), (0.235, 0.36), (0.240, 0.76), (0.205, 0.835), (0.13, 0.862), (-0.13, 0.862), (-0.205, 0.835), (-0.240, 0.76)]
+                lean = lambda z: 0.52 + (z - 0.36) * 0.20
+                front = [at(lean(z), -y, z) for y, z in shape]
+                rear = [at(lean(z) + 0.055, -y, z) for y, z in shape]
+                b.face(front, "seat")
+                b.face(rear[::-1], "shell")
+                for a in range(1, 8):
+                    c = (a + 1) % 8
+                    b.face([front[c], front[a], rear[a], rear[c]], "seat")
+                # the pan, folded up against it
+                low, high = [(0.40, 0.30), (0.445, 0.665)], [(0.485, 0.29), (0.510, 0.66)]
+                (x0, z0), (x1, z1) = low
+                (x2, z2), (x3, z3) = high
+                y = 0.225
+                b.face([at(x0, y, z0), at(x0, -y, z0), at(x1, -y, z1), at(x1, y, z1)][::-1], "shell")
+                b.face([at(x1, y, z1), at(x1, -y, z1), at(x3, -y, z3), at(x3, y, z3)][::-1], "seat")
+                for e in (-1, 1):
+                    q = [at(x0, e * y, z0), at(x1, e * y, z1), at(x3, e * y, z3), at(x2, e * y, z2)]
+                    b.face(q if e < 0 else q[::-1], "seat")
+                # the standard between two chairs, with its arm
+                for e in (-1, 1) if i == 0 else (1,):
+                    b.box(at(0.50, e * 0.28, 0.29), (0.10, 0.030, 0.56), "shell", r, "-z")
+                    b.box(at(0.43, e * 0.28, 0.585), (0.27, 0.050, 0.035), "shell", r)
     return b.done()
 
 
@@ -268,11 +304,11 @@ def curtains():
         back = (3.7 if sy > 0 else 5.4)
         a, c = Vector((sx * back, sy * (FY + (3.4 if sy > 0 else 4.4)), 0)), Vector((sx * (FX + 3.4), sy * 4.4, 0))
         pieces.append((a, c, 5.6))
-    ends = 13.6
+    ends = 13.6                            # and these are washed with light from below
     for sx in (1, -1):
-        pieces.append((Vector((sx * ends, -9, 0)), Vector((sx * ends, 9, 0)), 6.0))
+        pieces.append((Vector((sx * ends, -ends - 1.2, 0)), Vector((sx * ends, ends, 0)), 7.2))
     for sy in (1, -1):
-        pieces.append((Vector((-9, sy * (ends + (1.2 if sy < 0 else 0)), 0)), Vector((9, sy * (ends + (1.2 if sy < 0 else 0)), 0)), 6.0))
+        pieces.append((Vector((-ends, sy * (ends + (1.2 if sy < 0 else 0)), 0)), Vector((ends, sy * (ends + (1.2 if sy < 0 else 0)), 0)), 7.2))
     b = Build("curtains")
     for n, (a, c, high) in enumerate(pieces):
         long = (c - a).length
@@ -298,7 +334,7 @@ def curtains():
                     uv.append((cell[0] + 0.492 * (i + p) / steps, cell[1] + 0.242 * z))
                 if flip:
                     pts, uv = pts[::-1], uv[::-1]
-                b.face(pts, "red", uv, True)
+                b.face(pts, "red" if n < 4 else "drape", uv, True)
     return b.done()
 
 
@@ -335,8 +371,12 @@ def cans():
         CANS.append(((x - sx * 0.1, y - sy * 1.3, GRID - 0.30), (x + sx * 2.4, y - sy * 1.0, 1.4), 260, warm, 34, 3.2))
     for s in (-1, 1):
         for q in (-1.25, 1.25):
-            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 1.3, s * (FY + 5.2), 1.2), 300, blue, 60, 2.4))
-            CANS.append(((s * (FX + 0.75), q * 1.35, GRID - 0.30), (s * (FX + 5.0), q * 1.6, 1.2), 300, blue, 60, 2.4))
+            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 1.3, s * (FY + 5.2), 1.2), 340, blue, 60, 4.2))
+            CANS.append(((s * (FX + 0.75), q * 1.35, GRID - 0.30), (s * (FX + 5.0), q * 1.6, 1.2), 340, blue, 60, 4.2))
+        # tight white ones that only draw their beams over the rows
+        for q in (-3.3, 3.3):
+            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 0.75, s * (FY + 6.5), 2.2), 60, white, 16, 5.6))
+            CANS.append(((s * (FX + 0.75), q * 1.15, GRID - 0.30), (s * (FX + 6.5), q * 0.8, 2.2), 60, white, 16, 5.6))
 
 
 def rigging():
@@ -400,9 +440,19 @@ def furniture():
             b.tube(r @ Vector((d + 0.0, s, 0.0)), r @ Vector((d + lean + 0.02, s, 0.88)), 0.017, "steel", 6, 0.3)
             b.tube(r @ Vector((d + 0.42, s, 0.0)), r @ Vector((d + lean + 0.02, s, 0.86)), 0.013, "steel", 5, 0.4)
         b.tube(r @ Vector((d + lean + 0.02, -reach, 0.87)), r @ Vector((d + lean + 0.02, reach, 0.87)), 0.024, "dark", 6, 0.5)
+        b.box(r @ Vector((d - 0.055, 0, 0.016)), (0.022, reach * 2, 0.020), "led", r, "-z", cut=1.2)       # a line of light along its foot
         b.box(r @ Vector((d + 0.19, 0, 0.40)), (0.012, reach * 2, 0.62), "dark", r @ Matrix.Rotation(0.2, 3, "Y"), cut=0.8)
     for x, y, a in ((3.55, 4.15, 225), (2.35, 4.65, 255), (-3.55, 4.15, 315), (-2.35, 4.65, 285)):
         chair(b, x, y, math.radians(a))
+    for x in (-2.95, 2.95):               # a small table for two glasses of water between them
+        y = 4.55
+        b.tube((x, y, 0.0), (x, y, 0.018), 0.17, "dark", 20, caps=True)
+        b.tube((x, y, 0.018), (x, y, 0.50), 0.020, "steel", 8)
+        b.tube((x, y, 0.50), (x, y, 0.525), 0.235, "dark", 28, caps=True)
+        for q in (-0.09, 0.08):
+            b.tube((x + q, y - 0.05 + q, 0.525), (x + q, y - 0.05 + q, 0.70), 0.030, "steel", 10, caps=True, r2=0.030)
+            b.tube((x + q, y - 0.05 + q, 0.70), (x + q, y - 0.05 + q, 0.745), 0.030, "steel", 10, r2=0.013)
+            b.tube((x + q, y - 0.05 + q, 0.745), (x + q, y - 0.05 + q, 0.765), 0.015, "led", 8, caps=True)
     return b.done()
 
 
@@ -531,8 +581,18 @@ def fill():
     scene.collection.objects.link(ob)
 
 
+def wash():
+    """Blue light from behind the last rows up the drapes, in pools."""
+    for s in (-1, 1):
+        for q in range(-3, 4):
+            spot((s * 12.75, q * 2.1, 3.2), (s * 13.6, q * 2.1, 5.3), 60, (0.16, 0.34, 1.0), 88, 0.2, 1.0)
+            spot((q * 2.1, s * 12.75 + (-1.2 if s < 0 else 0), 3.2), (q * 2.1, s * 13.6 + (-1.2 if s < 0 else 0), 5.3), 60, (0.16, 0.34, 1.0), 88, 0.2, 1.0)
+
+
 cans()
 fill()
+wash()
+SEATS = seats()
 FLOOR, STANDS, CURTAINS, RIGGING, FURNITURE, RIG = floor(), stands(), curtains(), rigging(), furniture(), rig()
 PANELS, LENSES, BEAMS = lights()
 TABLE = table()
@@ -590,7 +650,8 @@ if args[0] == "look":
 # ---- baking ---------------------------------------------------------------------
 WHITE_UV = (0.02, 0.05)            # a white spot of the atlas, for what is not printed
 HALF_RANGE = 2.0                   # vertex light is stored as sqrt(light / this)
-GLOW = {"art": 0.05, "screen": 0.9}
+GLOW = {"art": 0.22, "screen": 0.9}
+SHINE = {"led": (0.34, 0.66, 1.50), "step_led": (1.5, 1.05, 0.6)}      # these simply shine
 
 
 def only(ob):
@@ -638,6 +699,9 @@ def bake_corners(ob, samples):
         for i in p.loop_indices:
             if name in GLOW:
                 v[i, :3] = v[i, :3] + GLOW[name]
+            elif name in SHINE:
+                v[i, :3] = SHINE[name]
+                uv[i].uv = WHITE_UV
             else:
                 v[i, :3] *= PAINT[name]
                 uv[i].uv = WHITE_UV
@@ -675,7 +739,7 @@ if args[0] == "bake":
     bake_picture(FLOOR, size, int(420 * k))
     bake_picture(STANDS, size, int(320 * k))
     bake_picture(CURTAINS, size, int(320 * k))
-    for ob in (RIGGING, FURNITURE, RIG):
+    for ob in (RIGGING, FURNITURE, RIG, SEATS):
         bake_corners(ob, int(700 * k))
     for o in [*TABLE.children, TABLE]:
         bpy.data.objects.remove(o)

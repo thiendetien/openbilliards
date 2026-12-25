@@ -7,6 +7,7 @@ extends Node3D
 
 const HIDE_RIG := 1.79                     # the underside of its lamp above the floor: from higher up it hides the table
 const EXPOSURE := 1.5                      # over the light as it was baked (studio_pack.py stores it lifted)
+const STANDS := 0.40                       # the rows of seats stay in the dark behind the table
 const BACKDROP := Color(0.0045, 0.0060, 0.0115)
 
 var _rig: Array[Node3D] = []
@@ -19,9 +20,10 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var stage := _shown("floor", false, EXPOSURE / 6.0)
 	stage.set_shader_parameter("grain", ArenaRoom.weave())
 	stage.set_shader_parameter("grain_scale", 1.7)
+	stage.set_shader_parameter("sheen", 1.0)
 	var dress := {
-		"floor": stage, "stands": _shown("stands", false, EXPOSURE / 3.5), "curtains": _shown("curtains", false, EXPOSURE * 0.75 / 1.6),
-		"rigging": art, "furniture": art, "rig": art,
+		"floor": stage, "stands": _shown("stands", false, EXPOSURE * STANDS / 3.5), "curtains": _shown("curtains", false, EXPOSURE * 0.75 / 1.6),
+		"rigging": art, "furniture": art, "rig": art, "seats": _shown("art", true, EXPOSURE * STANDS),
 		"panels": _lit(Color(1.75, 1.70, 1.62)), "lenses": _lit(Color(3.2, 2.7, 1.9)), "beams": _beam(),
 	}
 	for id: String in dress:

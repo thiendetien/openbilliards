@@ -5,9 +5,9 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, blend_add, depth_draw_never, cull_disabled;
 
-uniform float strength = 0.05;
+uniform float strength = 0.085;
 uniform vec3 warm : source_color = vec3(1.0, 0.74, 0.44);
-uniform vec3 cold : source_color = vec3(0.36, 0.50, 1.0);
+uniform vec3 cold : source_color = vec3(0.22, 0.32, 0.70);
 
 void fragment() {
 	float along = 1.0 - UV.y;                             // 1 at the lamp (glTF turns v over)
