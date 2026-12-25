@@ -96,6 +96,10 @@ var aim_back := 0.98          # how far behind the cue ball the eye is [m]
 var view_pitch := 0.15         # eye angle above the cloth [rad]
 var look_yaw := 0.0           # hold-V look-around offsets
 var look_pitch := 0.0
+var _risen := 0.0             # 0: down over the cue .. 1: up, the whole table in sight
+var _up_yaw := 0.0            # standing: from which side, and how steeply down
+var _up_pitch := UP_PITCH
+var up_zoom := 1.0            # standing: × the distance that just shows the whole table
 var touch_ui := false
 var help_label: Control
 var _stroke_acc := 0.0
@@ -891,10 +895,11 @@ func _process(delta: float) -> void:
 	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
 	_carry_ball(delta)
 	_tilt_view(delta)
+	_stand_up(delta)
 	var goal := _cam_goal()
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
 	var seen := practice.camera()
-	var lens := _aim_fov() if _at_the_cue() else TABLE_FOV
+	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
 	if seen.size() > 2 and not _from_top():
 		lens = seen[2]
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
@@ -1052,6 +1057,14 @@ const STANDS := 7.5            # from the cue ball to the stands, about [m]
 const OVER_CUE := 0.030        # the eye stays this far above the cue [m]: lower and it cuts into the butt
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
+const UP_AFTER := 0.35         # the hit itself is still seen from behind the cue [s]
+const UP_WORTH := 1.5          # a shot shorter than this is not worth standing up for [s]
+const UP_TIME := 0.9
+const DOWN_TIME := 0.5
+const UP_PITCH := 0.58         # standing: looking down this steeply [rad]
+const UP_LOWEST := 0.2
+const UP_MARGIN := 1.05
+const RAIL := 0.13             # from the cushion's nose to the outside of the table [m]
 const TOP := 2.6               # and how high up, straight above it [m]
 const TAP_MS := 250            # Tab let go sooner than this changes the view for good
 
@@ -1235,6 +1248,36 @@ func _wider(back: float) -> float:
 	return (EYE_BACK + STANDS) / (back + STANDS) / (1.0 + ALONG * near)
 
 
+## The shot is away: the player straightens up to see the whole table, and bends down again
+## for the next one. A shot that is over at once is watched from where it was played.
+func _stand_up(delta: float) -> void:
+	var up := false
+	if state == State.PLAYBACK:
+		up = _risen > 0.0 or (t > UP_AFTER and sim.show_until() > UP_WORTH)
+	elif state == State.WAIT:
+		up = _risen > 0.0
+	_risen = clampf(_risen + (delta / UP_TIME if up else -delta / DOWN_TIME), 0.0, 1.0)
+	if up:   # (bending down starts from where the player stood)
+		_up_yaw = _shot_phi + look_yaw
+		_up_pitch = clampf(UP_PITCH + look_pitch, UP_LOWEST, 1.45)
+
+
+## Upright, looking the way the shot went: just far enough off for all four corners.
+func _standing() -> Transform3D:
+	var f := Vector3(cos(_up_yaw) * cos(_up_pitch), sin(_up_yaw) * cos(_up_pitch), -sin(_up_pitch))
+	var right := Vector3(sin(_up_yaw), -cos(_up_yaw), 0.0)
+	var over := right.cross(f)
+	var screen := get_viewport().get_visible_rect().size
+	var tall := tan(deg_to_rad(TABLE_FOV) * 0.5) / UP_MARGIN
+	var wide := tall * screen.x / screen.y
+	var off := 0.0
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			var q := Vector3((table_half.x + RAIL) * x, (table_half.y + RAIL) * y, 0.0)
+			off = maxf(off, maxf(absf(q.dot(right)) / wide, absf(q.dot(over)) / tall) - q.dot(f))
+	return Transform3D.IDENTITY.translated(kroot.to_global(-f * off * up_zoom)).looking_at(kroot.to_global(Vector3.ZERO), Vector3.UP)
+
+
 func _aim_fov() -> float:
 	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow())))
 
@@ -1252,7 +1295,8 @@ func _cam_goal() -> Transform3D:
 	if _at_the_cue():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
-		# run the view still rises and sinks there, but sideways the head turns.
+		# run the view still rises and sinks there, but sideways the head turns, until the
+		# player has stood up (_stand_up).
 		var addressing := state in [State.AIM, State.PLACE, State.AI]
 		var c := ball_nodes[0].position if addressing else _shot_center
 		if _holds_ball():
@@ -1276,7 +1320,8 @@ func _cam_goal() -> Transform3D:
 		var ahead := d * (cos(pitch) + 0.06) + Vector3(0, 0, sunk * cos(pitch) / STANDS - (sin(pitch) + 0.0015) * _wider(back))
 		if not addressing:
 			ahead = ahead.rotated(Vector3(0, 0, 1), look_yaw)
-		return Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)
+		var low := Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)
+		return low if _risen <= 0.0 else low.interpolate_with(_standing(), smoothstep(0.0, 1.0, _risen))
 	if _from_top():
 		var up := -Vector3(sin(_top_yaw), 0, cos(_top_yaw))
 		return Transform3D.IDENTITY.translated(Vector3.UP * TOP * _narrow()).looking_at(Vector3.ZERO, up)
@@ -1604,8 +1649,9 @@ func _look_ahead() -> void:
 
 
 func _turn_head(r: Vector2) -> void:
-	look_yaw -= r.x * 0.003
-	look_pitch = clamp(look_pitch + r.y * 0.003, 0.04 - view_pitch, 1.45 - view_pitch)
+	look_yaw -= r.x * 0.003   # (standing: round the table)
+	var from := UP_PITCH if _risen > 0.0 else view_pitch
+	look_pitch = clamp(look_pitch + r.y * 0.003, (UP_LOWEST if _risen > 0.0 else 0.04) - from, 1.45 - from)
 
 
 ## A slow finger aims finely, a quick one swings the cue round: no separate control.
@@ -1713,7 +1759,9 @@ func _flash(text: String, secs := 2.5) -> void:
 
 
 func _zoom(f: float) -> void:
-	if _at_the_cue():
+	if _at_the_cue() and _risen > 0.0 and state in [State.PLAYBACK, State.WAIT]:
+		up_zoom = clampf(up_zoom * f, 0.5, 1.2)
+	elif _at_the_cue():
 		aim_back = clamp(aim_back * f, EYE_CLOSEST, EYE_FARTHEST)
 	else:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
