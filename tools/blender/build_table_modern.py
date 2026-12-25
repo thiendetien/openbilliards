@@ -58,11 +58,12 @@ CORNER_DEEP = 0.020      # a corner liner goes on this far behind the kernel's c
 COLLAR_W = (0.013, 0.025)   # rubber collar round a pocket: width beside the cushions, at the back
 COLLAR_H = 0.003            # how far it stands above the casting
 CAST_SIDE = 0.083       # half-length of the side castings
-# the chromed castings of the black table
-PROUD = 0.003           # they stand this far out from the rail
-SKIRT = 0.005           # wall of the part that hangs down the side
-CORNER_DROP = (-0.135, 0.030)   # how far down a corner reaches, and how much narrower it is there
-SIDE_DROP = (-0.030, 0.018)
+# the black table
+TAPER = 0.026           # its sides lean in this much from the rail down to the bottom edge
+PLATE = 0.017           # thickness of the chromed plates let into the rail round the pockets
+PLATE_CUT = 0.036       # their outer corner is cut off this far
+SKIRT_TOP, SKIRT_LOW = 0.016, 0.082     # the shield under a corner plate: so much narrower on each side
+SKIRT_END = -0.176      # and it ends here
 
 
 def prism(name, pts, across, x0, x1, mat):
@@ -92,31 +93,75 @@ def arch(half, top, crown, spring, seg=40):
     pts = [(half, top), (-half, top)]
     for i in range(seg + 1):
         a = math.pi * (1.0 - i / seg)
-        pts.append((half * math.cos(a), spring + (crown - spring) * math.sin(a) ** 0.85))
+        pts.append((half * math.cos(a), spring + (crown - spring) * math.sin(a)))
     return pts
 
 
+def loft(name, rings, mat):
+    """Solid through outlines of as many points each: [(points, z), ...] upwards."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rows = [[bm.verts.new((x, y, z)) for x, y in pts] for pts, z in rings]
+    bm.faces.new(list(reversed(rows[0])))
+    bm.faces.new(rows[-1])
+    n = len(rows[0])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    if mat:
+        ob.data.materials.append(mat)
+    return ob
+
+
 def arch_base(m_wood, m_foot):
-    """Four leaning legs on foot blocks, an arched panel between each two of them."""
-    top, foot = BODY_BOTTOM + 0.004, FLOOR_Z + 0.055      # (into the body: no light through a gap)
+    """Four leaning legs that run into the arches between them, all in one face; the feet
+    stand back under them. Outer corners of a leg: LEG_LOW at the foot, LEG_TOP under the body."""
+    leg_low, leg_top = (0.655, 1.135), (0.615, 1.050)
+    wide, deep, edge = 0.170, 0.200, 0.028                # of a leg, and its cut outer edge
+    top, foot = BODY_BOTTOM + 0.004, FLOOR_Z + 0.050
+    lean = [(leg_low[k] - leg_top[k]) / (top - foot) for k in (0, 1)]
+
+    def face(k, z):                                       # where the outer face is at a height
+        return leg_low[k] - lean[k] * (z - foot)
+
     parts = []
     for sx in (-1, 1):
         for sy in (-1, 1):
-            def ring(cx, cy, hx, hy, z):
-                xs, ys = sorted((sx * (cx - hx), sx * (cx + hx))), sorted((sy * (cy - hy), sy * (cy + hy)))
-                return [(xs[0], ys[0], z), (xs[1], ys[0], z), (xs[1], ys[1], z), (xs[0], ys[1], z)]
-            leg = hexa("leg", ring(0.545, 1.000, 0.062, 0.088, foot), ring(0.520, 0.900, 0.078, 0.120, top), m_wood)
-            bevel(leg, 0.012, 3, 40)
-            block = hexa("block", ring(0.547, 1.005, 0.070, 0.097, FLOOR_Z + 0.008), ring(0.547, 1.005, 0.070, 0.097, foot), m_wood)
-            bevel(block, 0.006, 3, 40)
-            pad = hexa("pad", ring(0.547, 1.005, 0.050, 0.075, FLOOR_Z), ring(0.547, 1.005, 0.050, 0.075, FLOOR_Z + 0.010), m_foot)
-            parts += [leg, block, pad]
-        side = prism("side", arch(0.90, top, top - 0.050, FLOOR_Z + 0.16), False, sx * 0.497, sx * 0.553, m_wood)
-        bevel(side, 0.004, 2, 40)
-        end = prism("end", arch(0.485, top, top - 0.060, FLOOR_Z + 0.24), True, sx * 0.905, sx * 0.955, m_wood)
-        bevel(end, 0.004, 2, 40)
-        parts += [side, end]
+            def ring(x, y, inset=0.0):
+                pts = [(x - inset, y - deep + inset), (x - inset, y - edge), (x - edge, y - inset),
+                       (x - wide + inset, y - inset), (x - wide + inset, y - deep + inset)]
+                return [(sx * a, sy * b) for a, b in pts]
+            leg = loft("leg", [(ring(*leg_low), foot), (ring(*leg_top), top)], m_wood)
+            bevel(leg, 0.004, 3, 30)
+            block = loft("block", [(ring(*leg_low, 0.011), FLOOR_Z + 0.004), (ring(*leg_low, 0.011), foot + 0.004)], m_wood)
+            bevel(block, 0.004, 2, 30)
+            parts += [leg, block, loft("pad", [(ring(*leg_low, 0.022), FLOOR_Z), (ring(*leg_low, 0.022), FLOOR_Z + 0.006)], m_foot)]
+        # the arches; a hair behind the face of the legs
+        spring = FLOOR_Z + 0.215
+        for across, k, thick in ((False, 0, 0.050), (True, 1, 0.050)):
+            inner = face(1 - k, spring) - (wide if across else deep)
+            p = prism("arch", arch(inner, top, top - 0.028, spring), across, -thick, 0.0, m_wood)
+            for v in p.data.vertices:                     # lean it with the legs, and out to their face
+                v.co[k] = sx * (face(k, v.co.z) - 0.0008 + v.co[k])
+            bm = bmesh.new()
+            bm.from_mesh(p.data)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            bm.to_mesh(p.data)
+            bm.free()
+            bevel(p, 0.003, 2, 50)
+            parts.append(p)
     return join(parts, "Pedestal")
+
+
+def cut_rect(hx, hy, c):
+    """Rectangle with its corners cut off."""
+    return [(hx, hy - c), (hx - c, hy), (c - hx, hy), (-hx, hy - c), (-hx, c - hy), (c - hx, -hy), (hx - c, -hy), (hx, c - hy)]
 
 
 def rounded_rect(hx, hy, r, seg=12):
@@ -480,12 +525,22 @@ def main():
     # below its lip the cap is cut as wide as the liner gets, or it shows through
     under = join([union_slab("ucut", [hull_offset(us[0], 0.004)] + [hull_offset(pt, 0.001) for pt in us[1:]], -1.0, rail_top - 0.0035) for us in low_sets], "Under")
     boolean(cap, under, "DIFFERENCE")
-    whole = None
-    if ARCH:      # what the chromed castings are cut from: the cap again, a hair larger, with sides
-        whole = slab("Whole", rounded_rect(ox + PROUD, oy + PROUD, CORNER_R + PROUD), -0.16, rail_top, m_cast)
-        core = slab("core", rounded_rect(ox - SKIRT, oy - SKIRT, CORNER_R - SKIRT), -1.0, rail_top - CAP_T)
-        for o in (core, inner, cutter, under):
-            boolean(whole, o, "DIFFERENCE")
+    plates, skirts = None, None
+    if ARCH:
+        z = rail_top
+        plates = loft("Plates", [(cut_rect(ox + 0.002, oy + 0.002, PLATE_CUT), z - PLATE - 0.001), (cut_rect(ox + 0.0075, oy + 0.0075, PLATE_CUT), z - PLATE + 0.004),
+                                 (cut_rect(ox + 0.0075, oy + 0.0075, PLATE_CUT), z - 0.0045), (cut_rect(ox + 0.0060, oy + 0.0060, PLATE_CUT), z - 0.0015),
+                                 (cut_rect(ox + 0.0030, oy + 0.0030, PLATE_CUT), z)], m_cast)
+        for o in (inner, cutter, under):
+            boolean(plates, o, "DIFFERENCE")
+        # the shields follow the side of the table, a little in front of it
+        def side(out, z):
+            d = -out + TAPER * max(0.0, (z - (rail_top - CAP_T)) / (BODY_BOTTOM - rail_top + CAP_T))
+            return rounded_rect(ox - d, oy - d, CORNER_R - d, 20), z
+        lip = rail_top - CAP_T
+        skirts = loft("Skirts", [side(-0.004, SKIRT_END), side(0.0010, SKIRT_END + 0.004), side(0.0035, SKIRT_END + 0.012), side(0.0035, lip), side(0.0035, z - PLATE + 0.002)], m_cast)
+        core = loft("core", [side(-0.0075, SKIRT_END - 0.05), side(-0.0075, lip), side(-0.0075, 1.0)], None)
+        boolean(skirts, core, "DIFFERENCE")
         remove(core)
     remove(under)
 
@@ -498,6 +553,18 @@ def main():
             regions.append(slab("reg", rect(x0, y0, x1, y1), -1.0, 1.0))
         x0, x1 = sorted((sx * (ix - 0.05), sx * (ox + 0.1)))
         regions.append(slab("reg", rect(x0, -CAST_SIDE, x1, CAST_SIDE), -1.0, 1.0))
+    if ARCH:      # the plates only: under them the rail goes on
+        for o in regions:
+            remove(o)
+        regions = []
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x0, x1 = sorted((sx * (ix - CAST_CORNER), sx * (ox + 0.1)))
+                y0, y1 = sorted((sy * (iy - CAST_CORNER), sy * (oy + 0.1)))
+                regions.append(slab("reg", rect(x0, y0, x1, y1), rail_top - PLATE, 1.0))
+            clip = [(ix - 0.05, -CAST_SIDE), (ox - 0.004, -CAST_SIDE), (ox + 0.010, 0.014 - CAST_SIDE),
+                    (ox + 0.010, CAST_SIDE - 0.014), (ox - 0.004, CAST_SIDE), (ix - 0.05, CAST_SIDE)]
+            regions.append(slab("reg", [(sx * x, sx * y) for x, y in clip], rail_top - PLATE, 1.0))
     region = join(regions, "Regions")
     castings = cap.copy()
     castings.data = cap.data.copy()
@@ -506,30 +573,18 @@ def main():
     castings.data.materials[0] = m_cast
     if ARCH:
         remove(castings)
-        z = rail_top - CAP_T
-        tall = []
+        boolean(plates, region, "INTERSECT")
+        shields = []
         for sx in (-1, 1):
             for sy in (-1, 1):
                 def corner(d, z):
                     xs, ys = sorted((sx * (ix - CAST_CORNER + d), sx * (ox + 0.1))), sorted((sy * (iy - CAST_CORNER + d), sy * (oy + 0.1)))
                     return [(xs[0], ys[0], z), (xs[1], ys[0], z), (xs[1], ys[1], z), (xs[0], ys[1], z)]
-                tall.append(hexa("reg", corner(CORNER_DROP[1], CORNER_DROP[0]), corner(0.0, z), m_cast))
-                tall.append(hexa("reg", corner(0.0, z), corner(0.0, 1.0), m_cast))
-            def middle(d, z):
-                xs = sorted((sx * (ix - 0.05), sx * (ox + 0.1)))
-                return [(xs[0], d - CAST_SIDE, z), (xs[1], d - CAST_SIDE, z), (xs[1], CAST_SIDE - d, z), (xs[0], CAST_SIDE - d, z)]
-            tall.append(hexa("reg", middle(SIDE_DROP[1], SIDE_DROP[0]), middle(0.0, z), m_cast))
-            tall.append(hexa("reg", middle(0.0, z), middle(0.0, 1.0), m_cast))
-        cuts = []
-        for k in range(0, len(tall), 2):       # lower and upper part of each as one solid
-            boolean(tall[k], tall[k + 1], "UNION")
-            remove(tall[k + 1])
-            cuts.append(tall[k])
-        cuts = join(cuts, "Cuts")
-        castings = whole
-        castings.name = "Castings"
-        boolean(castings, cuts, "INTERSECT")
-        remove(cuts)
+                shields.append(hexa("reg", corner(SKIRT_LOW, SKIRT_END - 0.002), corner(SKIRT_TOP, rail_top), m_cast))
+        shields = join(shields, "Shields")
+        boolean(skirts, shields, "INTERSECT")
+        remove(shields)
+        castings = join([plates, skirts], "Castings")
     else:
         boolean(castings, region, "INTERSECT")
     boolean(cap, region, "DIFFERENCE")
@@ -551,6 +606,12 @@ def main():
     # --- body: shell under the cap, hollow over the bed -----------
     body = slab("Body", rounded_rect(ox - BODY_INSET, oy - BODY_INSET, CORNER_R - BODY_INSET),
                 BODY_BOTTOM, rail_top - CAP_T, m_body)
+    if ARCH:
+        remove(body)
+        d0, d1 = BODY_INSET, BODY_INSET + TAPER
+        body = loft("Body", [(rounded_rect(ox - d1 - 0.004, oy - d1 - 0.004, CORNER_R - d1 - 0.004, 20), BODY_BOTTOM),
+                             (rounded_rect(ox - d1, oy - d1, CORNER_R - d1, 20), BODY_BOTTOM + 0.004),
+                             (rounded_rect(ox - d0, oy - d0, CORNER_R - d0, 20), rail_top - CAP_T)], m_body)
     hollow = slab("hollow", rect(-ix - 0.001, -iy - 0.001, ix + 0.001, iy + 0.001), -0.04, 1.0)
     print("body faces", len(body.data.polygons))
     # the pocket openings must not break through the body's outer wall (with a
@@ -559,7 +620,7 @@ def main():
     # kernel reach to about 9 mm from the edge)
     # the body is cut 4 mm wider than the liner wall, so the black liner always
     # sits in front of it (an exactly coincident cut z-fights: white stripes)
-    body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -1.0, 1.0) for us in low_sets], "BodyCut")
+    body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -0.158 if ARCH else -1.0, 1.0) for us in low_sets], "BodyCut")
     inner_shell = BODY_INSET + 0.004   # a 4 mm wall inside the body face, which sits BODY_INSET in from the cap edge
     inside = slab("inside", rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
     boolean(body_cut, inside, "INTERSECT")
@@ -576,7 +637,10 @@ def main():
         cups.append(liner(cx, cy, top, low, back, ix - 0.001, iy - 0.001, rail_top - 0.0008, m_pocket))
         back = CORNER_DEEP / math.sqrt(2) if abs(dy) > 0.5 else 0.0
         floor = circle(dx, dy, r + 0.016) + circle(dx + math.copysign(back, dx), dy + math.copysign(back, dy), r + 0.004)
-        cups.append(slab("floor", hull_offset(floor, 0.0), -0.157, -0.155, m_pocket))
+        floor = hull_offset(floor, 0.0)
+        if ARCH:      # the side leans in: no farther out than the wall of the pocket
+            floor = clip_rect(floor, w / 2 + SLOT_SIDE[0] + SLOT_SIDE[3] + 0.003, 9.0)
+        cups.append(slab("floor", floor, -0.157, -0.155, m_pocket))
     cups_ob = join(cups, "Pockets")
     remove(inside)
     # side pockets reach the thin outer wall: a black plate just in front of the
@@ -585,7 +649,7 @@ def main():
     plates = []
     wall_x = ox - inner_shell
     for cx, cy, r in drops:
-        if abs(cy) > 0.3:
+        if abs(cy) > 0.3 or ARCH:
             continue
         sx = math.copysign(1, cx)
         x0, x1 = sorted((sx * (wall_x - 0.0015), sx * (wall_x - 0.0005)))
@@ -645,19 +709,19 @@ def main():
     black, count = len(body.data.materials) - 1, 0
     for f in body.data.polygons:
         x, y, _ = f.center
-        within = abs(x) < ox - BODY_INSET - 0.003 and abs(y) < oy - BODY_INSET - 0.003   # not the outer wall
+        within = abs(x) < ox - BODY_INSET - 0.003 - (TAPER if ARCH else 0.0) and abs(y) < oy - BODY_INSET - 0.003 - (TAPER if ARCH else 0.0)   # not the outer wall
         if within and abs(f.normal.z) < 0.5 and any(math.hypot(x - dx, y - dy) < 0.1 for dx, dy, _ in drops):
             f.material_index = black
             count += 1
     print("black faces", count)
     seams = [(0, ix - CAST_CORNER), (1, iy - CAST_CORNER), (1, CAST_SIDE)]
-    for o in (cap, castings):
+    for o in (cap,) if ARCH else (cap, castings):
         keep_sharp(o, seams)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015 if not ARCH else 0.004)) + (() if ARCH else ((trim, 0.0045),)):
+    for o, w in ((cap, 0.005),) if ARCH else ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045)):
         bevel(o, w, 5 if w == 0.0045 else 2)
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
-    for o in (body, cups_ob, pedestal, collar):
+    for o in (body, cups_ob, pedestal, collar) + ((castings,) if ARCH else ()):
         smooth(o)
 
     remove(inner)

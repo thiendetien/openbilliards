@@ -41,12 +41,15 @@ vec3 studio(vec3 p, vec3 r) {
 	if (down < wall) {
 		vec2 q = p.xz + r.xz * down;
 		float out_of = max(abs(q.x) - 0.78, abs(q.y) - 1.42);
-		return vec3(0.46, 0.47, 0.50) * mix(0.04, 1.35, smoothstep(-0.15, 1.05, out_of)) * mix(1.0, 0.06, smoothstep(1.9, 3.9, length(q)));
+		// people, chairs, stands: they break the light up into uprights where the metal turns
+		float az = atan(r.z, r.x);
+		float dark = smoothstep(0.90, 0.995, abs(sin(az * 2.0 + 0.55))) * clamp(1.3 - 2.0 * fwidth(az), 0.0, 1.0);
+		return (1.0 - 0.80 * dark) * vec3(0.46, 0.46, 0.48) * mix(0.04, 1.35, smoothstep(-0.15, 1.05, out_of)) * mix(1.0, 0.06, smoothstep(1.9, 3.9, length(q)));
 	}
 	vec3 q = p + r * wall;
 	float h = q.y - floor_y;
 	float corner = smoothstep(2.6, 5.0, min(abs(q.x), abs(q.z)));
-	const vec3 banner = vec3(0.13, 0.18, 0.40);
+	const vec3 banner = vec3(0.085, 0.100, 0.165);
 	vec3 stands = mix(vec3(0.030, 0.034, 0.060), vec3(0.42, 0.05, 0.03), corner * smoothstep(5.0, 1.0, h));
 	vec3 c = mix(banner, stands, smoothstep(0.82, 1.08, h));
 	return mix(vec3(0.05), c, smoothstep(-0.05, 0.22, h));
@@ -76,12 +79,12 @@ void fragment() {
 	} else if (what == 5) {
 		float pores = texture(grain, vec2(p.x * 22.0, p.y * 1.6)).r;
 		float figure = texture(grain, vec2(p.x * 6.0, p.y * 0.5)).r;
-		base = vec3(0.014, 0.014, 0.015) * (0.75 + 0.60 * figure + 0.20 * pores);
+		base = vec3(0.0085, 0.0092, 0.0112) * (0.80 + 0.45 * figure + 0.15 * pores);
 		mirror = 0.040 * (0.85 + 0.3 * pores);
 		blur = 0.10;
 	} else if (what == 6) {
-		base = vec3(0.40, 0.41, 0.42);
-		mirror = 0.68;
+		base = vec3(0.60, 0.60, 0.61);
+		mirror = mix(0.74, 0.52, smoothstep(0.6, 0.9, n.y));    // the plates lie under a black roof
 		blur = 0.02;
 	} else {
 		base = what == 4 ? vec3(0.16, 0.16, 0.17) : vec3(0.022, 0.022, 0.025);
@@ -93,17 +96,20 @@ void fragment() {
 		vec2 out_by = max(abs(at.xz) - vec2(0.62, 1.25), vec2(0.0));
 		base *= mix(1.25, 0.55, smoothstep(0.0, 0.20, length(out_by)));
 	}
+	if (what == 6 && n.y > 0.7) {         // the plates: polished by hand, bright towards the lamp
+		vec2 off = max(abs(at.xz) - vec2(0.62, 1.25), vec2(0.0));
+		float swirl = texture(grain, at.xz * vec2(3.0, 2.0)).r;
+		base *= mix(1.30, 0.42, smoothstep(0.0, 0.19, length(off))) * (0.88 + 0.24 * swirl);
+	}
 	float lit = 0.22 + 0.80 * clamp(n.y, 0.0, 1.0) + 0.10 * clamp(-n.y, 0.0, 1.0);
 	lit += (what == 1 ? 0.05 : 0.18) * (1.0 - abs(n.y));                              // the hall lights the sides
 	vec3 col = base * lit * shade;
+	if (what == 5) {                      // the cut edges of the legs catch the spots in the corners of the hall
+		col += vec3(0.040, 0.046, 0.058) * smoothstep(0.82, 1.0, 2.0 * abs(n.x * n.z)) * smoothstep(1.7, -0.2, v.y + abs(n.y));
+	}
 
 	if (what == 6) {                      // the sides of the castings belly out a little
-		const vec2 turn = vec2(0.7213, 1.3563);      // centre of the rounded corner: one curve, not facets
-		vec2 out_by = abs(at.xz) - turn;
-		if (min(out_by.x, out_by.y) > 0.0 && abs(n.y) < 0.95) {
-			n.xz = normalize(out_by) * sign(at.xz) * length(n.xz);
-		}
-		n = normalize(n + vec3(0.0, (at.y + 0.050) * 2.6 * (1.0 - abs(n.y)), 0.0));
+		n = normalize(n + vec3(0.0, (at.y + 0.030) * 1.7 * (1.0 - abs(n.y)), 0.0));
 	}
 	vec3 r = reflect(-v, n);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
