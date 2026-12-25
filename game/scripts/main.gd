@@ -42,6 +42,8 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
+var hall: Node3D                # ArenaRoom | RedArena
+var _hall_id := ""
 var cloth_index := 0           # into ClothPicker.COLORS
 var env: Environment
 var ball_nodes: Array[Node3D] = []
@@ -420,14 +422,25 @@ func _build_env() -> void:
 	lamp = ArenaLamp.new()
 	kroot.add_child(lamp)
 
-	var room := ArenaRoom.new()
-	room.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
-	add_child(room)
+	_set_hall()
 
 	cam = Camera3D.new()
 	cam.near = 0.02   # the cue passes just under the eye
 	cam.fov = TABLE_FOV
 	add_child(cam)
+
+
+## The hall round the table, as chosen in the settings.
+func _set_hall() -> void:
+	var id: String = args.get("hall", GameSettings.read("table/hall"))
+	if hall and id == _hall_id:
+		return
+	if hall:
+		hall.queue_free()
+	_hall_id = id
+	hall = RedArena.new() if id == "red" else ArenaRoom.new()
+	hall.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
+	add_child(hall)
 
 
 func _build_balls(tex: Dictionary) -> void:
@@ -715,6 +728,7 @@ func _apply_settings() -> void:
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
 	cue.dress(GameSettings.read("table/cue"))
+	_set_hall()
 	slider_box.visible = shoot_style == "slider"
 
 
@@ -903,7 +917,10 @@ func _process(delta: float) -> void:
 	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
 	_pace()
 	# seen from above, the lamp would hide the table
-	lamp.set_shell_visible(kroot.to_local(cam.global_position).z < ArenaLamp.HEIGHT - 0.03)
+	var cam_up := kroot.to_local(cam.global_position).z
+	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03)
+	if hall is RedArena:
+		hall.seen_from(cam_up + TableBuilder.BED_HEIGHT)
 	_carry_ball(delta)
 	_tilt_view(delta)
 	_stand_up(delta)

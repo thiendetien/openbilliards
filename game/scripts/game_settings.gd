@@ -18,6 +18,7 @@ const DEFAULTS := {
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",
+	"table/hall": "blue",          # blue: arena_room.gd | red: red_arena.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
 	"coach/done": [],              # lessons of Thầy AI gone through

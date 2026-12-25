@@ -156,7 +156,13 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
-`scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
+Có hai phòng, chọn ở Cài đặt → Bàn và cơ (`table/hall`; thử nhanh bằng `--hall=red`), đổi được ngay giữa trận.
+
+**Thảm đỏ** – `scripts/red_arena.gd` + `shaders/red_arena.gdshader`: sàn đỏ có vòng tám cạnh quanh bàn, rào đệm
+xanh có đèn chân, bảng điện, ghế bành, cúp, giàn đèn treo và khán đài dốc để trống. Mỗi loại bề mặt gộp thành một
+mesh nên ít lệnh vẽ hơn phòng kia. Giàn đèn tự ẩn khi camera lên cao để không che bàn.
+
+**Thảm xanh** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
 đèn hắt, sinh bằng code. Không dùng đèn thật: ánh sáng hắt từ đèn bàn, bóng bàn trên thảm và
 đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
 Camera xa nhất 6 m vẫn nằm trong rào.

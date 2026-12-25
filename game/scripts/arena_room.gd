@@ -22,7 +22,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var half := PIT + Vector2(deep, deep)
 
 	var carpet := _mat(Color(0.28, 0.37, 0.66), 1)
-	carpet.set_shader_parameter("weave", _weave())
+	carpet.set_shader_parameter("weave", weave())
 	var fm := PlaneMesh.new()
 	fm.size = half * 2.0
 	_add(fm, carpet, Vector3.ZERO)
@@ -97,7 +97,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = _seat()
+	mm.mesh = seat()
 	mm.instance_count = seats.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
@@ -167,7 +167,7 @@ func _door(turn: Basis, wall: float, frame: Material) -> void:
 
 
 ## A seat facing +z (the table), standing on y = 0.
-static func _seat() -> ArrayMesh:
+static func seat() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for part in [
@@ -182,7 +182,7 @@ static func _seat() -> ArrayMesh:
 
 
 ## Carpet pile: grey noise over a faint check, with mipmaps.
-static func _weave() -> ImageTexture:
+static func weave() -> ImageTexture:
 	var img := Image.create(256, 256, false, Image.FORMAT_L8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5

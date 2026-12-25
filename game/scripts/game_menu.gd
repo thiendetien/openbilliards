@@ -407,6 +407,7 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 
 
 func _gear(v: Container) -> void:
+	_choice(v, "Phòng đấu", "table/hall", [["blue", "Thảm xanh"], ["red", "Thảm đỏ"]], 150)
 	v.add_child(_heading("Màu nỉ"))
 	var pick := ClothPicker.new()
 	v.add_child(pick)
@@ -569,11 +570,11 @@ func _rack_row(v: Container) -> void:
 
 
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].
-func _choice(v: Container, title: String, key: String, options: Array) -> void:
+func _choice(v: Container, title: String, key: String, options: Array, w := 84) -> void:
 	var track := PanelContainer.new()
 	UiKit.segments(track, options, GameSettings.read(key), func(value):
 		GameSettings.write(key, value)
-		settings_changed.emit(), 84)
+		settings_changed.emit(), w)
 	_row(v, title, track)
 
 
