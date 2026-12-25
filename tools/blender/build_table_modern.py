@@ -5,6 +5,10 @@
 # exports it as game/assets/table/table_modern.glb.
 #
 #   blender --background --factory-startup --python tools/blender/build_table_modern.py
+#   ... --python tools/blender/build_table_modern.py -- arch     the black one, table_arch.glb
+#
+# The second table has the same bed, rails and pockets to the millimetre; it is black, with
+# chromed corners that reach down the sides, and stands on four legs joined by arches.
 #
 # Our own design (no brand, no logo): dark rail caps with inlaid diamonds,
 # satin corner/side castings with U-shaped pocket slots, a metal strip, a body
@@ -23,10 +27,12 @@ import bmesh
 import json
 import math
 import os
+import sys
 
+ARCH = "arch" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")   # tournament_table() in crates/pool-godot/src/lib.rs
-OUT = os.path.join(ROOT, "game", "assets", "table", "table_modern.glb")
+OUT = os.path.join(ROOT, "game", "assets", "table", "table_arch.glb" if ARCH else "table_modern.glb")
 
 # must match game/scripts/table_builder.gd
 CUSHION_DEPTH = 0.0548
@@ -36,7 +42,7 @@ CUSHION_TOP_EXTRA = 0.006
 RAIL_W = 0.0865         # rail cap width behind the cushion (measured on the reference 8-ft model)
 CORNER_R = 0.055        # outer corner fillet (measured)
 CAP_T = 0.035           # rail cap thickness
-BODY_INSET = 0.012      # body sides sit just inside the cap edge
+BODY_INSET = 0.004 if ARCH else 0.012      # body sides sit just inside the cap edge
 BODY_BOTTOM = -0.185     # apron bottom below the cloth (measured)
 FLOOR_Z = -0.72         # bed is at z = 0 (cloth height measured on the reference: 0.717 m)
 CAST_CORNER = 0.097     # casting reaches this far into the rail from the cushion-back corner
@@ -52,6 +58,65 @@ CORNER_DEEP = 0.020      # a corner liner goes on this far behind the kernel's c
 COLLAR_W = (0.013, 0.025)   # rubber collar round a pocket: width beside the cushions, at the back
 COLLAR_H = 0.003            # how far it stands above the casting
 CAST_SIDE = 0.083       # half-length of the side castings
+# the chromed castings of the black table
+PROUD = 0.003           # they stand this far out from the rail
+SKIRT = 0.005           # wall of the part that hangs down the side
+CORNER_DROP = (-0.135, 0.030)   # how far down a corner reaches, and how much narrower it is there
+SIDE_DROP = (-0.030, 0.018)
+
+
+def prism(name, pts, across, x0, x1, mat):
+    """Flat outline `pts` standing upright, given thickness: (y, z) from x0 to x1, or with
+    `across` (x, z) from y0 to y1."""
+    at = (lambda a, z, d: (a, d, z)) if across else (lambda a, z, d: (d, a, z))
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    one = [bm.verts.new(at(a, z, x0)) for a, z in pts]
+    two = [bm.verts.new(at(a, z, x1)) for a, z in pts]
+    bm.faces.new(one)
+    bm.faces.new(two)
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        bm.faces.new((one[i], one[j], two[j], two[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    ob.data.materials.append(mat)
+    return ob
+
+
+def arch(half, top, crown, spring, seg=40):
+    """Outline of a panel between two legs `half` from the middle, its underside an arch."""
+    pts = [(half, top), (-half, top)]
+    for i in range(seg + 1):
+        a = math.pi * (1.0 - i / seg)
+        pts.append((half * math.cos(a), spring + (crown - spring) * math.sin(a) ** 0.85))
+    return pts
+
+
+def arch_base(m_wood, m_foot):
+    """Four leaning legs on foot blocks, an arched panel between each two of them."""
+    top, foot = BODY_BOTTOM + 0.004, FLOOR_Z + 0.055      # (into the body: no light through a gap)
+    parts = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            def ring(cx, cy, hx, hy, z):
+                xs, ys = sorted((sx * (cx - hx), sx * (cx + hx))), sorted((sy * (cy - hy), sy * (cy + hy)))
+                return [(xs[0], ys[0], z), (xs[1], ys[0], z), (xs[1], ys[1], z), (xs[0], ys[1], z)]
+            leg = hexa("leg", ring(0.545, 1.000, 0.062, 0.088, foot), ring(0.520, 0.900, 0.078, 0.120, top), m_wood)
+            bevel(leg, 0.012, 3, 40)
+            block = hexa("block", ring(0.547, 1.005, 0.070, 0.097, FLOOR_Z + 0.008), ring(0.547, 1.005, 0.070, 0.097, foot), m_wood)
+            bevel(block, 0.006, 3, 40)
+            pad = hexa("pad", ring(0.547, 1.005, 0.050, 0.075, FLOOR_Z), ring(0.547, 1.005, 0.050, 0.075, FLOOR_Z + 0.010), m_foot)
+            parts += [leg, block, pad]
+        side = prism("side", arch(0.90, top, top - 0.050, FLOOR_Z + 0.16), False, sx * 0.497, sx * 0.553, m_wood)
+        bevel(side, 0.004, 2, 40)
+        end = prism("end", arch(0.485, top, top - 0.060, FLOOR_Z + 0.24), True, sx * 0.905, sx * 0.955, m_wood)
+        bevel(end, 0.004, 2, 40)
+        parts += [side, end]
+    return join(parts, "Pedestal")
 
 
 def rounded_rect(hx, hy, r, seg=12):
@@ -382,9 +447,9 @@ def main():
         k = out / math.sqrt(2) if corner else out
         pockets.append((math.copysign(w / 2 + k, cx), math.copysign(l / 2 + k, cy) if corner else cy, top, low, back))
 
-    m_rail = material("BS_Rail", (0.055, 0.055, 0.06), 0.38, 0.25)
-    m_cast = material("BS_Casting", (0.80, 0.81, 0.83), 0.32, 0.85)
-    m_body = material("BS_Body", (0.90, 0.90, 0.89), 0.22)
+    m_rail = material("BS_Black" if ARCH else "BS_Rail", (0.055, 0.055, 0.06), 0.38, 0.25)
+    m_cast = material("BS_Chrome" if ARCH else "BS_Casting", (0.80, 0.81, 0.83), 0.32, 0.85)
+    m_body = m_rail if ARCH else material("BS_Body", (0.90, 0.90, 0.89), 0.22)
     m_ped = material("BS_Pedestal", (0.86, 0.86, 0.85), 0.28)
     m_pocket = material("BS_Pocket", (0.015, 0.015, 0.015), 0.55)
     m_collar = material("BS_Collar", (0.015, 0.015, 0.015), 0.55)
@@ -415,6 +480,13 @@ def main():
     # below its lip the cap is cut as wide as the liner gets, or it shows through
     under = join([union_slab("ucut", [hull_offset(us[0], 0.004)] + [hull_offset(pt, 0.001) for pt in us[1:]], -1.0, rail_top - 0.0035) for us in low_sets], "Under")
     boolean(cap, under, "DIFFERENCE")
+    whole = None
+    if ARCH:      # what the chromed castings are cut from: the cap again, a hair larger, with sides
+        whole = slab("Whole", rounded_rect(ox + PROUD, oy + PROUD, CORNER_R + PROUD), -0.16, rail_top, m_cast)
+        core = slab("core", rounded_rect(ox - SKIRT, oy - SKIRT, CORNER_R - SKIRT), -1.0, rail_top - CAP_T)
+        for o in (core, inner, cutter, under):
+            boolean(whole, o, "DIFFERENCE")
+        remove(core)
     remove(under)
 
     # split the cap into castings (light metal) and rails (dark)
@@ -432,7 +504,34 @@ def main():
     castings.name = "Castings"
     bpy.context.collection.objects.link(castings)
     castings.data.materials[0] = m_cast
-    boolean(castings, region, "INTERSECT")
+    if ARCH:
+        remove(castings)
+        z = rail_top - CAP_T
+        tall = []
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                def corner(d, z):
+                    xs, ys = sorted((sx * (ix - CAST_CORNER + d), sx * (ox + 0.1))), sorted((sy * (iy - CAST_CORNER + d), sy * (oy + 0.1)))
+                    return [(xs[0], ys[0], z), (xs[1], ys[0], z), (xs[1], ys[1], z), (xs[0], ys[1], z)]
+                tall.append(hexa("reg", corner(CORNER_DROP[1], CORNER_DROP[0]), corner(0.0, z), m_cast))
+                tall.append(hexa("reg", corner(0.0, z), corner(0.0, 1.0), m_cast))
+            def middle(d, z):
+                xs = sorted((sx * (ix - 0.05), sx * (ox + 0.1)))
+                return [(xs[0], d - CAST_SIDE, z), (xs[1], d - CAST_SIDE, z), (xs[1], CAST_SIDE - d, z), (xs[0], CAST_SIDE - d, z)]
+            tall.append(hexa("reg", middle(SIDE_DROP[1], SIDE_DROP[0]), middle(0.0, z), m_cast))
+            tall.append(hexa("reg", middle(0.0, z), middle(0.0, 1.0), m_cast))
+        cuts = []
+        for k in range(0, len(tall), 2):       # lower and upper part of each as one solid
+            boolean(tall[k], tall[k + 1], "UNION")
+            remove(tall[k + 1])
+            cuts.append(tall[k])
+        cuts = join(cuts, "Cuts")
+        castings = whole
+        castings.name = "Castings"
+        boolean(castings, cuts, "INTERSECT")
+        remove(cuts)
+    else:
+        boolean(castings, region, "INTERSECT")
     boolean(cap, region, "DIFFERENCE")
     cap.name = "Rails"
     # castings stand a hair proud of the rails, like a separate metal part
@@ -446,6 +545,8 @@ def main():
     core = slab("core", rounded_rect(ox - 0.006, oy - 0.006, CORNER_R - 0.006), -1.0, 1.0)
     boolean(trim, core, "DIFFERENCE")
     remove(core)
+    if ARCH:
+        remove(trim)
 
     # --- body: shell under the cap, hollow over the bed -----------
     body = slab("Body", rounded_rect(ox - BODY_INSET, oy - BODY_INSET, CORNER_R - BODY_INSET),
@@ -508,12 +609,18 @@ def main():
         for sy in (-1, 1):
             parts.append(slab("foot", circle(sx * 0.12, sy * 0.53, 0.025, 20), FLOOR_Z, FLOOR_Z + 0.006, m_pocket))
     pedestal = join(parts, "Pedestal")
+    if ARCH:
+        remove(pedestal)
+        pedestal = arch_base(m_body, m_pocket)
 
     # --- diamonds inlaid in the rail caps -----------------------------------
     dias = []
     mid_x = ix + RAIL_W * 0.385
     mid_y = iy + RAIL_W * 0.385
     def diamond(x, y, along_y):
+        if ARCH:          # round sights
+            dias.append(slab("dia", circle(x, y, 0.0042, 20), rail_top - 0.002, rail_top + 0.0004))
+            return
         a, b = (0.0045, 0.010) if along_y else (0.010, 0.0045)
         dias.append(slab("dia", [(x + a, y), (x, y + b), (x - a, y), (x, y - b)], rail_top - 0.002, rail_top + 0.0006))
     for i in range(1, 8):
@@ -531,7 +638,7 @@ def main():
 
     for o in (cutter, region, hollow):
         remove(o)
-    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body), (trim, m_trim)):
+    for o, mt in ((cap, m_rail), (castings, m_cast), (body, m_body)) + (() if ARCH else ((trim, m_trim),)):
         one_material(o, mt)
     # beside the liner's ends the cut through the body can be seen from the table: black too
     body.data.materials.append(m_pocket)
@@ -546,8 +653,8 @@ def main():
     seams = [(0, ix - CAST_CORNER), (1, iy - CAST_CORNER), (1, CAST_SIDE)]
     for o in (cap, castings):
         keep_sharp(o, seams)
-    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015), (trim, 0.0045)):
-        bevel(o, w, 5 if o == trim else 2)
+    for o, w in ((cap, 0.003), (castings, 0.003), (body, 0.0015 if not ARCH else 0.004)) + (() if ARCH else ((trim, 0.0045),)):
+        bevel(o, w, 5 if w == 0.0045 else 2)
     # flat tops stay flat: smooth-by-angle over the big boolean n-gons of the
     # rails/castings streaks the light; their bevels carry hardened normals
     for o in (body, cups_ob, pedestal, collar):

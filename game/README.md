@@ -171,6 +171,11 @@ BAKE_K=0.12 BAKE_TMP=<thư mục> blender -b --python tools/blender/studio.py --
 python tools/blender/studio_pack.py <thư mục>                              # thành ảnh cho game
 ```
 
+Phòng này có bàn riêng (`TABLES` trong `main.gd`): gỗ đen, ốp góc mạ crôm, bốn chân nối vòm. Lòng bàn, băng và lỗ vẫn là
+hình học của lõi, hai bàn cùng kích thước. Dựng lại bằng `blender -b --factory-startup --python
+../tools/blender/build_table_modern.py -- arch`, rồi nướng lại phòng vì bóng bàn in trên sàn. Crôm và gỗ đen là loại 5, 6
+trong `shaders/table.gdshader`. Phin xếp bi: `scripts/rack_film.gd` + `shaders/rack_film.gdshader`.
+
 Máy quay phim là `scripts/intro.gd`: mỗi cảnh (`TAKES`) có đường đi, ống kính, chỗ lấy nét; ghép lại thành cuộn (`REELS`):
 mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua, tắt ở Cài đặt → Hình và tiếng.
 Xóa phông tắt ở mức đồ họa Thấp. Cú phá quay chậm là cú đánh thật của lõi.

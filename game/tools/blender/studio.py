@@ -510,9 +510,16 @@ def table():
     """Stands in for the game's table, and the ground under the stage: only their shadows count."""
     b = Build("table")
     b.face([(-19, -19, -0.6), (19, -19, -0.6), (19, 19, -0.6), (-19, 19, -0.6)], "black")
-    b.box((0, 0, 0.67), (1.60, 2.87, 0.24), "table")
-    b.box((0, 0, 0.28), (0.55, 1.55, 0.56), "table")
-    return b.done()
+    b.box((0, 0, 0.66), (1.48, 2.74, 0.10), "table")        # the slate
+    ob = b.done()
+    before = set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "..", "table", "table_arch.glb"))
+    for o in set(scene.objects) - before:
+        o.location.z += 0.72                   # the model has its cloth at 0 (TableBuilder.BED_HEIGHT)
+        o.data.materials.clear()
+        o.data.materials.append(MAT["table"])
+        o.parent = ob
+    return ob
 
 
 def fill():
@@ -670,7 +677,8 @@ if args[0] == "bake":
     bake_picture(CURTAINS, size, int(320 * k))
     for ob in (RIGGING, FURNITURE, RIG):
         bake_corners(ob, int(700 * k))
-    bpy.data.objects.remove(TABLE)
+    for o in [*TABLE.children, TABLE]:
+        bpy.data.objects.remove(o)
     for ob in (o for o in scene.objects if o.type == "MESH"):
         ob.data.materials.clear()          # one surface each; the game dresses them
         ob.data.materials.append(bpy.data.materials.new(ob.name + "_m"))

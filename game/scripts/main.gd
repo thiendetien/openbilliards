@@ -45,6 +45,7 @@ var lamp: ArenaLamp
 var hall: Node3D                # Studio | RedArena | ArenaRoom
 var intro := Intro.new()
 var _hall_id := ""
+var table_model: Node3D
 var cloth_index := 0           # into ClothPicker.COLORS
 var env: Environment
 var ball_nodes: Array[Node3D] = []
@@ -222,10 +223,11 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	table_half = Vector2(table["width"], table["length"]) * 0.5
-	var model := _load_table_model()
+	_hall_id = _hall_wanted()
+	table_model = _load_table_model()
 	# --cloth=id (debug) wins over the remembered choice
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
-	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], model == null)
+	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], table_model == null)
 	_build_env()
 	var tex: Dictionary = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
@@ -289,6 +291,7 @@ func _ready() -> void:
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
+const TABLES := {"studio": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -326,7 +329,7 @@ func _new_rack(seed: int) -> void:
 ## around the kernel geometry. glTF is Y-up, which already matches the world
 ## mapping of `kroot`, so it sits at the scene root untransformed.
 func _load_table_model() -> Node3D:
-	var path := REF_MODEL if _use_ref() else TABLE_MODEL
+	var path: String = REF_MODEL if _use_ref() else TABLES.get(_hall_id, TABLE_MODEL)
 	if args.has("nomodel") or not ResourceLoader.exists(path):
 		return null
 	var scene: PackedScene = load(path)
@@ -370,6 +373,10 @@ func _material_for(name: String) -> Material:
 			return TableBuilder.shell(3)
 		"BS_Pedestal":
 			return TableBuilder.shell(4)
+		"BS_Black":
+			return TableBuilder.shell(5)
+		"BS_Chrome":
+			return TableBuilder.shell(6)
 		"BS_Pocket":
 			return TableBuilder.liner_material()
 		"BS_Collar":
@@ -444,14 +451,21 @@ func _build_env() -> void:
 	add_child(cam)
 
 
-## The hall round the table, as chosen in the settings.
+func _hall_wanted() -> String:
+	return args.get("hall", GameSettings.read("table/hall"))
+
+
+## The hall round the table, as chosen for the game, and the table that belongs in it.
 func _set_hall() -> void:
-	var id: String = args.get("hall", GameSettings.read("table/hall"))
+	var id := _hall_wanted()
 	if hall and id == _hall_id:
 		return
 	if hall:
 		hall.queue_free()
-	_hall_id = id
+		_hall_id = id
+		if table_model:
+			table_model.queue_free()
+			table_model = _load_table_model()
 	match id:
 		"red": hall = RedArena.new()
 		"blue": hall = ArenaRoom.new()
@@ -1936,7 +1950,6 @@ func _film_frame() -> void:
 		var one := ball_nodes[ball_ids.find(1)].position
 		sim.shoot(8.0, atan2(one.y - c.y, one.x - c.x), 0.03, 0.0, 0.0)
 		sound.begin(sim.sound_cues())
-	film.visible = false
 	_apply_samples(sim.sample(clock))
 	sound.advance(clock, 0.0)
 

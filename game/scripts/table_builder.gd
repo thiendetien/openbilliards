@@ -89,7 +89,7 @@ static var on_cloth: Array[ShaderMaterial] = []   # what lies on it: the cue's s
 static var _shell := {}          # what (see table.gdshader): material
 
 
-## Wood, castings, metal strip or body of the table.
+## Wood, castings, metal strip, body, black wood or chrome of the table.
 static func shell(what: int) -> ShaderMaterial:
 	if not _shell.has(what):
 		var m := ShaderMaterial.new()

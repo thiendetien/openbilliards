@@ -9,7 +9,7 @@ render_mode unshaded;
 #include "cue_shadow.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;   // x across, y along
-uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished strip, 3 lacquered body, 4 foot
+uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished strip, 3 lacquered body, 4 foot, 5 black wood, 6 chrome
 uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
 
@@ -28,6 +28,28 @@ vec3 wood(vec2 p) {                       // metres: across, along
 	float pore = smoothstep(0.60, 0.78, texture(grain, vec2(p.x * 26.0, p.y * 3.0)).r);
 	vec3 c = mix(vec3(0.020, 0.014, 0.011), vec3(0.135, 0.092, 0.066), 0.55 * ring + 0.65 * streak - 0.12);
 	return max(c, vec3(0.008)) * (1.0 - 0.5 * pore);
+}
+
+// What the chrome sees of the studio (studio.gd): the lit floor with the shadow of the
+// table on it, the blue banners round the stage, the dark stands, a glow of the curtains.
+vec3 studio(vec3 p, vec3 r) {
+	const vec2 stage = vec2(4.7, 5.5);
+	const float floor_y = -0.72;
+	vec2 to = (sign(r.xz) * stage - p.xz) / (abs(r.xz) + 1e-4) * sign(r.xz);
+	float wall = min(to.x, to.y);
+	float down = r.y < -0.001 ? (floor_y - p.y) / r.y : 1e6;
+	if (down < wall) {
+		vec2 q = p.xz + r.xz * down;
+		float out_of = max(abs(q.x) - 0.78, abs(q.y) - 1.42);
+		return vec3(0.46, 0.47, 0.50) * mix(0.04, 1.35, smoothstep(-0.15, 1.05, out_of)) * mix(1.0, 0.06, smoothstep(1.9, 3.9, length(q)));
+	}
+	vec3 q = p + r * wall;
+	float h = q.y - floor_y;
+	float corner = smoothstep(2.6, 5.0, min(abs(q.x), abs(q.z)));
+	const vec3 banner = vec3(0.13, 0.18, 0.40);
+	vec3 stands = mix(vec3(0.030, 0.034, 0.060), vec3(0.42, 0.05, 0.03), corner * smoothstep(5.0, 1.0, h));
+	vec3 c = mix(banner, stands, smoothstep(0.82, 1.08, h));
+	return mix(vec3(0.05), c, smoothstep(-0.05, 0.22, h));
 }
 
 void fragment() {
@@ -51,6 +73,16 @@ void fragment() {
 		base = vec3(0.30, 0.30, 0.31);
 		mirror = 0.65;
 		blur = 0.03;
+	} else if (what == 5) {
+		float pores = texture(grain, vec2(p.x * 22.0, p.y * 1.6)).r;
+		float figure = texture(grain, vec2(p.x * 6.0, p.y * 0.5)).r;
+		base = vec3(0.014, 0.014, 0.015) * (0.75 + 0.60 * figure + 0.20 * pores);
+		mirror = 0.040 * (0.85 + 0.3 * pores);
+		blur = 0.10;
+	} else if (what == 6) {
+		base = vec3(0.40, 0.41, 0.42);
+		mirror = 0.68;
+		blur = 0.02;
 	} else {
 		base = what == 4 ? vec3(0.16, 0.16, 0.17) : vec3(0.022, 0.022, 0.025);
 		mirror = 0.05;
@@ -65,12 +97,29 @@ void fragment() {
 	lit += (what == 1 ? 0.05 : 0.18) * (1.0 - abs(n.y));                              // the hall lights the sides
 	vec3 col = base * lit * shade;
 
+	if (what == 6) {                      // the sides of the castings belly out a little
+		const vec2 turn = vec2(0.7213, 1.3563);      // centre of the rounded corner: one curve, not facets
+		vec2 out_by = abs(at.xz) - turn;
+		if (min(out_by.x, out_by.y) > 0.0 && abs(n.y) < 0.95) {
+			n.xz = normalize(out_by) * sign(at.xz) * length(n.xz);
+		}
+		n = normalize(n + vec3(0.0, (at.y + 0.050) * 2.6 * (1.0 - abs(n.y)), 0.0));
+	}
 	vec3 r = reflect(-v, n);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 	float fres = mirror + (1.0 - mirror) * 0.55 * pow(1.0 - ndv, 5.0);
+	if (what == 5) {                      // an edge seen side on is thinner than a pixel, and would sparkle
+		fres *= smoothstep(0.0, 0.12, ndv);
+	}
 	// the hall: dark floor, a lighter band at the height of the stands, dark roof
 	vec3 hall = mix(vec3(0.035, 0.035, 0.045), vec3(0.20, 0.19, 0.20), smoothstep(-0.25, 0.10, r.y));
 	hall = mix(hall, vec3(0.05), smoothstep(0.25, 0.60, r.y));
+	if (what == 5) {                      // satin: the same hall, blurred
+		hall = mix(vec3(0.090, 0.092, 0.100), vec3(0.075, 0.095, 0.170), smoothstep(-0.30, 0.05, r.y));
+		hall = mix(hall, vec3(0.030), smoothstep(0.10, 0.45, r.y));
+	} else if (what == 6) {
+		hall = studio(at, r);
+	}
 	col = mix(col, hall, fres);
 	if (r.y > 0.05) {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
@@ -78,7 +127,7 @@ void fragment() {
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
-		col = mix(col, vec3(1.0), min(fres * (what == 1 ? 0.9 : 2.5), 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, vec3(1.0), min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }

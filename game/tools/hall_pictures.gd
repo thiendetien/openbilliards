@@ -16,6 +16,8 @@ var lamp := ArenaLamp.new()
 var env := Environment.new()
 var cam := Camera3D.new()
 var hall: Node3D
+var model: Node3D
+var film := RackFilm.new()
 
 
 func _init() -> void:
@@ -51,6 +53,18 @@ func enter(id: String) -> void:
 	env.background_color = Studio.BACKDROP if id == "studio" else Color(0.035, 0.032, 0.03)
 	if hall.has_method("seen_from"):
 		hall.seen_from(0.0)
+	if model:
+		model.free()
+	model = load(main.TABLES.get(id, main.TABLE_MODEL)).instantiate()
+	top.add_child(model)
+	main._restyle(model)
+	dress("light_grey" if id == "studio" else "tournament_blue")
+
+
+func dress(id: String) -> void:
+	var cloth: Color = ClothPicker.COLORS[ClothPicker.index_of(id)][2]
+	TableBuilder.set_cloth_color(cloth)
+	mirror(cloth)
 
 
 ## The table, the balls and the light as main.gd sets them up, without the game.
@@ -62,9 +76,6 @@ func build() -> void:
 	top.add_child(k)
 	var sim := PoolSim.new()
 	sim.new_rack_on(main.TABLE_ID, 1)
-	var model: Node3D = load(main.TABLE_MODEL).instantiate()
-	top.add_child(model)
-	main._restyle(model)
 	var cloth: Color = ClothPicker.COLORS[ClothPicker.index_of("tournament_blue")][2]
 	TableBuilder.build(k, JSON.parse_string(sim.table_json()), cloth, false)
 	env.background_mode = Environment.BG_COLOR
@@ -98,7 +109,8 @@ func build() -> void:
 	main._build_balls(await BallTextures.make(top, main.ball_ids))
 	main._reset_orientation()
 	main._apply_samples(sim.rest_samples())
-	mirror(cloth)
+	k.add_child(film)
+	film.lay(main.ball_nodes[main.ball_ids.find(1)].position, main.ball_nodes[main.ball_ids.find(2)].position)
 	cam.near = 0.02
 	top.add_child(cam)
 

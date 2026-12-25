@@ -1,35 +1,46 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# rack_film.gd — the thin yellow film the nine-ball rack is set on: a frame open in the
-# middle, the balls standing on it and in it. Only drawn; the balls do not feel it.
+# rack_film.gd — the thin black template the rack is set on: a strip of plastic with a
+# small window under every ball, open in the middle. Only drawn; the balls do not feel it.
 class_name RackFilm
 extends MeshInstance3D
 
-# Outline from the middle of the front ball, towards the back of the rack [m], for balls
-# of 57.15 mm: front point, wing, notch, back point; the other half mirrors it.
-const FRONT := Vector2(0.0, -0.0286)
-const WING := Vector2(0.103, 0.137)
-const NOTCH := Vector2(0.034, 0.140)
-const BACK := Vector2(0.0, 0.224)
-const WIDE := 0.018                # of the strip
-const RIM := 0.0045                # of the brighter line along both its edges
+const SIZE := Vector2(0.24, 0.27)  # of the sheet it is drawn on (rack_film.gdshader) [m]
+const MIDDLE := 0.099              # from the front ball to the middle of that sheet [m]
 const ABOVE := 0.0003              # the cloth; the shadows of the balls lie at 0.6 mm
+const PRINT := "BIDA 9 BI"
+# the printed words: where, and which way they run (from the front ball, towards the back)
+const WORDS := [
+	[Vector2(0.0143, 0.0248), -60.0], [Vector2(0.0715, 0.1238), -60.0], [Vector2(0.0572, 0.1485), 0.0],
+	[Vector2(0.0143, 0.1733), 60.0],
+]
 
 
 func _init() -> void:
-	var line := PackedVector2Array([FRONT, WING, NOTCH, BACK, _other(NOTCH), _other(WING)])
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_band(st, line, 0.0, RIM, 1.0)
-	_band(st, line, RIM, WIDE - RIM, 0.55)
-	_band(st, line, WIDE - RIM, WIDE, 1.0)
-	mesh = st.commit()
+	var sheet := QuadMesh.new()
+	sheet.size = SIZE
+	sheet.center_offset = Vector3(0, MIDDLE, 0)
+	mesh = sheet
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/cloth.gdshader")   # lit and shaded as the cloth is; no weave
-	m.set_shader_parameter("tint", Color(0.50, 0.50, 0.11))
+	m.shader = preload("res://shaders/rack_film.gdshader")
+	m.render_priority = -3             # under the shadows of the balls and the cushions
 	material_override = m
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	TableBuilder.on_cloth.append(m)
+	for w in WORDS:
+		for side in [1.0, -1.0]:
+			var l := Label3D.new()
+			l.text = PRINT
+			l.font = UiKit.TITLE
+			l.font_size = 48
+			l.pixel_size = 0.0055 / 48.0
+			l.modulate = Color(0.50, 0.50, 0.50)
+			l.outline_size = 0
+			l.render_priority = -2
+			l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			l.position = Vector3(w[0].x * side, w[0].y, 0.00005)
+			l.rotation = Vector3(0, 0, deg_to_rad(-w[1] * side))
+			add_child(l)
 
 
 ## Under the rack: `front` and `back` are its first and last ball (kernel metres).
@@ -37,28 +48,3 @@ func lay(front: Vector3, back: Vector3) -> void:
 	position = Vector3(front.x, front.y, ABOVE)
 	rotation = Vector3(0, 0, Vector2(back.x - front.x, back.y - front.y).angle() - PI * 0.5)
 	visible = true
-
-
-static func _other(p: Vector2) -> Vector2:
-	return Vector2(-p.x, p.y)
-
-
-## The part of the strip from `a` to `b` in from its outer edge.
-static func _band(st: SurfaceTool, line: PackedVector2Array, a: float, b: float, light: float) -> void:
-	var n := line.size()
-	for i in n:
-		var j := (i + 1) % n
-		var p := [_inside(line, i, a), _inside(line, j, a), _inside(line, j, b), _inside(line, i, b)]
-		for k in [0, 2, 1, 0, 3, 2]:
-			st.set_color(Color(light, light, light))
-			st.set_normal(Vector3(0, 0, 1))
-			st.set_uv(p[k])
-			st.add_vertex(Vector3(p[k].x, p[k].y, 0.0))
-
-
-## Corner `i` moved in, so both its edges are `d` away from where they were.
-static func _inside(line: PackedVector2Array, i: int, d: float) -> Vector2:
-	var n := line.size()
-	var u := line[i - 1 if i > 0 else n - 1].direction_to(line[i]).orthogonal()
-	var v := line[i].direction_to(line[(i + 1) % n]).orthogonal()
-	return line[i] - (u + v) * d / (1.0 + u.dot(v))
