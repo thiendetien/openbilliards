@@ -26,6 +26,10 @@ var breaker := 0            # seat 0 / 1; the break alternates
 var push := false           # a push out is declared for the coming shot
 var state := ""             # the ruleset's own JSON, passed back verbatim
 var view: Dictionary = {}   # the same, parsed
+var solo := false           # one player, the full rules: seat 0 always shoots, seat 1 is nobody
+var rack := 1               # solo: which one this is
+var visits := 1             # solo: times at the table in this rack, a miss or a foul ends one
+var fouls := 0              # solo: in this rack
 
 
 func _init(p_sim: PoolSim) -> void:
@@ -34,6 +38,9 @@ func _init(p_sim: PoolSim) -> void:
 
 func start_rack() -> void:
 	push = false
+	rack = score[0] + score[1] + 1
+	visits = 1
+	fouls = 0
 	_take(sim.rules_start(ruleset, breaker + 1))
 
 
@@ -56,7 +63,7 @@ func goal() -> Dictionary:
 
 
 func can_push() -> bool:
-	return view.get("phase", "") == "pushout" and view.get("pendingDecision") == null
+	return not solo and view.get("phase", "") == "pushout" and view.get("pendingDecision") == null
 
 
 func is_break() -> bool:
@@ -92,7 +99,12 @@ func settle() -> Dictionary:
 		out["winner"] = int(j["terminal"]["winner"]) - 1
 		out["by"] = j["terminal"]["reason"]
 		score[out["winner"]] += 1
-		breaker = 1 - breaker
+		breaker = 0 if solo else 1 - breaker
+	if solo:
+		fouls += 0 if out["fouls"].is_empty() else 1
+		if j["terminal"] == null and shooter() == 1:   # nobody sits there: the player comes back
+			visits += 1
+			_take(state.replace('"shooter":2', '"shooter":1'))
 	return out
 
 
@@ -102,6 +114,8 @@ func answer_push(pusher_shoots: bool) -> void:
 
 
 func match_winner() -> int:
+	if solo:   # rack after rack, until the player has had enough
+		return -1
 	for s in 2:
 		if score[s] >= race:
 			return s

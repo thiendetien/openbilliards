@@ -132,9 +132,12 @@ func hotseat() -> void:
 
 func practice() -> void:
 	var v := _screen("Luyện tập", home, 0.35, false)
-	var free := UiKit.primary("Đánh tự do", func(): play.emit({"mode": "practice"}), 340)
-	free.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(free)
+	var alone := UiKit.hbox(32)
+	v.add_child(alone)
+	var rec_solo: int = GameSettings.read("solo/best")
+	alone.add_child(_line("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "", UiKit.DIM, func(): play.emit({"mode": "practice"}), 480, 92))
+	alone.add_child(_line("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "%d lượt" % rec_solo if rec_solo > 0 else "",
+		UiKit.GOLD, func(): play.emit({"mode": "solo"}), 480, 92))
 	v.add_child(_heading("Bài tập tính điểm"))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -322,6 +325,7 @@ func pause(kind: String) -> void:
 	v.add_child(UiKit.primary("Chơi tiếp", go, 320))
 	for c in {
 		"free": [["Đánh lại cú vừa rồi", "undo"], ["Tự xếp bi", "_toggle_edit"], ["Xếp lại bi", "_rerack"], ["Bài tập", "pick_drill"]],
+		"solo": [["Bỏ ván này, xếp ván mới", "new_solo_rack"]],
 		"drill": [["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))

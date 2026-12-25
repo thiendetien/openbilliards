@@ -56,6 +56,24 @@ func _draw() -> void:
 		return
 	draw_style_box(UiKit.plate(), Rect2(0, 0, W, H))
 	var mid := W * 0.5
+	if flow.solo:
+		_draw_solo(mid)
+	else:
+		_draw_seats(mid)
+	_draw_balls(mid)
+
+
+func _draw_solo(mid: float) -> void:
+	var cells := [["Ván", flow.rack], ["Lượt", flow.visits], ["Lỗi", flow.fouls]]
+	for i in 3:
+		var c := Vector2(mid + (i - 1) * 200.0, H * 0.5)
+		_centred(UiKit.HEAD, c - Vector2(30, 0), cells[i][0], 24, UiKit.DIM)
+		_centred(UiKit.TITLE, c + Vector2(26, 0), str(cells[i][1]), 32, UiKit.IVORY)
+	for k in flow.fouls_of(0):   # in a row: the third loses the rack
+		draw_circle(Vector2(mid + 268.0, H * 0.5 - 8 + k * 16.0), 5.0, UiKit.RED, true, -1, true)
+
+
+func _draw_seats(mid: float) -> void:
 	_centred(UiKit.BODY, Vector2(mid, H * 0.5), "đua %d" % flow.race, 16, UiKit.DIM)
 	for s in 2:
 		var turn := flow.shooter() == s
@@ -70,6 +88,9 @@ func _draw() -> void:
 			w, 26, UiKit.IVORY if turn else UiKit.DIM)
 		for k in flow.fouls_of(s):   # fouls in a row: the third loses the rack
 			draw_circle(Vector2(mid + out * 104.0, H * 0.5 - 8 + k * 16.0), 5.0, UiKit.RED, true, -1, true)
+
+
+func _draw_balls(mid: float) -> void:
 	var ids: Array = flow.on_table().map(func(b): return int(b))
 	ids.sort()
 	var on := flow.on_ball()

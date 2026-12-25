@@ -20,6 +20,7 @@ const DEFAULTS := {
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
 	"coach/done": [],              # lessons of Thầy AI gone through
+	"solo/best": 0,                # fewest visits to clear a rack alone; 0: none cleared yet
 	"match/race": 5,
 	"match/rack": "low",           # low: the 1 on the foot spot | high: the 9
 	"match/ai_level": 2,

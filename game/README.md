@@ -128,6 +128,9 @@ bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo l
 
 ## Luyện tập
 
+9 bi một mình (`--mode=solo`): đủ luật, một người đánh cả ván; trượt hay lỗi thì thêm một lượt, giữ kỷ
+lục ít lượt nhất. `MatchFlow.solo` trả lượt về cho người chơi sau mỗi cú; không có đẩy bi (cần đối thủ).
+
 Đánh tự do (xếp bi tùy ý, đánh lại cú vừa rồi) và 8 bài tập tính điểm, giữ kỷ lục từng bài.
 Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
 `practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.

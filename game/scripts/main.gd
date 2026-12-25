@@ -262,6 +262,8 @@ func _ready() -> void:
 				_toggle_edit()
 		"hotseat":
 			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
+		"solo":
+			_play({"mode": "solo"})
 		"ai":   # debug: --ai=1..5 plays itself from both seats with --both
 			var lv := int(args.get("ai", "3"))
 			_play({"mode": "ai", "race": 5, "names": ["Người chơi 1", "Máy"], "ai": [lv if args.has("both") else 0, lv]})
@@ -1812,8 +1814,9 @@ func _play(cfg: Dictionary) -> void:
 		return
 	flow = MatchFlow.new(sim)
 	in_cup = cfg["mode"] == "cup"
-	flow.race = cfg["race"]
-	flow.names = cfg["names"]
+	flow.solo = cfg["mode"] == "solo"
+	flow.race = cfg.get("race", 0)
+	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
 	_start_rack()
@@ -1846,7 +1849,7 @@ func _pause() -> void:
 	stroke_pad.cancel()
 	pull = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	menu.pause("match" if flow else ("free" if practice.drill.is_empty() else "drill"))
+	menu.pause(("solo" if flow.solo else "match") if flow else ("free" if practice.drill.is_empty() else "drill"))
 
 
 func _resume() -> void:
@@ -1860,7 +1863,10 @@ func _start_rack() -> void:
 		stats.start_rack()
 	_fresh_rack()
 	ui.board.show_flow(flow)
-	ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+	if flow.solo:
+		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi 9")
+	else:
+		ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
 	_begin_turn(Hand.KITCHEN)
 
 
@@ -1951,6 +1957,9 @@ func _settle() -> void:
 	_apply_samples(sim.rest_samples())
 	ui.board.queue_redraw()
 	state = State.WAIT
+	if flow.solo:
+		_solo_next(r)
+		return
 	if r["winner"] >= 0:
 		_rack_over(r)
 		return
@@ -1970,6 +1979,53 @@ func _settle() -> void:
 	else:
 		ui.announce("Lượt của %s" % next)
 	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
+
+
+## Alone at the table, by the rules: a miss or a foul only costs a visit.
+func _solo_next(r: Dictionary) -> void:
+	if r["winner"] >= 0:
+		_solo_over(r["winner"] == 0, _solo_record(r["winner"] == 0))
+		return
+	if not r["fouls"].is_empty():
+		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
+		var sub := "Đặt bi cái tự do, lượt %d" % flow.visits
+		if flow.fouls_of(0) == 2:
+			sub += ". Đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván"
+		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
+	elif not r["potted"].is_empty():
+		ui.announce("Vào bi " + ", ".join(r["potted"].map(func(b): return str(b))), "Đánh tiếp")
+	else:
+		ui.announce("Không vào bi", "Lượt %d" % flow.visits)
+	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
+
+
+func _solo_record(cleared: bool) -> bool:
+	var best: int = GameSettings.read("solo/best")
+	if not cleared or (best > 0 and flow.visits >= best):
+		return false
+	GameSettings.write("solo/best", flow.visits)
+	return true
+
+
+func _solo_over(cleared: bool, record: bool) -> void:
+	var title := "Thua ván: 3 lỗi liên tiếp"
+	if cleared:
+		title = "Dọn bàn ngay lượt đầu" if flow.visits == 1 else "Hết ván sau %d lượt" % flow.visits
+	var best: int = GameSettings.read("solo/best")
+	var line := "%d lỗi trong ván" % flow.fouls if flow.fouls > 0 else "Không phạm lỗi nào"
+	if record:
+		line += "\nKỷ lục mới"
+	elif best > 0:
+		line += "\nKỷ lục: %d lượt" % best
+	ui.ask(title, line, [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]])
+
+
+## From the pause menu: leave this rack as it is.
+func new_solo_rack() -> void:
+	sound.stop()
+	follow_t = -1.0
+	ui.close_dialog()
+	_start_rack()
 
 
 func _rack_over(r: Dictionary) -> void:
