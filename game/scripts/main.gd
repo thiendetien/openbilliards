@@ -119,6 +119,7 @@ var last_shot_text := ""
 # "stroke": pull back + push (sim) · "drag": pull back + release (easy) · "slider": power bar + button
 var shoot_style := "stroke"
 var aim_sens := 1.0
+var aim_zoom := 1.0             # a longer lens behind the cue: a screen is smaller than what the eye sees at a table
 var _hint := ""
 var _hint_until := 0.0
 var _stroking := false
@@ -708,6 +709,7 @@ func _apply_settings() -> void:
 	GameSettings.apply_volume()
 	GameSettings.apply_graphics(get_viewport(), env, lamp)
 	aim_sens = GameSettings.read("control/aim")
+	aim_zoom = GameSettings.read("video/aim_zoom")
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
 	shoot_style = GameSettings.read("control/style")
 	stroke_pad.release_fires = shoot_style == "drag"
@@ -1288,7 +1290,7 @@ func _standing() -> Transform3D:
 
 
 func _aim_fov() -> float:
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow())))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow()) / aim_zoom))
 
 
 func _cam_goal() -> Transform3D:
@@ -1327,6 +1329,9 @@ func _cam_goal() -> Transform3D:
 		# as it moves in: the stands keep their height in the picture as well
 		var sunk := (EYE_BACK - back) * sin(pitch) - lift
 		var ahead := d * (cos(pitch) + 0.06) + Vector3(0, 0, sunk * cos(pitch) / STANDS - (sin(pitch) + 0.0015) * _wider(back))
+		# the longer lens cuts nothing off at the top, where the balls are: only below
+		var half := deg_to_rad(_aim_fov()) * 0.5
+		ahead = ahead.rotated(Vector3(sin(yaw), -cos(yaw), 0), atan(tan(half) * aim_zoom) - half)
 		if not addressing:
 			ahead = ahead.rotated(Vector3(0, 0, 1), look_yaw)
 		var low := Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)
@@ -1494,7 +1499,7 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 		# no finger moves dead straight: tilting the view must not nudge the aim
 		_finger_way = _finger_way * 0.8 + by.abs()
 		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
-		phi -= by.x * 0.0025 * _finger_gain(by.length()) * aim_sens * smoothstep(0.25, 0.5, along)
+		phi -= by.x * 0.0025 * _finger_gain(by.length()) * aim_sens / aim_zoom * smoothstep(0.25, 0.5, along)
 		_tilt_px += by.y * smoothstep(0.25, 0.5, 1.0 - along)
 		_tilt_now += absf(by.y)
 		_aim_changed()
@@ -1718,7 +1723,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if state == State.AIM:
 		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
-		phi -= r.x * k * aim_sens
+		phi -= r.x * k * aim_sens / aim_zoom   # (as fast across the screen as ever)
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 
