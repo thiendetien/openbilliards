@@ -235,13 +235,13 @@ hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng 
 
 ## Thầy AI (AI dạy đánh bida)
 
-Mỗi bài là một hình: bi cái che bao nhiêu phần bi 1. Bốn bước **Xem, Đoán, Đánh, So**
+Mỗi bài là một chỗ để chĩa cơ vào, thứ nhìn thấy được trên bàn (giữa bi, mép bi, bi kề bi 1). Bốn bước **Xem, Đoán, Đánh, So**
 (`scripts/coach.gd`). Vào 3 lần cùng một thế thì đổi sang thế khác, vào thêm 3 lần là xong bài.
 `crates/pool-godot/src/coach.rs` tìm cú đúng và lỗi: đánh lại đúng cú đó bằng lõi, xoay ngắm từng
-chút để biết từ đâu tới đâu thì bi vào lỗ. Bi mờ và đường bi chỉ hiện trước và sau cú đánh, chỉ trong
+chút để biết từ đâu tới đâu thì bi vào lỗ. Chấm ngắm và đường bi chỉ hiện trước và sau cú đánh, chỉ trong
 bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
 
 Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia. Có thêm bước **Đặt** ở đầu:
-tự đặt bi cái ngay sau vạch bếp. Xếp thấp: cách băng dài 1 bi rưỡi, che 4/5 bi 1. Xếp cao: trong khung
-phá, cách vạch khung 1 bi, ngắm thẳng bi kề bi 1 (phía mình đứng) và phá hết lực. `teach_break` thử 33 độ dày mỏng
+tự đặt bi cái ngay sau vạch bếp. Xếp thấp: giữa bàn, nhích sang một bên
+nửa bi. Xếp cao: trong khung phá, cách vạch khung 1 bi. Cả hai ngắm thẳng bi kề bi 1 (phía mình đứng), phá hết lực. `teach_break` thử 33 độ dày mỏng
 trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.

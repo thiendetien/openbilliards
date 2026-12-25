@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# coach.gd — "Thầy AI". A lesson is one picture: how much of the ball the cue ball covers
-# when they meet, seen from behind the cue. Four steps, one thing to do in each:
-#   XEM   the teacher shows it (a ghost ball runs up and stops at the contact)
-#   ĐOÁN  the player picks the picture that this position needs
+# coach.gd — "Thầy AI". A lesson is one place to aim at, something one can see: the middle of
+# the 1, its edge, the ball beside it. Four steps, one thing to do in each:
+#   XEM   the teacher shows it: a green dot where the cue has to point
+#   ĐOÁN  the player touches that place on a picture of the ball
 #   ĐÁNH  the player shoots. Nothing is drawn: the game has no aiming aids
-#   SO    the picture that was made beside the right one, and one line about it
+#   SO    where the player aimed and where it should have been, two dots on one ball
 # A break begins with one more, ĐẶT: the player puts the cue ball where it is broken from.
 # The same position until it has gone in three times, then a new one every time. Two lessons
 # are the break: the 1 off the rack into the side pocket. All numbers come from coach.rs.
@@ -15,28 +15,34 @@ extends Practice
 enum Step { PLACE, WATCH, GUESS, SHOOT, COMPARE, DETAIL }
 
 const LESSON := {"id": "coach", "name": "Thầy AI", "tries": 1, "run": ""}
+## cover: how much of the 1 the cue ball covers when they meet, which says how far beside its
+## middle the cue points: 1 the middle, 0.5 the edge.
 const LESSONS := [
-	{"id": "full", "cover": 1.0, "name": "Bi thẳng", "about": "Che hết bi. Đầu cơ, bi cái, bi 1 và lỗ nằm trên một đường."},
-	{"id": "half", "cover": 0.5, "name": "Che nửa bi", "about": "Dễ nhớ nhất: tâm bi cái ngắm đúng mép bi 1."},
-	{"id": "three", "cover": 0.75, "name": "Che 3/4 bi", "about": "Cắt nhẹ, bi 1 chỉ đổi hướng một chút."},
-	{"id": "quarter", "cover": 0.25, "name": "Che 1/4 bi", "about": "Cắt mỏng, bi 1 đi ngang nhiều."},
-	{"id": "mix", "cover": 0.0, "name": "Trộn các kiểu", "about": "Mỗi cú một thế. Nhìn góc tới lỗ rồi tự chọn hình."},
-	# breaks. line: what the cue ball is measured from, so far off the middle of the table as a
-	# share of its half width; gap: balls between the two. aim: at the ball beside the 1
-	{"id": "low", "line": 1.0, "gap": 1.5, "place": "Đặt bi cái cách băng 1 bi rưỡi", "cover": 0.8, "name": "Phá bi xếp thấp", "about": "Bi 1 trên chấm. Đặt bi cái gần băng, phá mạnh ép vào lỗ 10."},
-	{"id": "high", "line": 1.0 / 3.0, "gap": 1.0, "place": "Đặt bi cái trong khung phá, cách vạch 1 bi", "aim": true, "cover": 0.43,
+	{"id": "full", "cover": 1.0, "name": "Ngắm giữa bi", "about": "Bi cái, bi 1 và lỗ thẳng hàng. Chĩa cơ vào giữa bi 1."},
+	{"id": "half", "cover": 0.5, "name": "Ngắm mép bi", "about": "Dễ nhớ nhất: chĩa cơ đúng mép bi 1, phía xa lỗ."},
+	{"id": "three", "cover": 0.75, "name": "Ngắm giữa tâm và mép", "about": "Cắt nhẹ, bi 1 chỉ đổi hướng một chút."},
+	{"id": "quarter", "cover": 0.25, "name": "Ngắm ngoài mép bi", "about": "Cắt mỏng: chĩa cơ ra ngoài mép bi 1 một phần tư bi."},
+	{"id": "mix", "cover": 0.0, "name": "Trộn các kiểu", "about": "Mỗi cú một thế. Nhìn góc tới lỗ rồi tự chọn chỗ ngắm."},
+	# breaks, aimed at the ball beside the 1. line: what the cue ball is measured from, so far off
+	# the middle of the table as a share of its half width; gap: balls between the two
+	{"id": "low", "line": 0.0, "gap": 0.0, "place": "Đặt bi cái giữa bàn, nhích sang %s nửa bi", "cover": 0.5,
+		"name": "Phá bi xếp thấp", "about": "Bi 1 trên chấm. Ngắm thẳng bi kề bi 1, phá hết lực."},
+	{"id": "high", "line": 1.0 / 3.0, "gap": 1.0, "place": "Đặt bi cái trong khung phá, cách vạch bên %s 1 bi", "cover": 0.43,
 		"name": "Phá bi xếp cao", "about": "Bi 9 trên chấm. Ngắm thẳng bi kề bi 1, phá hết lực."},
 ]
-const COVERS := {1.0: "Hết bi", 0.8: "4/5", 0.75: "3/4", 0.5: "Nửa bi", 0.33: "1/3", 0.25: "1/4"}
+const PLACES := {1.0: "Chĩa cơ vào chính giữa bi 1", 0.75: "Chĩa vào khoảng giữa tâm và mép bi 1",
+	0.5: "Chĩa đúng mép bi 1", 0.25: "Chĩa ngoài mép bi 1, cách một phần tư bi"}
+const NEAR := 0.3                           # a touch so far off is right [ball radii]
 const STEPS := ["Đặt", "Xem", "Đoán", "Đánh", "So"]
 const REPS := 3
 const BREAK_LINE := -0.64                   # the cue ball for the break: just behind the head string
 const AIM_OFF := 0.004                      # so far beside the middle of the ball aimed at is still at it [m]
 const PLACED := 0.022                       # so far off is near enough [m]
 const SIDE := Vector2(0.70, 0.0)
-const RIGHT := Color(0.95, 0.52, 0.02)      # deep: the exposure of the hall washes colours out
+const SPOT := Color(0.95, 0.52, 0.02)
+const RIGHT := Color(0.02, 0.62, 0.12)      # deep: the exposure of the hall washes colours out
 const WAS := Color(0.80, 0.05, 0.04)
-const RIGHT_RIM := Color("f5b81c")          # the same two on the panels
+const RIGHT_RIM := Color("35e06a")          # the same two on the panels
 const WAS_RIM := Color("e8483d")
 
 var step := Step.SHOOT
@@ -53,7 +59,7 @@ var _misses := 0
 var _ease := 1.0                # smaller: the balls lie nearer to each other and to the hole
 var _eye: Array = []            # [eye, target, lens], kernel metres
 var _lines: MeshInstance3D
-var _ghost: MeshInstance3D
+var _dot: MeshInstance3D          # where to point the cue
 var _run: Tween
 var _bar: PanelContainer
 var _marks: Array[Label] = []
@@ -62,32 +68,44 @@ var _page: Control              # what this step has on the screen
 var _told: Label                # ĐẶT: the line under the heading
 
 
-## Two balls as they meet, seen along the shot: `aside` how far the cue ball lies to the
-## right of the other [ball widths].
-class Picture extends Control:
-	var aside := 0.0
-	var rim := Color.TRANSPARENT
+## The 1 as seen along the shot, for a break with the two balls behind it. Dots mark where a
+## cue points; `touched` tells where the player put a finger. Sideways everything is in ball
+## radii from the middle of the 1, + to the right.
+class Target extends Control:
+	signal touched(at: float)
+	const WIDE := 3.0
+	var behind := {}                # id: how far aside
+	var dots: Array = []            # [where, colour]
 
-	func _init(p_aside: float, p_rim: Color, at_least: Vector2) -> void:
-		aside = p_aside
-		rim = p_rim
+	func _init(at_least: Vector2, p_behind := {}, p_dots: Array = []) -> void:
 		custom_minimum_size = at_least
+		behind = p_behind
+		dots = p_dots
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func _draw() -> void:
-		var r := minf(size.y / 2.15, size.x / 4.3)
-		var mid := size * 0.5
-		var one := mid - Vector2(aside * r, 0)
-		_ball(one, r, Color("e08a08"), Color("ffb32e"), 1.0)
-		var cue := mid + Vector2(aside * r, 0)
-		_ball(cue, r, Color("d8ccab"), Color("f6efdc"), 0.88)
-		if rim.a > 0.0:
-			draw_arc(cue, r, 0.0, TAU, 72, rim, maxf(r * 0.06, 2.0), true)
+	func _r() -> float:
+		return minf(size.x / (2.0 * WIDE), size.y / (2.9 if not behind.is_empty() else 2.3))
 
-	func _ball(at: Vector2, r: float, dark: Color, light: Color, a: float) -> void:
-		draw_circle(at, r, Color(dark, a), true, -1.0, true)
-		draw_circle(at - Vector2(r, r) * 0.10, r * 0.80, Color(light, a * 0.55), true, -1.0, true)
-		draw_circle(at - Vector2(r, r) * 0.32, r * 0.16, Color(1, 1, 1, a * 0.7), true, -1.0, true)
+	func _draw() -> void:
+		var r := _r()
+		var one := size * 0.5
+		var high := 0.0
+		if not behind.is_empty():   # farther away: higher in the picture
+			one.y += r * 0.3
+			high = -r * 0.6
+		for id: int in behind:
+			Scoreboard.draw_ball(self, UiKit.TITLE, one + Vector2(behind[id] * r, high), r, id)
+		Scoreboard.draw_ball(self, UiKit.TITLE, one, r, SPOT_BALL)
+		for d: Array in dots:
+			var x := one.x + clampf(d[0], -WIDE + 0.3, WIDE - 0.3) * r
+			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(d[1], 0.7), 2.0, true)
+			draw_circle(Vector2(x, one.y + high), r * 0.17, Color.BLACK, true, -1.0, true)
+			draw_circle(Vector2(x, one.y + high), r * 0.13, d[1], true, -1.0, true)
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			touched.emit((ev.position.x - size.x * 0.5) / _r())
 
 
 ## How many of the three are in.
@@ -115,17 +133,19 @@ func _ready() -> void:
 	_lines.material_override = _ring.material_override
 	_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	main.kroot.add_child(_lines)
-	_ghost = MeshInstance3D.new()
+	_dot = MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = main.ball_r
-	ball.height = main.ball_r * 2.0
-	_ghost.mesh = ball
-	var look := ShaderMaterial.new()
-	look.shader = preload("res://shaders/ghost.gdshader")
-	_ghost.material_override = look
-	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ghost.visible = false
-	main.kroot.add_child(_ghost)
+	ball.radius = 0.005
+	ball.height = 0.010
+	_dot.mesh = ball
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.albedo_color = RIGHT
+	look.no_depth_test = true
+	_dot.material_override = look
+	_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dot.visible = false
+	main.kroot.add_child(_dot)
 	_bar = PanelContainer.new()
 	_bar.theme = UiKit.theme()
 	_bar.add_theme_stylebox_override("panel", UiKit.plate(8))
@@ -243,7 +263,7 @@ func _new_position() -> void:
 		_plan = _ask(false)
 		if not _plan.has("shot"):
 			continue
-		if _lesson.has("aim"):
+		if _is_break():
 			if _beside_aim() < AIM_OFF:
 				return
 			kept = {"set": _set, "plan": _plan}
@@ -293,7 +313,7 @@ func _ball(id := SPOT_BALL) -> Vector2:
 
 ## How far off the middle of the table the cue ball lies for the break.
 func _break_x() -> float:
-	return main.table_len * 0.25 * _lesson["line"] - main.ball_r * (2.0 * _lesson["gap"] + 1.0)
+	return absf(main.table_len * 0.25 * _lesson["line"] - main.ball_r * (2.0 * _lesson["gap"] + 1.0))
 
 
 ## The ball beside the 1 in the second row: on the side the cue ball comes from, or the other.
@@ -311,10 +331,8 @@ func _second(near := true) -> int:
 	return best
 
 
-## How far off full the 1 is hit [rad]: by the picture, or by aiming at the ball beside it.
+## How far off full the 1 is hit when the cue points at the ball beside it [rad].
 func _break_cut() -> float:
-	if not _lesson.has("aim"):
-		return asin(1.0 - _set["cover"])
 	var cue: Vector2 = _set["cue"]
 	var off := absf(angle_difference(cue.angle_to_point(_ball()), cue.angle_to_point(_ball(_second()))))
 	return asin(minf(sin(off) * cue.distance_to(_ball()) / (2.0 * main.ball_r), 1.0))
@@ -333,7 +351,7 @@ func _clear() -> void:
 	_eye = []
 	if _run:
 		_run.kill()
-	_ghost.visible = false
+	_dot.visible = false
 	(_lines.mesh as ImmediateMesh).clear_surfaces()
 	if _page:
 		_page.queue_free()
@@ -393,7 +411,7 @@ func _place() -> void:
 	_eye = [Vector3(x, -2.0, 1.5), Vector3(x, -0.85, 0.0), 34.0]
 	_draw_spot()
 	var v := _plate(8)
-	v.add_child(_words(_lesson["place"]))
+	v.add_child(_words(_lesson["place"] % ("phải" if _set["cue"].x > 0.0 else "trái")))
 	_told = _words("Kéo bi cái vào vòng vàng" if main.touch_ui else "Rê chuột đưa bi cái vào vòng vàng, bấm chuột trái là xong", 22, UiKit.DIM)
 	v.add_child(_told)
 	if main.touch_ui:
@@ -421,29 +439,22 @@ func placed() -> bool:
 		_watch()
 		return true
 	var gap: float = (main.table_len * 0.25 * _lesson["line"] - absf(at.x)) / (2.0 * main.ball_r) - 0.5
-	if signf(at.x) != signf(want.x) or gap < 0.0 or absf(gap - _lesson["gap"]) < 0.3:
+	if _lesson["line"] == 0.0 or signf(at.x) != signf(want.x) or gap < 0.0 or absf(gap - _lesson["gap"]) < 0.3:
 		_told.text = "Chưa đúng, đưa bi cái vào vòng vàng"
 	else:
-		_told.text = ("Đang cách %s %.1f bi, cần %.1f" % ["băng" if _lesson["line"] == 1.0 else "vạch", gap, _lesson["gap"]]).replace(".0", "").replace(".", ",")
+		_told.text = ("Đang cách vạch %.1f bi, cần %.1f" % [gap, _lesson["gap"]]).replace(".0", "").replace(".", ",")
 	_told.add_theme_color_override("font_color", WAS_RIM)
 	return true
 
 
 func _watch() -> void:
 	_enter(Step.WATCH)
-	var at := _contact(_plan)
-	var cue: Vector2 = _set["cue"]
-	var way := cue.direction_to(at)
-	_look(at, way, 1.0, 0.16, null if _set.has("seed") else _set["pocket"])
+	_stand()
 	_draw_way()
-	var z: float = main.ball_r
-	_ghost.position = Vector3(cue.x, cue.y, z)
-	_ghost.visible = true
-	_run = create_tween()
-	_run.tween_interval(0.5)
-	_run.tween_property(_ghost, "position", Vector3(at.x, at.y, z), 1.5).set_trans(Tween.TRANS_SINE)
-	var v := _plate()
+	_show_dot()
+	var v := _plate(8)
 	v.add_child(_words(_lesson_line()))
+	v.add_child(Target.new(Vector2(420, 105), _behind(), [[_need(), RIGHT_RIM]]))
 	var row := UiKit.hbox(12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
@@ -451,92 +462,81 @@ func _watch() -> void:
 	row.add_child(UiKit.primary("Tiếp", _guess, 200))
 
 
-func _lesson_line() -> String:
-	if _lesson.has("aim"):
-		return "Ngắm thẳng bi %d, phá hết lực" % _second()
-	if _set.has("seed"):
-		return "Phá mạnh, che %s bi 1 về phía bạn đứng" % COVERS[_set["cover"]]
-	return "Che hết bi 1" if _set["cover"] == 1.0 else ("Che đúng nửa bi" if _set["cover"] == 0.5 else "Che %s bi" % COVERS[_set["cover"]])
-
-
-## The same question where the lesson is what to aim at: one of the first three balls.
-func _guess_ball() -> void:
-	_enter(Step.GUESS)
+## Behind the cue ball, the 1 and where it is to go in the picture; a break: the rack, nearer.
+func _stand() -> void:
 	var cue: Vector2 = _set["cue"]
-	var way := cue.direction_to(_ball(_second()))
-	var eye := cue - way * 0.5
-	var at := cue + way * 0.75
-	_eye = [Vector3(eye.x, eye.y, 0.5), Vector3(at.x, at.y, 0.0), 24.0]
-	var v := _plate(8)
-	var ask := _words("Phá xếp cao thì ngắm thẳng vào bi nào?", 26)
-	v.add_child(ask)
-	var row := UiKit.hbox(12)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
-	var right := _second()
-	var options := [right, SPOT_BALL, _second(false)]
-	if cue.x > 0.0:   # as they lie on the screen, from left to right
-		options.reverse()
-	for id: int in options:
-		var b := UiKit.button("", Callable(), 120, 96)
-		b.draw.connect(func(): Scoreboard.draw_ball(b, UiKit.TITLE, b.size * 0.5, 34.0, id))
-		b.pressed.connect(func():
-			if id != right:
-				b.disabled = true
-				b.modulate.a = 0.4
-				ask.text = "Chưa đúng, ngắm bi kề bi 1, phía bạn đứng"
-				return
-			for other: Button in row.get_children():
-				other.disabled = true
-			b.add_theme_stylebox_override("disabled", UiKit.box(UiKit.GOLD.darkened(0.25), 6))
-			ask.text = "Đúng rồi! Phá hết lực nhé"
-			_later(0.9, _shoot))
-		row.add_child(b)
+	if not _is_break():
+		_stand_behind(cue, _set["pocket"])
+		return
+	var way := cue.direction_to(_ball())
+	var eye := cue - way * 0.3
+	var at := cue + way * 1.05
+	_eye = [Vector3(eye.x, eye.y, 0.45), Vector3(at.x, at.y, 0.0), 22.0]
+
+
+## Where the right shot points, beside the middle of the 1 [ball radii, + to the right].
+func _need() -> float:
+	return _behind()[_second()] if _is_break() else _points(_plan["shot"][4])
+
+
+## The same for a cue that points along `phi`.
+func _points(phi: float) -> float:
+	return Vector2.from_angle(phi).cross(_ball() - _set["cue"]) / main.ball_r
+
+
+## The two balls behind the 1 in a rack, and how far beside it they are seen [ball radii].
+func _behind() -> Dictionary:
+	var out := {}
+	if _is_break():
+		var cue: Vector2 = _set["cue"]
+		var way := cue.direction_to(_ball())
+		for id: int in [_second(false), _second()]:
+			out[id] = -way.cross(_ball(id) - _ball()) / main.ball_r
+	return out
+
+
+## The dot on the ball, on the side of it one sees from behind the cue ball.
+func _show_dot() -> void:
+	var cue: Vector2 = _set["cue"]
+	var r: float = main.ball_r
+	var on := _ball(_second()) if _is_break() else _ball()
+	var way := cue.direction_to(on)
+	var aside := 0.0 if _is_break() else _need() * r
+	var at := on + way.rotated(-PI * 0.5) * aside - way * sqrt(maxf(r * r - aside * aside, 0.0))
+	_dot.position = Vector3(at.x, at.y, r)
+	_dot.scale = Vector3.ONE
+	_dot.visible = true
+	_run = create_tween().set_loops()
+	_run.tween_property(_dot, "scale", Vector3.ONE * 1.6, 0.45).set_trans(Tween.TRANS_SINE)
+	_run.tween_property(_dot, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+
+
+func _lesson_line() -> String:
+	return "Ngắm thẳng bi %d, phá hết lực" % _second() if _is_break() else PLACES[_set["cover"]]
 
 
 func _guess() -> void:
-	if _lesson.has("aim"):
-		_guess_ball()
-		return
 	_enter(Step.GUESS)
-	var cue: Vector2 = _set["cue"]
-	if _set.has("seed"):
-		_eye = _over_the_table()
-	else:
-		_stand_behind(cue, _set["pocket"])
+	_stand()
 	_draw_way()
 	var v := _plate(8)
-	var ask := _words("Muốn bi 1 vào lỗ này thì che bao nhiêu?", 26)
+	var ask := _words("Chạm vào chỗ phải ngắm", 26)
 	v.add_child(ask)
-	var row := UiKit.hbox(12)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
-	var options: Array = [1.0, 0.75, 0.5, 0.25]
-	if _set.has("seed"):
-		options = [1.0, _set["cover"], 0.33]
-	var turn := signf(_plan["right"]["cut"])
-	for c: float in options:
-		var b := UiKit.button("", Callable(), 176, 132)
-		var col := UiKit.vbox(2)
-		col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(col)
-		var pic := Picture.new((1.0 - c) * turn, Color.TRANSPARENT, Vector2(150, 78))
-		pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		col.add_child(pic)
-		col.add_child(_words(COVERS[c], 24))
-		b.pressed.connect(func():
-			if c == _set["cover"]:
-				for other: Button in row.get_children():
-					other.disabled = true
-				b.add_theme_stylebox_override("disabled", UiKit.box(UiKit.GOLD.darkened(0.25), 6))
-				ask.text = "Đúng rồi! Giờ tự ngắm nhé"
-				_later(0.9, _shoot)
-			else:
-				b.disabled = true
-				b.modulate.a = 0.4
-				ask.text = "Chưa đúng, %s hơn nữa" % ("mỏng" if c > _set["cover"] else "dày"))
-		row.add_child(b)
+	var pic := Target.new(Vector2(520, 145), _behind())
+	pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	pic.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	v.add_child(pic)
+	pic.touched.connect(func(at: float):
+		var need := _need()
+		if absf(at - need) > NEAR:
+			pic.dots = [[at, WAS_RIM]]
+			ask.text = "Chưa đúng, dịch sang %s" % ("phải" if need > at else "trái")
+		else:
+			pic.dots = [[need, RIGHT_RIM]]
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ask.text = "Đúng rồi! Phá hết lực nhé" if _is_break() else "Đúng rồi! Giờ tự ngắm nhé"
+			_later(0.9, _shoot)
+		pic.queue_redraw())
 
 
 func _later(secs: float, what: Callable) -> void:
@@ -601,14 +601,14 @@ func _compare() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_page.add_child(v)
 	if _said.has("shot"):
-		var pair := UiKit.hbox(24)
-		pair.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(pair)
-		var need := sin(_said["right"]["cut"])
-		pair.add_child(_card("Bạn vừa đánh", _aside(), RIGHT_RIM if good else WAS_RIM))
-		pair.add_child(_card("Đúng phải thế này", need, RIGHT_RIM))
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UiKit.box(Color("66717a"), 12, RIGHT_RIM if good else WAS_RIM, 18))
+		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		p.add_child(Target.new(Vector2(560, 210), _behind(), [[_right(), RIGHT_RIM], [_points(main._shot_phi), WAS_RIM]]))
+		v.add_child(p)
+		v.add_child(_legend())
 	var line := sentence(_said, _set.has("seed"))
-	if _lesson.has("aim") and _said.get("fault", "") in ["thick", "thin"]:
+	if _is_break() and _said.get("fault", "") in ["thick", "thin"]:
 		line = "Ngắm lệch rồi, phải thẳng vào giữa bi %d" % _second()
 	v.add_child(_words(line, 34, UiKit.GOLD if good else UiKit.IVORY))
 	var row := UiKit.hbox(12)
@@ -639,23 +639,17 @@ func _compare() -> void:
 	v.add_child(row)
 
 
-## How far beside the 1 the player's cue ball came [ball widths, + to the right].
-func _aside() -> float:
-	var was: Variant = _said["was"]["cut"]
-	if was != null:
-		return sin(was)
-	# past it: on the right if the cue should have turned to the left
-	return 1.12 * (signf(_said["off"]) if _said.has("off") else signf(_said["right"]["cut"]))
+## Where the player's stroke should have pointed, as `_need`.
+func _right() -> float:
+	return _need() if _is_break() else _points(_said["shot"][4])
 
 
-func _card(title: String, aside: float, rim: Color) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiKit.box(Color("66717a"), 12, rim, 18))
-	var v := UiKit.vbox(8)
-	p.add_child(v)
-	v.add_child(_words(title, 26))
-	v.add_child(Picture.new(aside, rim, Vector2(330, 178)))
-	return p
+func _legend() -> HBoxContainer:
+	var row := UiKit.hbox(24)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(_words("Đỏ: bạn", 22, WAS_RIM))
+	row.add_child(_words("Xanh: đúng", 22, RIGHT_RIM))
+	return row
 
 
 func _finish(row: HBoxContainer) -> void:
@@ -701,7 +695,7 @@ static func sentence(said: Dictionary, breaking := false) -> String:
 		"":
 			if breaking:
 				return "Bi 1 vào lỗ giữa! Phá chuẩn"
-			return "Vào giữa lỗ! Nhớ lấy hình này" if said["edge"] < 0.4 else "Vào rồi, nhưng lệch về một mép lỗ"
+			return "Vào giữa lỗ! Nhớ lấy chỗ này" if said["edge"] < 0.4 else "Vào rồi, nhưng lệch về một mép lỗ"
 		"luck":
 			return "Ăn may! Bi dội lung tung rồi mới rơi, chưa tính"
 		"scratch":
@@ -719,10 +713,10 @@ static func sentence(said: Dictionary, breaking := false) -> String:
 	if absf(was - need) < 0.03:
 		return "Suýt vào! Nhích ngắm một chút thôi"
 	if signf(was) != signf(need) and absf(need) > 0.1 and absf(was) > 0.05:
-		return "Chạm nhầm bên bi 1"
+		return "Ngắm nhầm bên bi 1"
 	if absf(need) < 0.06:
-		return "Lệch rồi, cú này phải chạm giữa bi"
-	return "Mỏng quá, ngắm dày hơn chút" if absf(was) > absf(need) else "Dày quá, ngắm mỏng hơn chút"
+		return "Lệch rồi, cú này phải ngắm giữa bi 1"
+	return "Ngắm xa bi 1 quá, kéo vào một chút" if absf(was) > absf(need) else "Ngắm sát giữa bi 1 quá, nhích ra một chút"
 
 
 ## For who wants the numbers: both shots on the cloth from above.
@@ -734,22 +728,12 @@ func _detail() -> void:
 	else:
 		_from_above()
 	var v := _plate(6)
-	var text := "Bạn che %s mặt bi 1, cần %d%%" % [
-		"%d%%" % fullness(_said["was"]["cut"]) if _said["was"]["cut"] != null else "0%", fullness(_said["right"]["cut"])]
-	if _said.has("aside") and absf(_said["aside"]) >= 0.0005:
-		text += ". Ngắm sang %s thêm %d mm" % ["trái" if _said["off"] > 0.0 else "phải", maxi(roundi(absf(_said["aside"]) * 1000.0), 1)]
+	var off: float = (_points(main._shot_phi) - _right()) * main.ball_r * 1000.0
+	var text := "Bạn ngắm đúng chỗ" if absf(off) < 0.5 else "Bạn ngắm lệch sang %s %d mm" % ["phải" if off > 0.0 else "trái", roundi(absf(off))]
 	v.add_child(_words(text, 22))
-	var row := UiKit.hbox(24)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var row := _legend()
 	v.add_child(row)
-	row.add_child(_words("Đỏ: bạn", 22, WAS_RIM))
-	row.add_child(_words("Vàng: đúng", 22, RIGHT_RIM))
 	row.add_child(UiKit.button("Quay lại", _compare, 150, 56))
-
-
-## How much of the ball the cue ball covers as it comes at it, in percent.
-static func fullness(cut: float) -> int:
-	return roundi((1.0 - sin(minf(absf(cut), PI * 0.5))) * 100.0)
 
 
 # ---- where to see it from ------------------------------------------------------------
@@ -759,29 +743,11 @@ func _contact(said: Dictionary) -> Vector2:
 	return Vector2(at[0], at[1]) if at != null else _ball()
 
 
-## From behind `at` looking along `way`, the lens as long as keeps the pocket in the picture.
-func _look(at: Vector2, way: Vector2, back: float, up: float, pocket: Variant, sink := 0.12) -> void:
-	var eye := at - way * back
-	var a := way.angle()
-	var half := 0.12
-	if pocket != null:
-		var off := wrapf(eye.angle_to_point(pocket) - a, -PI, PI)
-		a += off * 0.5
-		half = absf(off) * 0.5 + 0.09
-	var view: Vector2 = get_viewport().get_visible_rect().size
-	var lens := clampf(2.0 * atan(tan(half) * view.y / view.x), deg_to_rad(15.0), deg_to_rad(60.0))
-	var far: float = back + main.ball_r
-	# a little below the balls: the plate covers the bottom of the picture
-	var down: float = up / far + lens * sink
-	var e := Vector3(eye.x, eye.y, up + main.ball_r)
-	_eye = [e, e + Vector3(cos(a), sin(a), -down), rad_to_deg(lens)]
-
-
 ## Standing behind the cue ball, everything up to the pocket in the picture above the plate.
 func _stand_behind(cue: Vector2, pocket: Vector2) -> void:
 	const BACK := 0.75
 	const UP := 0.62
-	const PLATE := 0.40      # of the height of the screen
+	const PLATE := 0.45      # of the height of the screen
 	var way := cue.direction_to((_ball() + pocket) * 0.5)
 	var eye := cue - way * BACK
 	var near := atan2(UP, BACK - 0.08)
@@ -843,7 +809,9 @@ func _draw_spot() -> void:
 	var side := signf(spot.x)
 	var from: float = main.table_len * 0.25 * _lesson["line"]
 	var gap: float = _lesson["gap"]
-	_circle(im, spot, Color(RIGHT, 0.95), 0.0014, r * 1.12, 0.006)
+	_circle(im, spot, Color(SPOT, 0.95), 0.0014, r * 1.12, 0.006)
+	if from == 0.0:   # the middle of the table
+		_trail(im, [[0.0, spot.y - 0.35], [0.0, spot.y + 0.25]], 0.0015, Color(1, 1, 1, 0.85), 0.0012)
 	for i in ceili(gap):
 		var x := (from - (2.0 * i + 1.0) * r) * side
 		var whole := gap >= i + 1.0

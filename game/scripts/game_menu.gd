@@ -154,7 +154,7 @@ func practice() -> void:
 ## The lessons of Thầy AI.
 func learn() -> void:
 	var v := _screen("Học với Thầy AI", home, 0.35, false)
-	v.add_child(UiKit.label("Học hình bi cái che bi 1. Thuộc hình là biết ngắm.", 19, UiKit.DIM))
+	v.add_child(UiKit.label("Mỗi bài dạy một chỗ để chĩa cơ vào. Thuộc chỗ là biết ngắm.", 19, UiKit.DIM))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 32)
