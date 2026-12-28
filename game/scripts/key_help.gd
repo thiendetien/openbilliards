@@ -38,7 +38,7 @@ const KEYS := [
 const NOTES := [
 	"Đẩy cơ: kéo chuột về phía bạn để lùi cơ, rồi đẩy ra. Đẩy càng nhanh bi đi càng mạnh. Giữ Shift thì lực còn một nửa.",
 	"Kéo-thả: kéo chuột về càng xa càng mạnh, thả nút chuột là đánh.",
-	"Bi cái sát băng: vùng tối trên hình bi là chỗ băng chặn cơ. Muốn đánh thấp hơn thì nâng cơ.",
+	"Bi cái sát băng: cứ đặt điểm đánh, cơ tự nâng cho vừa. Cơ càng dốc, đánh mạnh bi càng dễ nảy khỏi bàn.",
 ]
 
 

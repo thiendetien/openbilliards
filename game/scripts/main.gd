@@ -845,15 +845,17 @@ func _pick_up_cue() -> void:
 			elev_deg = 0.0
 
 
-## Work out where the rails and balls let the cue go.
+## Work out where the rails and balls let the cue go. Left alone the tip goes up the ball
+## there, with the cue level. Put anywhere by the player it stays there, and the butt rises as
+## far as that takes; only what no cue can reach at all still moves the tip.
 func _aim_changed() -> void:
 	if (state != State.AIM and state != State.AI) or ball_nodes.is_empty():
 		return
-	var at: PackedFloat64Array = sim.address(phi, spin_a, spin_b, elev_deg)
+	var at: PackedFloat64Array = sim.address(phi, spin_a, spin_b, ELEV_MAX if tip_set() else elev_deg)
 	tip_b = at[0]
 	min_elev = at[1]
 	var low := -sqrt(maxf(SpinWidget.MISCUE_R ** 2 - spin_a ** 2, 0.0))
-	at = sim.address(phi, spin_a, low, elev_deg)
+	at = sim.address(phi, spin_a, low, ELEV_MAX)
 	spin_widget.show_tip(tip_b, at[0] if at[0] > low else -1.0)
 
 
@@ -862,6 +864,11 @@ func _rerack() -> void:
 		return
 	if not practice.drill.is_empty():
 		practice.start(practice.drill["id"])
+## The player has said where the tip goes (a double tap on the ball takes that back).
+func tip_set() -> bool:
+	return spin_a != 0.0 or spin_b != 0.0
+
+
 		return
 	_fresh_rack()
 	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
@@ -1792,8 +1799,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		_turn_head(r)
 		return
 	if _placing_tip():   # also with the cue drawn back: it stays there meanwhile
-		var from := maxf(spin_b, tip_b) if r.y < 0.0 else spin_b   # up: from where the tip is seen
-		spin_widget.set_spin(spin_a + r.x * 0.004, from - r.y * 0.004)
+		spin_widget.set_spin(spin_a + r.x * 0.004, tip_b - r.y * 0.004)   # from where the tip is seen
 		return
 	if _stroking:
 		# mouse toward you (+y) draws the cue back

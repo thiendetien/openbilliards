@@ -156,7 +156,10 @@ func advance(delta: float) -> void:
 	_ball = _aimed_at(s)
 	if _ball < 0:
 		return
-	var ask := hash([_table, _ball, _pocket, main.spin_a, main.spin_b, main.elev_deg, main.cue_id])
+	# (near a rail the cue rises by itself for a tip that was put there, a little more or less
+	# with every move of the aim: asking again each time, the marks would never stand still)
+	var raised: float = maxf(main.elev_deg, snappedf(main.min_elev, 5.0)) if main.tip_set() else main.elev_deg
+	var ask := hash([_table, _ball, _pocket, main.spin_a, main.spin_b, raised, main.cue_id])
 	if ask != _asked:
 		_asked = ask
 		_since = 0.0
@@ -165,7 +168,7 @@ func advance(delta: float) -> void:
 	_since += delta
 	if not _known and _since > SETTLE:
 		_known = true
-		_found = main.sim.dead_spot(main.ball_ids[_ball], _pocket, main.spin_a, main.spin_b, main.elev_deg)
+		_found = main.sim.dead_spot(main.ball_ids[_ball], _pocket, main.spin_a, main.tip_b if main.tip_set() else main.spin_b, main._theta_deg() if main.tip_set() else main.elev_deg)
 	if _found.is_empty():
 		return
 	var p: Dictionary = _pockets[int(_found[2])]

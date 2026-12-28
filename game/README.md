@@ -207,8 +207,9 @@ xuống mặt đá rồi hất bay khỏi bàn; giờ bi thấp hơn mép băng 
 ## Điểm đánh, bi sát băng
 
 `crates/pool-godot/src/cues.rs`: cơ gần như nằm ngang (tối đa 5°). Băng hay bi khác nằm dưới cơ thì đầu cơ
-**tự lên cao trên mặt bi** như ngoài đời, hết chỗ lên (0,6 R) mới phải nâng đuôi cơ. Muốn đánh thấp hơn
-thì người chơi tự nâng cơ. Máy đánh theo cùng quy tắc. Bi cái cách băng dưới 5 cm, cú 6 m/s: trước đây 81 %
+**tự lên cao trên mặt bi** như ngoài đời, hết chỗ lên (0,6 R) mới phải nâng đuôi cơ. Người chơi đã đặt điểm
+đánh thì đầu cơ ở đúng chỗ đó và đuôi cơ **tự nâng** cho vừa (`_aim_changed`, `tip_set` trong `main.gd`); chạm đúp
+vào hình bi thì về lại như cũ. Máy đánh vẫn theo quy tắc đầu cơ lên cao. Bi cái cách băng dưới 5 cm, cú 6 m/s: trước đây 81 %
 bay khỏi bàn (cơ bị nâng tới 39° mà vẫn đánh giữa tâm), giờ 0 %.
 
 ## Ba loại cơ
