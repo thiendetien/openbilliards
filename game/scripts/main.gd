@@ -1126,6 +1126,8 @@ const EYE_FARTHEST := 1.2       # standing up behind the shot, still over the bu
 const ALONG := 0.20            # how much the far end grows when all the way in (0.08 went unseen)
 const STANDS := 7.5            # from the cue ball to the stands, about [m]
 const OVER_CUE := 0.030        # the eye stays this far above the cue [m]: lower and it cuts into the butt
+const CUE_BALL_LOW := 0.54      # how low the cue ball may sit in the picture: 0 the middle, 1 the edge
+const CUE_BALL_STEEP := 0.75   # the same looking down on the table, where the far balls need the room
 const TABLE_FOV := 42.0
 const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
 const UP_AFTER := 0.35         # the hit itself is still seen from behind the cue [s]
@@ -1349,8 +1351,14 @@ func _standing() -> Transform3D:
 	return Transform3D.IDENTITY.translated(kroot.to_global(-f * off * up_zoom)).looking_at(kroot.to_global(Vector3.ZERO), Vector3.UP)
 
 
+## How much longer the lens is. With the ball in the hand on a touch screen a shorter one:
+## room to see where it goes, and the ball clear of the button below.
+func _lens() -> float:
+	return minf(aim_zoom, 1.2) if touch_ui and state == State.PLACE else aim_zoom
+
+
 func _aim_fov() -> float:
-	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow()) / aim_zoom))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(AIM_FOV) * 0.5) * _wider(aim_back) * sqrt(_narrow()) / _lens()))
 
 
 func _cam_goal() -> Transform3D:
@@ -1387,9 +1395,12 @@ func _cam_goal() -> Transform3D:
 		# as it moves in: the stands keep their height in the picture as well
 		var sunk := (EYE_BACK - back) * sin(pitch) - lift
 		var ahead := d * (cos(pitch) + 0.06) + Vector3(0, 0, sunk * cos(pitch) / STANDS - (sin(pitch) + 0.0015) * _wider(back))
-		# the longer lens cuts nothing off at the top, where the balls are: only below
+		# the longer lens cuts off below rather than at the top, where the balls are, as far
+		# as the cue ball stays up in the picture with some of the cue under it
 		var half := deg_to_rad(_aim_fov()) * 0.5
-		ahead = ahead.rotated(Vector3(sin(yaw), -cos(yaw), 0), atan(tan(half) * aim_zoom) - half)
+		var under := atan2(eye_k.z - c.z, Vector2(eye_k.x - c.x, eye_k.y - c.y).length()) - atan2(-ahead.z, Vector2(ahead.x, ahead.y).length())
+		var lowest := atan(tan(half) * lerpf(CUE_BALL_LOW, CUE_BALL_STEEP, smoothstep(0.2, 0.5, pitch))) - under
+		ahead = ahead.rotated(Vector3(sin(yaw), -cos(yaw), 0), clampf(lowest, 0.0, atan(tan(half) * _lens()) - half))
 		if not addressing:
 			ahead = ahead.rotated(Vector3(0, 0, 1), look_yaw)
 		var low := Transform3D.IDENTITY.translated(kroot.to_global(eye_k)).looking_at(kroot.to_global(eye_k + ahead), Vector3.UP)

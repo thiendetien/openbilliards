@@ -13,7 +13,7 @@ const DEFAULTS := {
 	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)
 	"video/graphics": "auto",      # auto | low | medium | high
 	"video/auto_level": "",        # what "auto" settled on for this device
-	"video/aim_zoom": 1.4,         # × the size of the balls behind the cue (1 on phones/tablets, see read)
+	"video/aim_zoom": 1.4,         # × the size of the balls behind the cue (more on phones/tablets, see read)
 	"video/intro": true,           # the camera comes in from the stands before a match
 	"video/fps": false,
 	"video/max_fps": 0,            # 0 = the screen's own rate
@@ -49,7 +49,7 @@ static func read(key: String, missing: Variant = null) -> Variant:
 	if key == "control/style" and mobile():
 		d = "drag"   # on a touch screen letting go is the natural strike
 	if key == "video/aim_zoom" and mobile():
-		d = 1.0
+		d = 1.6      # a ball on a tablet then looks as large as on a real table, at 1.0 not two thirds of it
 	return _file().get_value(k[0], k[1], d)
 
 
