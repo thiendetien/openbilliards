@@ -1122,7 +1122,8 @@ var _mirrored_cloth := Color.BLACK
 const AIM_FOV := 30.0          # at EYE_BACK
 const EYE_BACK := 0.98
 const EYE_CLOSEST := 0.6
-const EYE_FARTHEST := 1.2       # standing up behind the shot, still over the butt of the cue
+const EYE_FARTHEST := 2.6       # stepped back behind the cue, with the whole shot in sight
+const LENS_GONE := 1.8          # from here on back the long lens of `aim_zoom` has eased off
 const ALONG := 0.20            # how much the far end grows when all the way in (0.08 went unseen)
 const STANDS := 7.5            # from the cue ball to the stands, about [m]
 const OVER_CUE := 0.030        # the eye stays this far above the cue [m]: lower and it cuts into the butt
@@ -1317,7 +1318,7 @@ func _let_go_of_tab() -> void:
 ## The lens makes up for the eye moving, as far as the stands go, all but a little: with
 ## the cue ball everything beyond it should come a touch nearer too.
 func _wider(back: float) -> float:
-	var near := (EYE_BACK - back) / (EYE_BACK - EYE_CLOSEST)
+	var near := maxf((EYE_BACK - back) / (EYE_BACK - EYE_CLOSEST), -0.58)
 	return (EYE_BACK + STANDS) / (back + STANDS) / (1.0 + ALONG * near)
 
 
@@ -1352,9 +1353,10 @@ func _standing() -> Transform3D:
 
 
 ## How much longer the lens is. With the ball in the hand on a touch screen a shorter one:
-## room to see where it goes, and the ball clear of the button below.
+## room to see where it goes, and the ball clear of the button below. Stepping back it eases off.
 func _lens() -> float:
-	return minf(aim_zoom, 1.2) if touch_ui and state == State.PLACE else aim_zoom
+	var long := minf(aim_zoom, 1.2) if touch_ui and state == State.PLACE else aim_zoom
+	return lerpf(long, minf(long, 1.0), smoothstep(EYE_BACK, LENS_GONE, aim_back))
 
 
 func _aim_fov() -> float:
@@ -1568,7 +1570,7 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 		# no finger moves dead straight: tilting the view must not nudge the aim
 		_finger_way = _finger_way * 0.8 + by.abs()
 		var along := _finger_way.x / maxf(_finger_way.x + _finger_way.y, 0.001)
-		phi -= by.x * 0.0025 * _finger_gain(by.length()) * aim_sens / aim_zoom * smoothstep(0.25, 0.5, along)
+		phi -= by.x * 0.0025 * _finger_gain(by.length()) * aim_sens / _lens() * smoothstep(0.25, 0.5, along)
 		_tilt_px += by.y * smoothstep(0.25, 0.5, 1.0 - along)
 		_tilt_now += absf(by.y)
 		_aim_changed()
@@ -1792,7 +1794,7 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		return
 	if state == State.AIM:
 		var k := 0.00025 if Input.is_key_pressed(KEY_SHIFT) else 0.0018
-		phi -= r.x * k * aim_sens / aim_zoom   # (as fast across the screen as ever)
+		phi -= r.x * k * aim_sens / _lens()   # (as fast across the screen as ever)
 		_aim_changed()
 	view_pitch = clamp(view_pitch + r.y * 0.003, 0.04, 1.45)
 
