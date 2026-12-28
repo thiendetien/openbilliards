@@ -574,8 +574,6 @@ func _build_hud() -> void:
 	# wanted (stacking balls, a new rack) is in the menu.
 	var left := _tools(frame, false)
 	left.add_child(IconButton.new("menu", "Menu", _pause))
-	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
-	left.add_child(view_btn)
 	replay_btn = IconButton.new("replay", "Xem lại", func(): replay.open())
 	left.add_child(replay_btn)
 	undo_btn = IconButton.new("undo", "Đánh lại", func(): undo())
@@ -639,7 +637,7 @@ func _build_hud() -> void:
 		elev_slider.custom_minimum_size = Vector2(90, 330 if UiKit.zoom < 1.2 else 265)   # below the scoreboard
 		_open_sheet(null)
 
-	# above the left tools: what the rules allow right now
+	# above the left tools: the view, over the menu, and what the rules allow right now
 	var calls := UiKit.hbox(10)
 	calls.visible = touch_ui
 	calls.theme = UiKit.theme()
@@ -655,6 +653,8 @@ func _build_hud() -> void:
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
+	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
+	calls.add_child(view_btn)
 	spot_btn = IconButton.new("spot", "Điểm chết", func(): marks.flip("spot"))
 	laser_btn = IconButton.new("laser", "Laser", func(): marks.flip("laser"))
 	for b: IconButton in [spot_btn, laser_btn]:
