@@ -137,8 +137,8 @@ Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài ki�
 
 **Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do và bài tập tính điểm, tắt sẵn): *điểm chết* là chấm
 nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`dead_spot` trong `coach.rs`) với
-áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. *Laser* là vạch đỏ giữa bi cái theo
-hướng cơ. PC: phím D, G. Bật điểm chết thì vòng bài tập đó không tính kỷ lục.
+áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. *Laser* là vạch đỏ cắt dọc
+chính viên bi đó, chĩa thẳng về lỗ. PC: phím D, G. Bật một trong hai thì vòng bài tập đó không tính kỷ lục.
 
 ## Thống kê
 

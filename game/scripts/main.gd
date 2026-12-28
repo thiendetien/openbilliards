@@ -1290,8 +1290,10 @@ func _keys_now() -> String:
 		if flow != null and flow.can_push():
 			lines.append("P: thôi đẩy bi" if flow.push else "P: gọi đẩy bi")
 		if marks.allowed():
-			lines.append("D: điểm chết" + (", N: đổi lỗ" if marks.spot_on else ""))
+			lines.append("D: điểm chết")
 			lines.append("G: tia laser")
+			if marks.spot_on or marks.laser_on:
+				lines.append("N: đổi lỗ")
 	lines.append("H: phím điều khiển")
 	return "\n".join(lines)
 

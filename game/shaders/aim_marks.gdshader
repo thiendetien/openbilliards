@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Bida Sim fork authors.
 //
-// aim_marks.gdshader — the marks of practice (aim_marks.gd): a laser line on the cue
+// aim_marks.gdshader — the marks of practice (aim_marks.gd): a laser line round the
 // ball, the sticker on the dead spot, a ring round the pocket meant.
 shader_type spatial;
 render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never;

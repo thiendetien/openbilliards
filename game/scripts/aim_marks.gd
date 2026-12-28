@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # aim_marks.gd — what practice may show and a match never does: the dead spot, a small
-# sticker where the ball has to be hit to drop, and a laser line down the middle of the
-# cue ball along the cue. The spot comes from the kernel (coach.rs, dead_spot).
+# sticker where the ball has to be hit to drop, and a laser line that cuts the same ball
+# in two, straight at the pocket. The spot comes from the kernel (coach.rs, dead_spot).
 class_name AimMarks
 extends Node3D
 
@@ -60,7 +60,7 @@ func _paint(what: int) -> ShaderMaterial:
 	return m
 
 
-## A band once round the ball in the upright plane of the cue; the shader gives it its width.
+## A band once round the ball, upright; the shader gives it its width.
 func _hoop(r: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -81,12 +81,11 @@ func flip(what: String) -> void:
 		return
 	GameSettings.write("practice/" + what, not GameSettings.read("practice/" + what))
 	refresh()
-	if what == "laser":
-		main._flash("Tia laser: " + ("bật" if laser_on else "tắt"))
-	elif not spot_on:
-		main._flash("Điểm chết: tắt")
+	var title: String = {"spot": "Điểm chết", "laser": "Tia laser"}[what]
+	if spot_on if what == "spot" else laser_on:
+		main._flash("%s: bật. %s để đổi lỗ" % [title, "Chạm vào lỗ" if main.touch_ui else "Bấm N"], 4.0)
 	else:
-		main._flash("Điểm chết: bật. " + ("Chạm vào lỗ" if main.touch_ui else "Bấm N") + " để đổi lỗ", 4.0)
+		main._flash(title + ": tắt")
 
 
 func refresh() -> void:
@@ -96,7 +95,7 @@ func refresh() -> void:
 
 ## A tap near a pocket: that is the one meant. True when it was used.
 func tap(at: Vector2) -> bool:
-	if not (spot_on and allowed()):
+	if not ((spot_on or laser_on) and allowed()):
 		return false
 	var best := 90.0
 	var k := -1
@@ -114,11 +113,11 @@ func tap(at: Vector2) -> bool:
 
 ## The keyboard goes round the pockets, and back to the easiest.
 func next_pocket() -> void:
-	if spot_on and allowed():
+	if (spot_on or laser_on) and allowed():
 		_pocket = _pocket + 1 if _pocket < _pockets.size() - 1 else -1
 		_picked = _pocket >= 0
 		if _pocket < 0:
-			main._flash("Điểm chết: lỗ dễ nhất")
+			main._flash("Lỗ dễ nhất")
 
 
 func _mouth(k: int) -> Vector3:
@@ -128,14 +127,10 @@ func _mouth(k: int) -> Vector3:
 
 func advance(delta: float) -> void:
 	var on: bool = allowed() and main.state == main.State.AIM and not main.ball_nodes.is_empty()
-	_line.visible = on and laser_on
-	if _line.visible:
-		_line.position = main.ball_nodes[0].position
-		_line.rotation.z = main.phi
-		_line.material_override.set_shader_parameter("half_width", maxf(LASER, LASER_SEEN * _tall(_line)))
+	_line.visible = false
 	_dot.visible = false
 	_ring.visible = false
-	if not (on and spot_on) or main._racked:
+	if not (on and (spot_on or laser_on)) or main._racked:
 		return
 	var s: PackedFloat64Array = main.sim.rest_samples()
 	if hash(s) != _table:      # the balls lie differently: a new shot
@@ -159,11 +154,17 @@ func advance(delta: float) -> void:
 		_picked = false
 	if _found.is_empty():
 		return
-	var way := Vector3(_found[0], _found[1], 0.0).normalized()
-	_dot.position = main.ball_nodes[_ball].position + way * (main.ball_r + 0.0005)
-	_dot.visible = true
-	_dot.basis = Basis(Vector3(-way.y, way.x, 0.0), Vector3(0, 0, 1), way).scaled_local(Vector3.ONE * clampf(SPOT_SEEN * _tall(_dot), SPOT, 0.006))
 	var p: Dictionary = _pockets[int(_found[2])]
+	var ball: Vector3 = main.ball_nodes[_ball].position
+	_line.visible = laser_on
+	_line.position = ball
+	_line.rotation.z = (Vector2(p["center"]["x"], p["center"]["y"]) - Vector2(ball.x, ball.y)).angle()
+	_line.material_override.set_shader_parameter("half_width", maxf(LASER, LASER_SEEN * _tall(_line)))
+	# (a hair beside that line: the cue ball drags the other a little along as it cuts it)
+	var way := Vector3(_found[0], _found[1], 0.0).normalized()
+	_dot.position = ball + way * (main.ball_r + 0.0005)
+	_dot.visible = spot_on
+	_dot.basis = Basis(Vector3(-way.y, way.x, 0.0), Vector3(0, 0, 1), way).scaled_local(Vector3.ONE * clampf(SPOT_SEEN * _tall(_dot), SPOT, 0.006))
 	_ring.position = Vector3(p["center"]["x"], p["center"]["y"], 0.047)
 	_ring.basis = Basis.from_scale(Vector3.ONE * (float(p["radius"]) + 0.012))
 	_ring.visible = true

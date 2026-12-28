@@ -195,7 +195,7 @@ func practice() -> void:
 	var aids := UiKit.hbox(48)     # (aim_marks.gd)
 	v.add_child(aids)
 	_choice(aids, "Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]])
-	_choice(aids, "Laser giữa bi cái", "practice/laser", [[false, "Tắt"], [true, "Bật"]])
+	_choice(aids, "Laser về lỗ", "practice/laser", [[false, "Tắt"], [true, "Bật"]])
 	v.add_child(_heading("Bài tập tính điểm"))
 	var grid := GridContainer.new()
 	grid.columns = 2

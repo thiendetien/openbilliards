@@ -104,8 +104,8 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 - Đóng gói: Tauri 2 cho PC, Android, iOS.
 - **Không có trợ giúp ngắm** trong game Godot (2026-12-23): bỏ hẳn tia ngắm, bi ma, đường bi chạy (B4 hủy),
   để chơi như ngoài đời và sau này chơi mạng không ai bật lên gian lận được. Đừng thêm lại.
-  Ngoại lệ do chủ dự án yêu cầu (2026-12-28), **chỉ trong Luyện tập**: chấm điểm chết trên bi và vạch laser
-  giữa bi cái (`game/scripts/aim_marks.gd`), tắt sẵn. Đấu máy, hai người, giải và 9 bi một mình vẫn không có gì.
+  Ngoại lệ do chủ dự án yêu cầu (2026-12-28), **chỉ trong Luyện tập**: chấm điểm chết và vạch laser
+  cắt bi mục tiêu về lỗ (`game/scripts/aim_marks.gd`), tắt sẵn. Đấu máy, hai người, giải và 9 bi một mình vẫn không có gì.
 
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng
