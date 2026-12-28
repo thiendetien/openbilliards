@@ -54,6 +54,10 @@ func _draw() -> void:
 		"replay":
 			_turn(c, ink, true)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -7), c + Vector2(8, 0), c + Vector2(-4, 7)]), ink)
+		"skip":      # on to the end
+			for x in [-17.0, -3.0]:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(x, -13), c + Vector2(x + 14, 0), c + Vector2(x, 13)]), ink)
+			_line(c + Vector2(16, -13), c + Vector2(16, 13), ink, 4.0)
 		"undo":
 			_turn(c, ink, false)
 		"place":

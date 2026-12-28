@@ -23,6 +23,7 @@ const KEYS := [
 		["Bi đang chạy", "rê ngang: nhìn quanh, dọc: nâng hạ góc nhìn"],
 		["Đặt bi cái", "giữ chuột phải và rê: xoay góc nhìn"],
 		["Lăn chuột", "phóng to, thu nhỏ"],
+		["Phím cách", "bi đang chạy: tua tới lúc dừng"],
 		["X", "xem lại cú vừa rồi"],
 		["C", "đổi màu nỉ"],
 		["Z", "đánh lại cú vừa rồi (đánh tự do)"],

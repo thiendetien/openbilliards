@@ -99,7 +99,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 - Hai ngón chỉ để zoom: tách ra để cúi sát bi, chụm lại để đứng lên (không tự nhảy ra toàn bàn, muốn xem thì bấm icon). Ở toàn bàn: phóng to đúng chỗ giữa hai ngón. Hai ngón không làm lệch hướng ngắm.
 - Đang đặt bi: chạm vào bi rồi kéo, bi đi theo ngón tay (kéo ra sát mép màn hình thì cảnh trôi theo); vuốt chỗ khác để đi quanh bi, vuốt dọc để cúi xuống hay nhìn từ trên.
 - Cây cơ ở mép phải: kéo xuống rồi thả là đánh, đẩy ngược lên hết rồi thả là bỏ. Dùng được khi ngón khác còn trên bàn. Đang đặt bi mà kéo cơ thì bi đứng luôn tại chỗ.
-- Icon dưới trái: menu, toàn bàn, xem lại, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
+- Icon dưới trái: menu (toàn bàn ở ngay trên nó), xem lại, tua, đánh lại; dưới phải: cơ, nâng cơ, điểm đánh (chạm để mở bảng lớn).
 
 Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ. Test thao tác: `godot --path game --script res://tests/touch_test.gd -- --device=ipad --mode=practice` (và `--device=iphone`).
 Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay (cửa sổ iPhone phóng giao diện 1,35 lần như máy thật, `UiKit.fit_phone`), lăn chuột thay chụm hai ngón, cài đặt lưu riêng.

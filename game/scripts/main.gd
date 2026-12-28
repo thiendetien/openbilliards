@@ -71,6 +71,8 @@ var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struc
 var _shot_theta := 0.0
 var replay_btn: IconButton
 var _past := []                # practice: how each shot of this rack was set up, for "Đánh lại"
+var helped := false            # practice: a shot taken again, or an aid shown: no record
+var _rush := 0.0               # "Tua": how many times faster the balls run
 var ui: GameUi
 var menu: GameMenu
 var hud_layer: CanvasLayer
@@ -165,6 +167,7 @@ var _before := {}            # when that was, and the aim, view and ball in hand
 const PINCH_MS := 300        # a second finger this soon after the first makes both a pinch
 var cam_at := Vector2.ZERO   # overhead: what the camera looks at (kernel frame), moved by two fingers
 var undo_btn: IconButton
+var skip_btn: IconButton
 var view_btn: IconButton
 var elev_btn: IconButton
 var face_btn: IconButton
@@ -576,6 +579,8 @@ func _build_hud() -> void:
 	left.add_child(IconButton.new("menu", "Menu", _pause))
 	replay_btn = IconButton.new("replay", "Xem lại", func(): replay.open())
 	left.add_child(replay_btn)
+	skip_btn = IconButton.new("skip", "Tua", skip)
+	left.add_child(skip_btn)
 	undo_btn = IconButton.new("undo", "Đánh lại", func(): undo())
 	left.add_child(undo_btn)
 	var right := _tools(frame, true)
@@ -919,6 +924,7 @@ func _fire(speed: float) -> void:
 	_swing = clampf(2.0 * _swing_from / speed, SWING_MIN, SWING_MAX) if _swing_from > 0.0 else 0.0
 	t = -_swing
 	_look_ahead()
+	_rush = 0.0
 	state = State.PLAYBACK
 	hand = Hand.NONE
 	sound.begin(sim.sound_cues())
@@ -953,6 +959,7 @@ func _process(delta: float) -> void:
 		if was < -0.004 and t > -0.004:
 			t = 0.0   # one picture with the tip on the ball
 		var s: PackedFloat64Array = sim.sample(maxf(t, 0.0))
+		t += delta * _rush
 		_apply_samples(s)
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
@@ -1005,6 +1012,7 @@ func _process(delta: float) -> void:
 	view_btn.visible = not reading
 	replay_btn.visible = not reading
 	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
+	skip_btn.visible = not reading
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.visible = state == State.AIM and marks.allowed()
 	spot_btn.set_pressed_no_signal(marks.spot_on)
@@ -1023,7 +1031,7 @@ func _process(delta: float) -> void:
 	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
-		_say("" if state == State.PLAYBACK else _mode_hint())
+		_say(("" if touch_ui or not can_skip() else "Phím cách: tua") if state == State.PLAYBACK else _mode_hint())
 		return
 	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
 	_say("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s" % [
@@ -1158,6 +1166,7 @@ const UP_AFTER := 0.35         # the hit itself is still seen from behind the cu
 const UP_WORTH := 1.5          # a shot shorter than this is not worth standing up for [s]
 const UP_TIME := 0.9
 const DOWN_TIME := 0.5
+const SKIP_TIME := 0.3         # "Tua": what is left of the shot goes by in this [s]
 const UP_PITCH := 0.48         # standing: looking down this steeply [rad]
 const UP_LOWEST := 0.2
 const UP_MARGIN := 1.05
@@ -1740,7 +1749,10 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_1, KEY_2, KEY_3:
 			choose_cue(CUE_NAMES.keys()[ev.keycode - KEY_1])
 		KEY_SPACE:
-			if shoot_style == "slider":
+			if state == State.PLAYBACK:
+				if not ev.echo:
+					skip()
+			elif shoot_style == "slider":
 				_fire(minf(power, _hardest()))
 		KEY_B:
 			_toggle_place()
@@ -2086,6 +2098,18 @@ func can_replay() -> bool:
 ## The computer has settled on its shot: show the tip offset and the cue angle.
 func show_ai_aim(shot: PackedFloat64Array) -> void:
 	spin_widget.set_spin(shot[6], shot[7])
+## Once the cue ball is away.
+func can_skip() -> bool:
+	return state == State.PLAYBACK and t > 0.0 and _rush == 0.0
+
+
+## "Tua": no waiting for the balls. They run on to where they stop in a blink, unheard.
+func skip() -> void:
+	if can_skip():
+		sound.stop()
+		_rush = maxf(sim.show_until() + 0.25 - t, 0.0) / SKIP_TIME + 1.0
+
+
 	tip_b = shot[7]
 	spin_widget.show_tip(tip_b, -1.0)
 	elev_deg = rad_to_deg(shot[5])
