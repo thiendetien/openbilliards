@@ -383,8 +383,8 @@ func pause(kind: String) -> void:
 	v.add_child(UiKit.primary("Chơi tiếp", go, 320))
 	for c in {
 		"free": [["Đánh lại cú vừa rồi", "undo"], ["Tự xếp bi", "_toggle_edit"], ["Xếp lại bi", "_rerack"], ["Bài tập", "pick_drill"]],
-		"solo": [["Bỏ ván này, xếp ván mới", "new_solo_rack"]],
-		"drill": [["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
+		"solo": [["Đánh lại cú vừa rồi", "undo"], ["Bỏ ván này, xếp ván mới", "new_solo_rack"]],
+		"drill": [["Đánh lại cú vừa rồi", "undo"], ["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))

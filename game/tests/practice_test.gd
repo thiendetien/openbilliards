@@ -112,8 +112,31 @@ func _init() -> void:
 	main.elev_slider.value = 60.0
 	check("against the rail the tip is at %.2f, cue raised: %.2f" % [up, main.tip_b], up > 0.5 and main.tip_b == 0.0)
 	main.elev_slider.value = 0.0
+	main.spin_widget.set_spin(0.0, -0.3)
+	check("a tip put low there raises the cue by itself: %.0f" % main._theta_deg(), is_equal_approx(main.tip_b, -0.3) and main._theta_deg() > 15.0)
+	main.spin_widget.set_spin(0.0, 0.0)
+	check("and left alone again the cue is level", main.tip_b == up and main._theta_deg() < 6.0)
 	main._fresh_rack()
 	main._begin_aim()
+
+	# 9 ball alone: run a shot on to its end, then take it back, score and all
+	main._play({"mode": "solo"})
+	main._toggle_place()
+	var lay: PackedFloat64Array = main.sim.rest_samples()
+	var score := str(main.flow.keep())
+	main._fire(6.0)
+	while main.t < 0.2:
+		await process_frame
+	var ends: float = main.sim.show_until()
+	main.skip()
+	var frames := 0
+	while main.state == main.State.PLAYBACK and frames < 2000:
+		frames += 1
+		await process_frame
+	check("skipped a shot of %.1f s in %d frames" % [ends, frames], main.state != main.State.PLAYBACK and main.shot_count > 0)
+	main.undo()
+	check("the shot alone is taken back", main.sim.rest_samples() == lay and str(main.flow.keep()) == score and main.helped)
+	main._play({"mode": "practice"})
 
 	# free placement
 	main._toggle_edit()

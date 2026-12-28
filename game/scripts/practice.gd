@@ -31,6 +31,7 @@ const DRILLS := [
 ]
 const ELL := [Vector2(-0.3, -0.1), Vector2(-0.3, 0.15), Vector2(-0.3, 0.4), Vector2(-0.3, 0.65),
 	Vector2(-0.05, 0.65), Vector2(0.2, 0.65), Vector2(0.42, 0.65)]
+const NO_RECORD := "Có đánh lại, điểm chết hay laser thì không tính kỷ lục"
 
 var main: Node3D
 var drill: Dictionary = {}      # {}: free practice
@@ -98,9 +99,27 @@ func start(id: String) -> void:
 	drill = find(id)
 	attempt = 0
 	points = 0
-	main.marks.used = false
+	main.helped = false
+	main._past.clear()
 	_next_try()
 	main.ui.announce(drill["name"], drill["about"], false, 6.0)
+
+
+## The score before a shot, and back to it ("Đánh lại"). A round may be waiting to go on.
+func keep() -> Dictionary:
+	return {"attempt": attempt, "points": points, "breaking": _breaking, "zone": _zone}
+
+
+func put_back(was: Dictionary) -> void:
+	if drill.is_empty():
+		return
+	_turn += 1
+	attempt = was["attempt"]
+	points = was["points"]
+	_breaking = was["breaking"]
+	_zone = was["zone"]
+	_draw_zone()
+	_show_score()
 
 
 ## The game waits while the player reads what is said about the shot.
@@ -295,11 +314,11 @@ func _end_try(gain: int, text: String) -> void:
 		return
 	var id: String = drill["id"]
 	var old := best(id)
-	var record: bool = points > old and not main.marks.used
+	var record: bool = points > old and not main.helped
 	if record:
 		GameSettings.write("drill/" + id, points)
 	main.ui.ask("%s: %d / %d" % [drill["name"], points, top_score(drill)],
-		"Kỷ lục mới!" if record else "Bật điểm chết hay laser thì không tính kỷ lục" if main.marks.used else "Kỷ lục: %d" % old, [
+		"Kỷ lục mới!" if record else NO_RECORD if main.helped else "Kỷ lục: %d" % old, [
 		["Làm lại", start.bind(id)],
 		["Bài khác", main.pick_drill],
 		["Về menu", main.go_home],

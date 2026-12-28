@@ -44,6 +44,20 @@ func start_rack() -> void:
 	_take(sim.rules_start(ruleset, breaker + 1))
 
 
+## Everything a shot can change, and back to it (practice: "Đánh lại").
+func keep() -> Dictionary:
+	return {"state": state, "score": score.duplicate(), "breaker": breaker, "visits": visits, "fouls": fouls}
+
+
+func put_back(was: Dictionary) -> void:
+	push = false
+	score = was["score"].duplicate()
+	breaker = was["breaker"]
+	visits = was["visits"]
+	fouls = was["fouls"]
+	_take(was["state"])
+
+
 func shooter() -> int:
 	return int(view.get("shooter", 1)) - 1
 

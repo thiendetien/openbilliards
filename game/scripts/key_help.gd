@@ -26,7 +26,7 @@ const KEYS := [
 		["Phím cách", "bi đang chạy: tua tới lúc dừng"],
 		["X", "xem lại cú vừa rồi"],
 		["C", "đổi màu nỉ"],
-		["Z", "đánh lại cú vừa rồi (đánh tự do)"],
+		["Z", "đánh lại cú vừa rồi (luyện tập)"],
 		["L", "tự xếp bi (đánh tự do)"],
 		["F", "xếp lại bi, làm lại bài tập"],
 		["D", "điểm chết trên bi (luyện tập)"],

@@ -653,13 +653,13 @@ func _build_hud() -> void:
 	calls.offset_top = -114
 	calls.offset_bottom = -114
 	frame.add_child(calls)
+	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
+	calls.add_child(view_btn)
 	hand_btn = IconButton.new("place", "Đặt bi", func(): _toggle_place())
 	calls.add_child(hand_btn)
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
-	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
-	calls.add_child(view_btn)
 	spot_btn = IconButton.new("spot", "Điểm chết", func(): marks.flip("spot"))
 	laser_btn = IconButton.new("laser", "Laser", func(): marks.flip("laser"))
 	for b: IconButton in [spot_btn, laser_btn]:
@@ -864,16 +864,16 @@ func _aim_changed() -> void:
 	spin_widget.show_tip(tip_b, at[0] if at[0] > low else -1.0)
 
 
-func _rerack() -> void:
-	if flow or state == State.PLAYBACK:
-		return
-	if not practice.drill.is_empty():
-		practice.start(practice.drill["id"])
 ## The player has said where the tip goes (a double tap on the ball takes that back).
 func tip_set() -> bool:
 	return spin_a != 0.0 or spin_b != 0.0
 
 
+func _rerack() -> void:
+	if flow or state == State.PLAYBACK:
+		return
+	if not practice.drill.is_empty():
+		practice.start(practice.drill["id"])
 		return
 	_fresh_rack()
 	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
@@ -905,8 +905,9 @@ func _fire(speed: float) -> void:
 		push_warning("shot rejected: " + err)
 		_say("Cú đánh bị từ chối: " + err)
 		return
-	if flow == null:
-		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked})
+	if marks.allowed():
+		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked,
+			"hand": hand, "score": flow.keep() if flow else practice.keep()})
 	shot_base.assign(ball_base)
 	_shot_center = ball_nodes[0].position
 	_shot_theta = theta
@@ -923,8 +924,8 @@ func _fire(speed: float) -> void:
 	_swing_from = pull if shoot_style == "drag" and not watching else 0.0
 	_swing = clampf(2.0 * _swing_from / speed, SWING_MIN, SWING_MAX) if _swing_from > 0.0 else 0.0
 	t = -_swing
-	_look_ahead()
 	_rush = 0.0
+	_look_ahead()
 	state = State.PLAYBACK
 	hand = Hand.NONE
 	sound.begin(sim.sound_cues())
@@ -958,8 +959,8 @@ func _process(delta: float) -> void:
 		t += minf(delta, 1.0 / 30.0) if t < 0.1 else delta   # a hitch must not swallow the hit
 		if was < -0.004 and t > -0.004:
 			t = 0.0   # one picture with the tip on the ball
-		var s: PackedFloat64Array = sim.sample(maxf(t, 0.0))
 		t += delta * _rush
+		var s: PackedFloat64Array = sim.sample(maxf(t, 0.0))
 		_apply_samples(s)
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
@@ -1002,17 +1003,17 @@ func _process(delta: float) -> void:
 	cam.h_offset = lerpf(cam.h_offset, 0.0, 1.0 - exp(-10.0 * delta))
 	marks.advance(delta)
 
-	var free: bool = flow == null and practice.drill.is_empty()
 	# greyed rather than gone, so the tools never change places under the thumb
-	undo_btn.visible = free
-	undo_btn.disabled = _past.is_empty() or state == State.EDIT
+	undo_btn.visible = marks.allowed()
+	undo_btn.disabled = not can_undo()
+	skip_btn.disabled = not can_skip()
 	replay_btn.disabled = not can_replay()
 	view_btn.disabled = state == State.EDIT
 	var reading := practice.reviewing()     # none of these does anything then
 	view_btn.visible = not reading
 	replay_btn.visible = not reading
-	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
 	skip_btn.visible = not reading
+	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.visible = state == State.AIM and marks.allowed()
 	spot_btn.set_pressed_no_signal(marks.spot_on)
@@ -1165,8 +1166,8 @@ const OVERVIEW := 3.45         # how far off the whole table is seen from [m]
 const UP_AFTER := 0.35         # the hit itself is still seen from behind the cue [s]
 const UP_WORTH := 1.5          # a shot shorter than this is not worth standing up for [s]
 const UP_TIME := 0.9
-const DOWN_TIME := 0.5
 const SKIP_TIME := 0.3         # "Tua": what is left of the shot goes by in this [s]
+const DOWN_TIME := 0.5
 const UP_PITCH := 0.48         # standing: looking down this steeply [rad]
 const UP_LOWEST := 0.2
 const UP_MARGIN := 1.05
@@ -1312,6 +1313,8 @@ func _keys_now() -> String:
 				lines.append("N: đổi lỗ")
 			if marks.why() != "":
 				lines.append(marks.why())
+		if can_undo():
+			lines.append("Z: đánh lại cú vừa rồi")
 	lines.append("H: phím điều khiển")
 	return "\n".join(lines)
 
@@ -2055,7 +2058,7 @@ func _resume() -> void:
 
 func _start_rack() -> void:
 	flow.start_rack()
-	marks.used = false
+	helped = false
 	if stats:
 		stats.start_rack()
 	_fresh_rack()
@@ -2095,9 +2098,6 @@ func can_replay() -> bool:
 	return not _stroking and state in [State.AIM, State.PLACE, State.WAIT] and sim.has_replay()
 
 
-## The computer has settled on its shot: show the tip offset and the cue angle.
-func show_ai_aim(shot: PackedFloat64Array) -> void:
-	spin_widget.set_spin(shot[6], shot[7])
 ## Once the cue ball is away.
 func can_skip() -> bool:
 	return state == State.PLAYBACK and t > 0.0 and _rush == 0.0
@@ -2110,6 +2110,9 @@ func skip() -> void:
 		_rush = maxf(sim.show_until() + 0.25 - t, 0.0) / SKIP_TIME + 1.0
 
 
+## The computer has settled on its shot: show the tip offset and the cue angle.
+func show_ai_aim(shot: PackedFloat64Array) -> void:
+	spin_widget.set_spin(shot[6], shot[7])
 	tip_b = shot[7]
 	spin_widget.show_tip(tip_b, -1.0)
 	elev_deg = rad_to_deg(shot[5])
@@ -2210,7 +2213,7 @@ func _solo_next(r: Dictionary) -> void:
 
 func _solo_record(cleared: bool) -> bool:
 	var best: int = GameSettings.read("solo/best")
-	if not cleared or marks.used or (best > 0 and flow.visits >= best):
+	if not cleared or helped or (best > 0 and flow.visits >= best):
 		return false
 	GameSettings.write("solo/best", flow.visits)
 	return true
@@ -2224,11 +2227,14 @@ func _solo_over(cleared: bool, record: bool) -> void:
 	var line := "%d lỗi trong ván" % flow.fouls if flow.fouls > 0 else "Không phạm lỗi nào"
 	if record:
 		line += "\nKỷ lục mới"
-	elif cleared and marks.used:
-		line += "\nBật điểm chết hay laser thì không tính kỷ lục"
+	elif cleared and helped:
+		line += "\n" + Practice.NO_RECORD
 	elif best > 0:
 		line += "\nKỷ lục: %d lượt" % best
-	ui.ask(title, line, [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]])
+	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]]
+	if not cleared:
+		choices.insert(1, ["Đánh lại cú vừa rồi", undo])
+	ui.ask(title, line, choices)
 
 
 ## From the pause menu: leave this rack as it is.
@@ -2342,9 +2348,14 @@ func pick_drill() -> void:
 		menu.practice()
 
 
-## Free practice: the table, the aim and the tip as they were before the last shot.
+func can_undo() -> bool:
+	return marks.allowed() and not _past.is_empty() and not _stroking and not ui.dialog_open() \
+		and state in [State.AIM, State.PLACE, State.PLAYBACK, State.WAIT]
+
+
+## Practice: the table, the aim, the tip and the score as they were before the last shot.
 func undo() -> void:
-	if flow or not practice.drill.is_empty() or _past.is_empty() or not state in [State.AIM, State.PLACE, State.PLAYBACK]:
+	if not can_undo():
 		return
 	if state == State.PLAYBACK:   # no need to wait for the balls
 		sound.stop()
@@ -2362,7 +2373,14 @@ func undo() -> void:
 	_take_cue(was["cue"])
 	spin_widget.set_spin(was["a"], was["b"])
 	elev_slider.value = was["elev"]
-	hand = Hand.ANYWHERE
+	hand = was["hand"]
+	if flow:
+		flow.put_back(was["score"])
+		ui.board.queue_redraw()
+	else:
+		practice.put_back(was["score"])
+	helped = true
+	ui.hush()
 	_begin_aim()
 	_flash("Đánh lại cú vừa rồi")
 
