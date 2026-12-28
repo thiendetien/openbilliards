@@ -16,6 +16,7 @@ const NEAR := 2.6              # aimed this close past a ball [R] it is the one 
 
 var spot_on := false
 var laser_on := false
+var used := false              # something was shown since this was last cleared: no record
 var main: Node3D
 var _line := MeshInstance3D.new()
 var _dot := MeshInstance3D.new()
@@ -71,8 +72,9 @@ func _hoop(r: float) -> ArrayMesh:
 	return st.commit()
 
 
+## Whatever is under "Luyện tập" in the menu, 9 ball alone too; not the lessons, never a match.
 func allowed() -> bool:
-	return main.flow == null and main.practice == main.drills
+	return main.practice == main.drills and (main.flow == null or main.flow.solo)
 
 
 func flip(what: String) -> void:
@@ -180,6 +182,7 @@ func advance(delta: float) -> void:
 	_ring.position = Vector3(p["center"]["x"], p["center"]["y"], 0.047)
 	_ring.basis = Basis.from_scale(Vector3.ONE * (float(p["radius"]) + 0.012))
 	_ring.visible = true
+	used = true
 
 
 ## How much of the world the picture shows from top to bottom, as far off as `n` [m].

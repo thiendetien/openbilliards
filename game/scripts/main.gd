@@ -2037,6 +2037,7 @@ func _resume() -> void:
 
 func _start_rack() -> void:
 	flow.start_rack()
+	marks.used = false
 	if stats:
 		stats.start_rack()
 	_fresh_rack()
@@ -2179,7 +2180,7 @@ func _solo_next(r: Dictionary) -> void:
 
 func _solo_record(cleared: bool) -> bool:
 	var best: int = GameSettings.read("solo/best")
-	if not cleared or (best > 0 and flow.visits >= best):
+	if not cleared or marks.used or (best > 0 and flow.visits >= best):
 		return false
 	GameSettings.write("solo/best", flow.visits)
 	return true
@@ -2193,6 +2194,8 @@ func _solo_over(cleared: bool, record: bool) -> void:
 	var line := "%d lỗi trong ván" % flow.fouls if flow.fouls > 0 else "Không phạm lỗi nào"
 	if record:
 		line += "\nKỷ lục mới"
+	elif cleared and marks.used:
+		line += "\nBật điểm chết hay laser thì không tính kỷ lục"
 	elif best > 0:
 		line += "\nKỷ lục: %d lượt" % best
 	ui.ask(title, line, [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]])
