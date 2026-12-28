@@ -192,6 +192,10 @@ func practice() -> void:
 	alone.add_child(_line("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "%d lượt" % rec_solo if rec_solo > 0 else "",
 		UiKit.GOLD, func(): choose_table({"mode": "solo"}, practice), 480, 92))
 	_rack_row(v)
+	var aids := UiKit.hbox(48)     # (aim_marks.gd)
+	v.add_child(aids)
+	_choice(aids, "Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]])
+	_choice(aids, "Laser giữa bi cái", "practice/laser", [[false, "Tắt"], [true, "Bật"]])
 	v.add_child(_heading("Bài tập tính điểm"))
 	var grid := GridContainer.new()
 	grid.columns = 2

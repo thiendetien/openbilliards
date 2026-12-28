@@ -22,6 +22,8 @@ const DEFAULTS := {
 	"table/hall": "studio",        # studio: studio.gd | red: red_arena.gd | blue: arena_room.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
+	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball
+	"practice/laser": false,       # and the line down the middle of the cue ball
 	"coach/done": [],              # lessons of Thầy AI gone through
 	"solo/best": 0,                # fewest visits to clear a rack alone; 0: none cleared yet
 	"match/race": 5,

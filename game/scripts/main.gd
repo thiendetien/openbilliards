@@ -62,6 +62,7 @@ var flow: MatchFlow            # the match being played; null: free practice
 var ai: AiPlayer
 var watching := false          # the computer is at the table
 var practice: Practice
+var marks: AimMarks
 var editor: LayoutEditor
 var replay: Replay
 var in_cup := false   # this match belongs to the cup under way (cup.gd)
@@ -169,6 +170,8 @@ var elev_btn: IconButton
 var face_btn: IconButton
 var elev_sheet: Control
 var placed_btn: Button
+var spot_btn: IconButton         # practice only (aim_marks.gd)
+var laser_btn: IconButton
 var args := {}
 var shot_count := 0
 
@@ -549,6 +552,8 @@ func _build_hud() -> void:
 	coach = Coach.new(self)
 	add_child(coach)
 	practice = drills
+	marks = AimMarks.new(self)
+	kroot.add_child(marks)
 	editor = LayoutEditor.new(self)
 	editor.done.connect(func(): _toggle_edit())
 	layer.add_child(editor)
@@ -650,6 +655,11 @@ func _build_hud() -> void:
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
 	calls.add_child(push_btn)
+	spot_btn = IconButton.new("spot", "Điểm chết", func(): marks.flip("spot"))
+	laser_btn = IconButton.new("laser", "Laser", func(): marks.flip("laser"))
+	for b: IconButton in [spot_btn, laser_btn]:
+		b.toggle_mode = true
+		calls.add_child(b)
 	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 240 if UiKit.zoom < 1.2 else 200)
 	placed_btn.theme = UiKit.theme()
 	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -758,6 +768,7 @@ func _apply_settings() -> void:
 	GameSettings.apply_graphics(get_viewport(), env, lamp)
 	aim_sens = GameSettings.read("control/aim")
 	aim_zoom = GameSettings.read("video/aim_zoom")
+	marks.refresh()
 	stroke_pad.sensitivity = GameSettings.read("control/stroke")
 	shoot_style = GameSettings.read("control/style")
 	stroke_pad.release_fires = shoot_style == "drag"
@@ -975,6 +986,7 @@ func _process(delta: float) -> void:
 		lens = seen[2]
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, 0.0, 1.0 - exp(-10.0 * delta))
+	marks.advance(delta)
 
 	var free: bool = flow == null and practice.drill.is_empty()
 	# greyed rather than gone, so the tools never change places under the thumb
@@ -986,6 +998,10 @@ func _process(delta: float) -> void:
 	view_btn.visible = not reading
 	replay_btn.visible = not reading
 	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
+	for b: IconButton in [spot_btn, laser_btn]:
+		b.visible = state == State.AIM and marks.allowed()
+	spot_btn.set_pressed_no_signal(marks.spot_on)
+	laser_btn.set_pressed_no_signal(marks.laser_on)
 	placed_btn.visible = touch_ui and state == State.PLACE and not practice.placing()
 	var mine := not watching and state in [State.AIM, State.PLACE]
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
@@ -1273,6 +1289,9 @@ func _keys_now() -> String:
 			lines.append("B: đặt lại bi cái")
 		if flow != null and flow.can_push():
 			lines.append("P: thôi đẩy bi" if flow.push else "P: gọi đẩy bi")
+		if marks.allowed():
+			lines.append("D: điểm chết" + (", N: đổi lỗ" if marks.spot_on else ""))
+			lines.append("G: tia laser")
 	lines.append("H: phím điều khiển")
 	return "\n".join(lines)
 
@@ -1525,7 +1544,9 @@ func _finger_up(index: int, dropped := false) -> void:
 	var at: Vector2 = _fingers[index]
 	_fingers.erase(index)
 	if _fingers.is_empty():
-		if not (_pinched or _swiped or dropped or aim_view or watching or menu.is_open() or stroke_pad.is_active()):
+		if not (_pinched or _swiped or dropped or menu.is_open() or stroke_pad.is_active()) and state == State.AIM and marks.tap(at):
+			pass
+		elif not (_pinched or _swiped or dropped or aim_view or watching or menu.is_open() or stroke_pad.is_active()):
 			if state == State.AIM:   # a tap on the whole table: aim there, or put the ball there
 				_aim_at(at)
 			elif state == State.PLACE:
@@ -1715,6 +1736,12 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_P:
 			if state == State.AIM:
 				_toggle_push()
+		KEY_D:
+			marks.flip("spot")
+		KEY_G:
+			marks.flip("laser")
+		KEY_N:
+			marks.next_pocket()
 		KEY_X:
 			replay.open()
 		KEY_Z:

@@ -37,6 +37,7 @@ var drill: Dictionary = {}      # {}: free practice
 var attempt := 0
 var points := 0
 var _breaking := false
+var _aided := false             # the dead spot was shown: no record this round
 var _zone := {}                 # {at: Vector2, r: float}
 var _turn := 0                  # tells a late timer that the drill has moved on
 var _ring: MeshInstance3D
@@ -98,6 +99,7 @@ func start(id: String) -> void:
 	drill = find(id)
 	attempt = 0
 	points = 0
+	_aided = false
 	_next_try()
 	main.ui.announce(drill["name"], drill["about"], false, 6.0)
 
@@ -228,6 +230,7 @@ func _up() -> Array:
 # ---- judging ------------------------------------------------------------------
 ## The shot has run out; `first` is the ball the cue ball met first.
 func judge(first: int) -> void:
+	_aided = _aided or main.marks.spot_on
 	var before := _up()
 	main.sim.commit_shot()
 	var left := _up()
@@ -294,10 +297,11 @@ func _end_try(gain: int, text: String) -> void:
 		return
 	var id: String = drill["id"]
 	var old := best(id)
-	if points > old:
+	var record := points > old and not _aided
+	if record:
 		GameSettings.write("drill/" + id, points)
 	main.ui.ask("%s: %d / %d" % [drill["name"], points, top_score(drill)],
-		"Kỷ lục mới!" if points > old else "Kỷ lục: %d" % old, [
+		"Kỷ lục mới!" if record else "Bật điểm chết thì không tính kỷ lục" if _aided else "Kỷ lục: %d" % old, [
 		["Làm lại", start.bind(id)],
 		["Bài khác", main.pick_drill],
 		["Về menu", main.go_home],

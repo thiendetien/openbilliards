@@ -135,6 +135,11 @@ lục ít lượt nhất. `MatchFlow.solo` trả lượt về cho người chơi
 Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
 `practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
 
+**Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do và bài tập tính điểm, tắt sẵn): *điểm chết* là chấm
+nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`dead_spot` trong `coach.rs`) với
+áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. *Laser* là vạch đỏ giữa bi cái theo
+hướng cơ. PC: phím D, G. Bật điểm chết thì vòng bài tập đó không tính kỷ lục.
+
 ## Thống kê
 
 `scripts/stats.gd`, chỉ tính các trận đấu với máy (hai người chơi và luyện tập không tính),

@@ -1,0 +1,198 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# aim_marks.gd — what practice may show and a match never does: the dead spot, a small
+# sticker where the ball has to be hit to drop, and a laser line down the middle of the
+# cue ball along the cue. The spot comes from the kernel (coach.rs, dead_spot).
+class_name AimMarks
+extends Node3D
+
+const RED := Color(1.0, 0.07, 0.05)
+const SPOT := 0.0021           # radius of the sticker with its rim [m]
+const SPOT_SEEN := 0.0028      # but never less than this share of the picture's height
+const LASER := 0.00035         # half the width of the line [m]
+const LASER_SEEN := 0.0010
+const SETTLE := 0.12           # the kernel is asked once the aim has been this long on one ball [s]
+const NEAR := 2.6              # aimed this close past a ball [R] it is the one meant
+
+var spot_on := false
+var laser_on := false
+var main: Node3D
+var _line := MeshInstance3D.new()
+var _dot := MeshInstance3D.new()
+var _ring := MeshInstance3D.new()
+var _pockets: Array = []
+var _pocket := -1              # the one tapped, till the balls move; -1: the easiest
+var _picked := false           # tell the player if it cannot be done
+var _ball := -1
+var _table := 0
+var _asked := 0
+var _since := 0.0
+var _known := true
+var _found := PackedFloat64Array()     # from the ball to the cue ball as they touch, and the pocket
+
+
+func _init(p_main: Node3D) -> void:
+	main = p_main
+
+
+func _ready() -> void:
+	for m: MeshInstance3D in [_line, _dot, _ring]:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.visible = false
+		add_child(m)
+	_pockets = JSON.parse_string(main.sim.table_json())["pockets"]
+	_line.mesh = _hoop(main.ball_r + 0.0003)
+	_line.material_override = _paint(0)
+	var sticker := QuadMesh.new()
+	sticker.size = Vector2(2.0, 2.0)
+	_dot.mesh = sticker
+	_dot.material_override = _paint(1)
+	_ring.mesh = sticker
+	_ring.material_override = _paint(2)
+	_ring.material_override.render_priority = 1
+
+
+func _paint(what: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/aim_marks.gdshader")
+	m.set_shader_parameter("what", what)
+	m.set_shader_parameter("red", RED)
+	return m
+
+
+## A band once round the ball in the upright plane of the cue; the shader gives it its width.
+func _hoop(r: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for k in 65:
+		var a := k * TAU / 64.0
+		for side: float in [-1.0, 1.0]:
+			st.set_uv(Vector2(side, 0.0))
+			st.add_vertex(Vector3(cos(a) * r, side * 0.001, sin(a) * r))
+	return st.commit()
+
+
+func allowed() -> bool:
+	return main.flow == null and main.practice == main.drills
+
+
+func flip(what: String) -> void:
+	if not allowed():
+		return
+	GameSettings.write("practice/" + what, not GameSettings.read("practice/" + what))
+	refresh()
+	if what == "laser":
+		main._flash("Tia laser: " + ("bật" if laser_on else "tắt"))
+	elif not spot_on:
+		main._flash("Điểm chết: tắt")
+	else:
+		main._flash("Điểm chết: bật. " + ("Chạm vào lỗ" if main.touch_ui else "Bấm N") + " để đổi lỗ", 4.0)
+
+
+func refresh() -> void:
+	spot_on = GameSettings.read("practice/spot")
+	laser_on = GameSettings.read("practice/laser")
+
+
+## A tap near a pocket: that is the one meant. True when it was used.
+func tap(at: Vector2) -> bool:
+	if not (spot_on and allowed()):
+		return false
+	var best := 90.0
+	var k := -1
+	for i in _pockets.size():
+		var p := _mouth(i)
+		if not main.cam.is_position_behind(p) and main.cam.unproject_position(p).distance_to(at) < best:
+			best = main.cam.unproject_position(p).distance_to(at)
+			k = i
+	if k < 0:
+		return false
+	_pocket = k
+	_picked = true
+	return true
+
+
+## The keyboard goes round the pockets, and back to the easiest.
+func next_pocket() -> void:
+	if spot_on and allowed():
+		_pocket = _pocket + 1 if _pocket < _pockets.size() - 1 else -1
+		_picked = _pocket >= 0
+		if _pocket < 0:
+			main._flash("Điểm chết: lỗ dễ nhất")
+
+
+func _mouth(k: int) -> Vector3:
+	var c: Dictionary = _pockets[k]["center"]
+	return main.kroot.to_global(Vector3(c["x"], c["y"], 0.02))
+
+
+func advance(delta: float) -> void:
+	var on: bool = allowed() and main.state == main.State.AIM and not main.ball_nodes.is_empty()
+	_line.visible = on and laser_on
+	if _line.visible:
+		_line.position = main.ball_nodes[0].position
+		_line.rotation.z = main.phi
+		_line.material_override.set_shader_parameter("half_width", maxf(LASER, LASER_SEEN * _tall(_line)))
+	_dot.visible = false
+	_ring.visible = false
+	if not (on and spot_on) or main._racked:
+		return
+	var s: PackedFloat64Array = main.sim.rest_samples()
+	if hash(s) != _table:      # the balls lie differently: a new shot
+		_table = hash(s)
+		_pocket = -1
+	_ball = _aimed_at(s)
+	if _ball < 0:
+		return
+	var ask := hash([_table, _ball, _pocket, main.spin_a, main.spin_b, main.elev_deg, main.cue_id])
+	if ask != _asked:
+		_asked = ask
+		_since = 0.0
+		_known = false
+		_found = PackedFloat64Array()
+	_since += delta
+	if not _known and _since > SETTLE:
+		_known = true
+		_found = main.sim.dead_spot(main.ball_ids[_ball], _pocket, main.spin_a, main.spin_b, main.elev_deg)
+		if _found.is_empty() and _picked:
+			main._flash("Bi %d không vào thẳng lỗ đó được" % main.ball_ids[_ball])
+		_picked = false
+	if _found.is_empty():
+		return
+	var way := Vector3(_found[0], _found[1], 0.0).normalized()
+	_dot.position = main.ball_nodes[_ball].position + way * (main.ball_r + 0.0005)
+	_dot.visible = true
+	_dot.basis = Basis(Vector3(-way.y, way.x, 0.0), Vector3(0, 0, 1), way).scaled_local(Vector3.ONE * clampf(SPOT_SEEN * _tall(_dot), SPOT, 0.006))
+	var p: Dictionary = _pockets[int(_found[2])]
+	_ring.position = Vector3(p["center"]["x"], p["center"]["y"], 0.047)
+	_ring.basis = Basis.from_scale(Vector3.ONE * (float(p["radius"]) + 0.012))
+	_ring.visible = true
+
+
+## How much of the world the picture shows from top to bottom, as far off as `n` [m].
+func _tall(n: Node3D) -> float:
+	return 2.0 * main.cam.global_position.distance_to(n.global_position) * tan(deg_to_rad(main.cam.fov) * 0.5)
+
+
+## Index of the ball the cue points at: the first one on its way, else the nearest beside it.
+func _aimed_at(s: PackedFloat64Array) -> int:
+	var from := Vector2(s[0], s[1])
+	var way := Vector2.from_angle(main.phi)
+	var hit := -1
+	var hit_at := INF
+	var by := -1
+	var by_at := 0.5           # [rad]
+	for i in range(1, main.ball_ids.size()):
+		if s[i * 8 + 7] == 4.0:
+			continue
+		var to := Vector2(s[i * 8], s[i * 8 + 1]) - from
+		var along := to.dot(way)
+		if along <= 0.0:
+			continue
+		if absf(to.cross(way)) < NEAR * main.ball_r and along < hit_at:
+			hit = i
+			hit_at = along
+		if absf(way.angle_to(to)) < by_at:
+			by = i
+			by_at = absf(way.angle_to(to))
+	return hit if hit >= 0 else by

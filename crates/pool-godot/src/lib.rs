@@ -500,6 +500,16 @@ impl PoolSim {
         GString::from(coach::plan(&table, ball as u8, want).to_string().as_str())
     }
 
+    /// Where `ball` has to be hit for pocket `pocket` (-1: the easiest), coach.rs: `[x, y, pocket]`,
+    /// x and y from its middle to the cue ball's as they touch. Empty: it does not go in.
+    #[func]
+    fn dead_spot(&self, ball: i64, pocket: i64, a: f64, b: f64, raised: f64) -> PackedFloat64Array {
+        let spot = self.lesson(0.0, 0.0).and_then(|(table, _)| {
+            coach::dead_spot(&table, ball as u8, usize::try_from(pocket).ok(), a, b, raised)
+        });
+        spot.map_or_else(PackedFloat64Array::new, |((x, y), k)| PackedFloat64Array::from([x, y, k as f64].as_slice()))
+    }
+
     /// The same for a break that sends `ball` into the side pocket at (x, y), about `cut`
     /// radians off full. `played`: judge the last shot (before commit_shot).
     #[func]

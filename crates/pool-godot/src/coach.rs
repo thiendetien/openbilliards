@@ -138,14 +138,13 @@ impl Table<'_> {
             .unwrap_or(want)
     }
 
-    /// Turn the stroke `s` until the ball goes for pocket `k`, then feel for both ends of
-    /// the aims that pot it.
-    fn window(&self, mut s: ShotParams, ball: (u8, P), k: usize, clean: bool) -> Option<Window> {
+    /// Turn the stroke `s` until the ball goes for the middle of pocket `k`. Also: how
+    /// much the aim turns for each radian the ball's way turns.
+    fn turn(&self, mut s: ShotParams, ball: (u8, P), k: usize) -> Option<(ShotParams, f64)> {
         let r = self.before.balls[0].params.r;
         let c = self.before.table.pockets[k].center;
         let dir = angle(sub((c.x, c.y), ball.1));
         let run = sub(along(ball.1, dir, -2.0 * r), cue_of(&balls(self.before))?);
-        // how much the aim turns for each radian the ball's way turns
         let lead = 2.0 * r * wrap(angle(run) - dir).cos() / len(run).max(0.03);
         s.phi = angle(run);
         for _ in 0..4 {
@@ -155,6 +154,13 @@ impl Table<'_> {
             }
             s.phi += (off * lead).clamp(-0.06, 0.06);
         }
+        Some((s, lead))
+    }
+
+    /// The aims round there that pot it: feel for both ends of them.
+    fn window(&self, s: ShotParams, ball: (u8, P), k: usize, clean: bool) -> Option<Window> {
+        let (s, lead) = self.turn(s, ball, k)?;
+        let c = self.before.table.pockets[k].center;
         let step = 0.004 / len(sub((c.x, c.y), ball.1)).max(0.12) * lead;
         let hit = |i: i32| self.pots(&ShotParams { phi: s.phi + f64::from(i) * step, ..s }, ball.0, k, clean);
         let start = (0..14).flat_map(|i| [i, -i]).find(|&i| hit(i))?;
@@ -201,6 +207,32 @@ pub fn plan(table: &Table, ball: u8, want: usize) -> Value {
         Some(rec) => judge(table, &s, &rec, ball, want, false),
         None => json!({ "fault": "lost" }),
     }
+}
+
+/// The dead spot: where `ball` has to be hit to drop into pocket `want`, or into the easiest
+/// one. From its middle to that of the cue ball as they touch, and the pocket. Throw is in it,
+/// for a plain stroke with the tip at (`a`, `b`) and the cue raised to `raised` degrees.
+pub fn dead_spot(table: &Table, ball: u8, want: Option<usize>, a: f64, b: f64, raised: f64) -> Option<(P, usize)> {
+    let bs = balls(table.before);
+    let cue = cue_of(&bs)?;
+    let at = *bs.iter().find(|x| x.0 == ball)?;
+    let mut on: Vec<(f64, usize)> = (0..table.before.table.pockets.len())
+        .filter(|&k| want.is_none_or(|w| w == k))
+        .map(|k| (ease(table.before, &bs, cue, at, k, 0.008), k))
+        .filter(|x| x.0 > 0.0)
+        .collect();
+    on.sort_by(|x, y| y.0.total_cmp(&x.0));
+    on.into_iter().find_map(|(_, k)| {
+        let phi = angle(sub(at.1, cue));
+        let (b, need) = table.cue.address(table.before, phi, a, b, raised)?;
+        let s = ShotParams { v0: PLAIN, phi, theta: need.max(raised).to_radians(), a, b, seed: 0 };
+        let (mut s, _) = table.turn(s, at, k)?;
+        if !table.pots(&s, ball, k, false) {   // past a jaw or along a rail: not at the middle of the pocket
+            s.phi = table.window(s, at, k, false)?.middle();
+        }
+        let hit = contact(&table.play(&s)?, ball)?;
+        Some((sub(hit.cue, hit.ball), k))
+    })
 }
 
 /// `guess`: the ball may have been meant for another pocket than `want`.

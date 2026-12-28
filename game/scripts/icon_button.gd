@@ -65,6 +65,12 @@ func _draw() -> void:
 			draw_circle(c + Vector2(-10, 0), 9.0, ink, true, -1, true)
 			_line(c + Vector2(4, 0), c + Vector2(15, 0), ink, 4.0)
 			_head(c + Vector2(22, 0), Vector2.RIGHT, ink)
+		"spot":      # a ball with the dead spot on it
+			draw_arc(c, 17.0, 0.0, TAU, 40, ink, 3.0, true)
+			draw_circle(c + Vector2(7, 3), 4.0, Color("d8261c"), true, -1, true)
+		"laser":     # a ball cut by a line
+			draw_arc(c, 17.0, 0.0, TAU, 40, ink, 3.0, true)
+			_line(c + Vector2(0, -22), c + Vector2(0, 22), Color("d8261c"), 3.0)
 		"stick":
 			var a := c + Vector2(-20, 15)
 			var b := c + Vector2(20, -15)
