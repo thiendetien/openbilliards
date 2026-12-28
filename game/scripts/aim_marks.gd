@@ -12,7 +12,6 @@ const SPOT_SEEN := 0.0028      # but never less than this share of the picture's
 const LASER := 0.00035         # half the width of the line [m]
 const LASER_SEEN := 0.0010
 const SETTLE := 0.12           # the kernel is asked once the aim has been this long on one ball [s]
-const NEAR := 2.6              # aimed this close past a ball [R] it is the one meant
 
 var spot_on := false
 var laser_on := false
@@ -192,7 +191,8 @@ func _tall(n: Node3D) -> float:
 	return 2.0 * main.cam.global_position.distance_to(n.global_position) * tan(deg_to_rad(main.cam.fov) * 0.5)
 
 
-## Index of the ball the cue points at: the first one on its way, else the nearest beside it.
+## Index of the ball the cue points at: the first one the cue ball would run into, else the one
+## least beside the aim. (A ball next to the cue ball that it only just clears is not meant.)
 func _aimed_at(s: PackedFloat64Array) -> int:
 	var from := Vector2(s[0], s[1])
 	var way := Vector2.from_angle(main.phi)
@@ -207,7 +207,7 @@ func _aimed_at(s: PackedFloat64Array) -> int:
 		var along := to.dot(way)
 		if along <= 0.0:
 			continue
-		if absf(to.cross(way)) < NEAR * main.ball_r and along < hit_at:
+		if absf(to.cross(way)) < 2.0 * main.ball_r and along < hit_at:
 			hit = i
 			hit_at = along
 		if absf(way.angle_to(to)) < by_at:
