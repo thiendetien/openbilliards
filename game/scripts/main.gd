@@ -1276,7 +1276,7 @@ func _mode_hint() -> String:
 	if not aim_view:
 		return "Chạm lên bàn để ngắm, vuốt để xoay" if touch_ui else "Tab: về góc cơ"
 	if touch_ui:
-		return ""
+		return marks.why()
 	return _keys_now()
 
 
@@ -1294,6 +1294,8 @@ func _keys_now() -> String:
 			lines.append("G: tia laser")
 			if marks.spot_on or marks.laser_on:
 				lines.append("N: đổi lỗ")
+			if marks.why() != "":
+				lines.append(marks.why())
 	lines.append("H: phím điều khiển")
 	return "\n".join(lines)
 

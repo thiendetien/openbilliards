@@ -22,7 +22,6 @@ var _dot := MeshInstance3D.new()
 var _ring := MeshInstance3D.new()
 var _pockets: Array = []
 var _pocket := -1              # the one tapped, till the balls move; -1: the easiest
-var _picked := false           # tell the player if it cannot be done
 var _ball := -1
 var _table := 0
 var _asked := 0
@@ -83,7 +82,10 @@ func flip(what: String) -> void:
 	refresh()
 	var title: String = {"spot": "Điểm chết", "laser": "Tia laser"}[what]
 	if spot_on if what == "spot" else laser_on:
-		main._flash("%s: bật. %s để đổi lỗ" % [title, "Chạm vào lỗ" if main.touch_ui else "Bấm N"], 4.0)
+		if main._racked:
+			main._flash("%s: bật. %s" % [title, why()], 5.0)
+		else:
+			main._flash("%s: bật. %s để đổi lỗ" % [title, "Chạm vào lỗ" if main.touch_ui else "Bấm N"], 4.0)
 	else:
 		main._flash(title + ": tắt")
 
@@ -91,6 +93,21 @@ func flip(what: String) -> void:
 func refresh() -> void:
 	spot_on = GameSettings.read("practice/spot")
 	laser_on = GameSettings.read("practice/laser")
+
+
+## Why there is nothing to see although it is switched on; "" when there is, or it is off.
+func why() -> String:
+	if not (allowed() and (spot_on or laser_on)) or main.state != main.State.AIM:
+		return ""
+	if not main.sim.has_method("dead_spot"):     # scripts of today with a kernel of yesterday
+		return "Lõi game là bản cũ: chạy lại build-native.sh rồi xuất lại"
+	if main._racked:
+		return "Phá bi hoặc tự xếp bi đã, bi tản ra mới có điểm chết"
+	if _ball < 0:
+		return "Chĩa cơ về phía một viên bi"
+	if _known and _found.is_empty():
+		return "Bi %d không có đường thẳng vào lỗ%s" % [main.ball_ids[_ball], " đó, chạm lỗ khác" if _pocket >= 0 else ", chĩa sang bi khác"]
+	return ""
 
 
 ## A tap near a pocket: that is the one meant. True when it was used.
@@ -107,7 +124,6 @@ func tap(at: Vector2) -> bool:
 	if k < 0:
 		return false
 	_pocket = k
-	_picked = true
 	return true
 
 
@@ -115,7 +131,6 @@ func tap(at: Vector2) -> bool:
 func next_pocket() -> void:
 	if (spot_on or laser_on) and allowed():
 		_pocket = _pocket + 1 if _pocket < _pockets.size() - 1 else -1
-		_picked = _pocket >= 0
 		if _pocket < 0:
 			main._flash("Lỗ dễ nhất")
 
@@ -130,7 +145,7 @@ func advance(delta: float) -> void:
 	_line.visible = false
 	_dot.visible = false
 	_ring.visible = false
-	if not (on and (spot_on or laser_on)) or main._racked:
+	if not (on and (spot_on or laser_on)) or main._racked or not main.sim.has_method("dead_spot"):
 		return
 	var s: PackedFloat64Array = main.sim.rest_samples()
 	if hash(s) != _table:      # the balls lie differently: a new shot
@@ -149,9 +164,6 @@ func advance(delta: float) -> void:
 	if not _known and _since > SETTLE:
 		_known = true
 		_found = main.sim.dead_spot(main.ball_ids[_ball], _pocket, main.spin_a, main.spin_b, main.elev_deg)
-		if _found.is_empty() and _picked:
-			main._flash("Bi %d không vào thẳng lỗ đó được" % main.ball_ids[_ball])
-		_picked = false
 	if _found.is_empty():
 		return
 	var p: Dictionary = _pockets[int(_found[2])]
