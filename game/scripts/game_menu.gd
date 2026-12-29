@@ -87,7 +87,7 @@ func home() -> void:
 	first.custom_minimum_size.y = 70
 	v.add_child(first)
 	v.add_child(_gap(6))
-	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
+	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
@@ -377,6 +377,7 @@ func pause(kind: String) -> void:
 		"drill": [["Đánh lại cú vừa rồi", "undo"], ["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
+	v.add_child(UiKit.button("Xưởng cơ", workshop.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Về menu chính", func(): quit_to_home.emit(), 320))
 
@@ -386,7 +387,7 @@ func settings(from: Callable) -> void:
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["gear", "Cơ của bạn"], ["about", "Giới thiệu"]], _tab, func(t):
+	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["about", "Giới thiệu"]], _tab, func(t):
 		_tab = t
 		settings(from), 160, 50)
 	v.add_child(tabs)
@@ -403,8 +404,6 @@ func settings(from: Callable) -> void:
 			_choice(v, "Cảnh quay mở đầu", "video/intro", [[true, "Bật"], [false, "Tắt"]])
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
-		"gear":
-			_gear(v)
 		"about":
 			for p in [["privacy", "Chính sách quyền riêng tư", "Game lưu gì và không lưu gì"], ["terms", "Điều khoản sử dụng", "Bạn được làm gì với game"]]:
 				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))
@@ -454,52 +453,16 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 		col.add_child(l)
 
 
-func _gear(v: Container) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	for sep in ["h_separation", "v_separation"]:
-		grid.add_theme_constant_override(sep, 8)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(716, 446)      # six rows and a bit of the next: there is more
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
-	scroll.add_child(grid)
-	var group := ButtonGroup.new()
-	for d in CueStick.DESIGNS:
-		var b := UiKit.button("", func():
-			GameSettings.write("table/cue", d[0])
-			settings_changed.emit(), 346, 62)
-		b.toggle_mode = true
-		b.button_group = group
-		b.set_pressed_no_signal(CueStick.chosen() == d[0])
-		for st in ["pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE, 4, UiKit.IVORY))
-		b.disabled = not Cup.owned("cue", d[0])
-		b.mouse_filter = Control.MOUSE_FILTER_PASS          # a finger on it can also drag the list
-		b.draw.connect(_draw_cue.bind(b, d, load("res://assets/cues/%s_side.webp" % d[0]) if d.size() > 6 else null))
-		grid.add_child(b)
-		if b.button_pressed:
-			scroll.ensure_control_visible.call_deferred(b)
-
-
-## The name over a picture of the cue, and the cup that gives it when it is locked.
-func _draw_cue(b: Button, d: Array, side: Texture2D) -> void:
-	var own := not b.disabled
-	b.draw_string(UiKit.HEAD, Vector2(16, 28), d[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiKit.IVORY if own else UiKit.DIM)
-	if not own:
-		b.draw_string(UiKit.BODY, Vector2(16, 27), "Thắng " + Cup.CUPS[Cup.giving("cue", d[0])]["name"],
-			HORIZONTAL_ALIGNMENT_RIGHT, b.size.x - 32, 16, UiKit.DIM)
-	var w := b.size.x - 32.0
-	var x := 0.0
-	if side:                       # the butt is what there is to choose: the whole width for it
-		b.draw_texture_rect(side, Rect2(16.0, 34.0, w, 26.0), false, Color(1, 1, 1, 1.0 if own else 0.45))
-		return
-	for p in [[0.01, Color("2f6fb0")], [0.02, UiKit.IVORY], [0.45, d[2]], [0.02, d[5]], [0.22, d[3]], [0.01, d[5]],
-			[0.17, d[4]], [0.01, d[5]], [0.09, d[3]]]:
-		var wide := lerpf(5.0, 10.0, x)
-		var c: Color = p[1].lightened(0.12)
-		b.draw_rect(Rect2(16.0 + x * w, 47.0 - wide * 0.5, w * p[0] + 0.5, wide), Color(c, 1.0 if own else 0.45))
-		x += p[0]
+## The player's own cue, put together from parts.
+func workshop(from: Callable) -> void:
+	close()
+	scene.emit("home")
+	_back = from
+	var w := Workshop.new()
+	w.done.connect(back)
+	w.changed.connect(settings_changed.emit)
+	add_child(w)
+	_root = w
 
 
 # ---- pieces -------------------------------------------------------------------

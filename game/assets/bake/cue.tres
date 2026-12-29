@@ -7,6 +7,5 @@ render_priority = 0
 shader = ExtResource("1_cfu4l")
 shader_parameter/exposure = null
 shader_parameter/cloth_tint = null
-shader_parameter/front = null
-shader_parameter/veneer = null
 shader_parameter/lamp_y = null
+shader_parameter/shaft_gloss = null

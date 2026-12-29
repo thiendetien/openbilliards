@@ -309,6 +309,7 @@ func _ready() -> void:
 				"stats": menu.statistics()
 				"cups": menu.cups()
 				"bracket": menu.bracket()
+				"workshop": menu.workshop(menu.home)
 	if curtain:
 		curtain.follow(intro.warmed)
 	if args.has("screenshot"):
@@ -779,7 +780,7 @@ func _apply_settings() -> void:
 	shoot_style = GameSettings.read("control/style")
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
-	cue.dress(CueStick.chosen())
+	_fit_cue()
 	_set_hall()
 	slider_box.visible = shoot_style == "slider"
 
@@ -799,6 +800,13 @@ func _set_aim_view(on: bool) -> void:
 # ---- aim state --------------------------------------------------------------
 func _theta_deg() -> float:
 	return max(elev_deg, min_elev)
+
+
+## The playing cue of whoever is at the table: the player's own, or the computer's plain one.
+func _fit_cue() -> void:
+	var build := CueParts.standard() if watching else CueParts.chosen()
+	cue.dress(build)
+	CueParts.fit(sim, build)
 
 
 func _usual_cue() -> String:
@@ -2125,7 +2133,7 @@ func _begin_turn(h: Hand) -> void:
 	_capture_mouse()
 	var was := watching
 	watching = flow.ai[flow.shooter()] > 0
-	cue.dress("ebony" if watching else CueStick.chosen())
+	_fit_cue()
 	if watching:
 		state = State.AI
 		_take_cue(_usual_cue())
@@ -2385,6 +2393,7 @@ func _leave_practice() -> void:
 	practice.stop()
 	editor.visible = false
 	watching = false
+	_fit_cue()
 
 
 func pick_drill() -> void:

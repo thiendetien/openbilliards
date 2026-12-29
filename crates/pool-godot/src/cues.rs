@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Bida Sim fork authors.
 
-//! The three cues a player brings to the table, and where the hand puts the tip.
+//! The three cues a player brings to the table, what the playing cue is put together from,
+//! and where the hand puts the tip.
 
 use pool_core::{shot_min_elevation_deg, CueGeometry, CueParams, EquipmentCatalog, ShotParams, SimOptions, SystemState};
 
@@ -21,10 +22,46 @@ const FLAT: f64 = 5.0;
 /// The highest a tip goes, just inside the miscue ring [R].
 const TOP: f64 = 0.6;
 
+/// What the parts of a playing cue change about a shot. The default is `Cue::Play` itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    /// What the front of the shaft weighs on the ball [kg], see SHAFT_END.
+    pub end_mass: f64,
+    /// The curve of the tip [m]: a rounder one, of a smaller radius, meets the ball further out, for more spin.
+    pub tip_radius: f64,
+    /// Ball speed against the standard tip's.
+    pub power: f64,
+    /// The whole cue [kg].
+    pub mass: f64,
+}
+
+impl Default for Fit {
+    fn default() -> Self {
+        let c = CueParams::default();
+        Self { end_mass: SHAFT_END, tip_radius: c.tip_radius, power: 1.0, mass: c.m }
+    }
+}
+
+impl Fit {
+    /// Whatever is asked for, a cue somebody could play with.
+    pub fn checked(self) -> Self {
+        let within = |x: f64, low: f64, high: f64, or: f64| if x.is_finite() { x.clamp(low, high) } else { or };
+        let d = Self::default();
+        Self {
+            end_mass: within(self.end_mass, 0.004, 0.013, d.end_mass),
+            tip_radius: within(self.tip_radius, 0.0085, 0.0130, d.tip_radius),
+            power: within(self.power, 0.95, 1.05, 1.0),
+            mass: within(self.mass, 0.48, 0.62, d.mass),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Cue {
     #[default]
     Play,
+    /// The same, put together by the player.
+    Made(Fit),
     /// Hard tip: 7 % more speed from the same stroke, and more squirt.
     Break,
     /// Short, less than half the weight: over a ball with an easier touch.
@@ -43,6 +80,7 @@ impl Cue {
     fn params(self, playing: CueParams) -> CueParams {
         let id = match self {
             Self::Play => return CueParams { end_mass: SHAFT_END, ..playing },
+            Self::Made(f) => return CueParams { m: f.mass, end_mass: f.end_mass, tip_radius: f.tip_radius, ..playing },
             Self::Break => "break_phenolic",
             Self::Jump => "jump_phenolic",
         };
@@ -57,6 +95,7 @@ impl Cue {
     pub fn stroke(self, s: ShotParams) -> ShotParams {
         let v0 = match self {
             Self::Play => s.v0,
+            Self::Made(f) => s.v0 * f.power,
             Self::Break => (s.v0 * HAND).min(FASTEST_BREAK),
             Self::Jump => s.v0 * HAND,
         };

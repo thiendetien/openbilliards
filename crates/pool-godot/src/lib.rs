@@ -86,6 +86,7 @@ pub struct PoolSim {
     system: Option<SystemState>,
     options: SimOptions,
     cue: cues::Cue,
+    fit: cues::Fit,
     record: Option<ShotRecord>,
     sampler: Option<Sampler>,
     turning: Option<turning::Turning>,
@@ -193,6 +194,7 @@ impl IRefCounted for PoolSim {
             system: None,
             options: SimOptions::realistic(),
             cue: cues::Cue::Play,
+            fit: cues::Fit::default(),
             record: None,
             sampler: None,
             turning: None,
@@ -491,7 +493,20 @@ impl PoolSim {
     /// The cue in the player's hands: "play", "break" or "jump" (cues.rs).
     #[func]
     fn take_cue(&mut self, id: GString) {
-        self.cue = cues::Cue::from_id(&id.to_string());
+        self.cue = match cues::Cue::from_id(&id.to_string()) {
+            cues::Cue::Play => cues::Cue::Made(self.fit),
+            other => other,
+        };
+    }
+
+    /// The parts of the playing cue (cues.rs, Fit): the front of the shaft [kg], the curve of the
+    /// tip [m], × ball speed, the whole cue [kg]. Zeros: the standard cue, as the computer's.
+    #[func]
+    fn fit_cue(&mut self, end_mass: f64, tip_radius: f64, power: f64, mass: f64) {
+        self.fit = if mass > 0.0 { cues::Fit { end_mass, tip_radius, power, mass }.checked() } else { cues::Fit::default() };
+        if matches!(self.cue, cues::Cue::Play | cues::Cue::Made(_)) {
+            self.cue = cues::Cue::Made(self.fit);
+        }
     }
 
     /// Where the tip goes when the player asks for the offset (a, b) with the cue

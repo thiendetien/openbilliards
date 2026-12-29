@@ -7,7 +7,7 @@ class_name Cup
 extends RefCounted
 
 # levels: how good the opponent is in each round (AiPlayer.NAMES, from 1).
-# cues / cloths: the prizes, by id (CueStick.DESIGNS, ClothPicker.COLORS).
+# cues / cloths: the prizes, by id (CueParts.CUES, ClothPicker.COLORS).
 const CUPS := [
 	{"name": "Giải quán", "race": 3, "levels": [1, 1, 2], "cues": ["mahogany"]},
 	{"name": "Giải quận", "race": 3, "levels": [1, 2, 3], "cues": ["night"]},
@@ -55,7 +55,7 @@ static func owned(kind: String, id: String) -> bool:
 
 static func prizes(cup: int) -> String:
 	var c: Dictionary = CUPS[cup]
-	var out: Array = c["cues"].map(func(id): return "cơ " + CueStick.name_of(id))
+	var out: Array = c["cues"].map(func(id): return "cơ " + CueParts.name_of(id))
 	for id in c.get("cloths", []):
 		out.append("nỉ " + ClothPicker.COLORS[ClothPicker.index_of(id)][1])
 	return ", ".join(out)

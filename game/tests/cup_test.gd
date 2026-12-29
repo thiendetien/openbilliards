@@ -42,7 +42,7 @@ func _init() -> void:
 	check("the draw survives a restart", Cup.current() == was and Cup.current()["round"] == 1)
 	for c in Cup.CUPS:
 		for id in c["cues"]:
-			check("prize exists: " + id, CueStick.DESIGNS.any(func(d): return d[0] == id))
+			check("prize exists: " + id, CueParts.CUES.any(func(d): return d[0] == id))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cup.path))
 	print("cup_test: ", "all ok" if bad == 0 else "%d FAILED" % bad)
 	quit(bad)

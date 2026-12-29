@@ -15,6 +15,4 @@ shader_parameter/balls = null
 shader_parameter/lies = null
 shader_parameter/hall_half = null
 shader_parameter/ring_lamp = null
-shader_parameter/chalk_count = null
-shader_parameter/chalk = null
 shader_parameter/exposure = null

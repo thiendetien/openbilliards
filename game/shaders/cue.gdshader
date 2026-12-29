@@ -10,23 +10,25 @@ render_mode unshaded;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 cloth_tint : source_color = vec3(0.3);
-uniform vec3 front : source_color = vec3(0.8, 0.65, 0.45);    // wood the points are let into
-uniform vec3 veneer : source_color = vec3(0.8);
 uniform float lamp_y = 1.05;
-uniform sampler2D art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // a painted butt, unrolled (tools/cues.py)
+// The painted parts of a playing cue, unrolled (tools/cues.py).
+uniform sampler2D shaft_art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D fore_art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D wrap_art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sleeve_art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D ring_art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // collar, a ring, the end: one after the other
+uniform float shaft_gloss = 0.55;                            // wood is only waxed, carbon shines
 
 const float PLAIN = 0.0;
 const float MAPLE = 1.0;
-const float DARK_WOOD = 2.0;
-const float POINTS = 3.0;
-const float WRAP = 4.0;
-const float METAL = 5.0;
-const float CARBON = 6.0;
-const float MATT = 7.0;
-const float TIP = 8.0;
-const float HARD_TIP = 9.0;
-const float ART = 10.0;
-const vec2 ART_AT = vec2(0.755, 0.720);                      // where it begins, how long it is [m]
+const float METAL = 2.0;
+const float CARBON = 3.0;
+const float MATT = 4.0;
+const float TIP = 5.0;
+const float HARD_TIP = 6.0;
+const float SHAFT = 7.0;
+const float BUTT = 8.0;
+const float BUTT_AT = 0.755;                                 // where the butt begins [m]
 const vec3 CHALK = vec3(0.045, 0.17, 0.36);
 
 varying vec3 at;
@@ -44,10 +46,18 @@ vec3 maple(vec3 c, vec2 uv) {
 	return c * (0.80 + 0.26 * long_grain + 0.12 * fine) * mix(vec3(1.0), vec3(0.86, 0.78, 0.66), 0.45 * fleck);
 }
 
-vec3 dark_wood(vec3 c, vec2 uv) {
-	float g = texture(grain, vec2(uv.x * 2.0 + 0.5, uv.y * 1.6)).r;
-	float vein = texture(grain, vec2(uv.x * 4.0, uv.y * 2.3 + 0.4)).r;
-	return c * (0.55 + 0.9 * g) + c * 0.9 * smoothstep(0.55, 0.75, vein);
+// The part of the butt that is `mm` behind the joint. The slopes come from outside: they are
+// of no use where one part gives way to the next.
+vec4 butt(float round_it, float mm, vec2 dx, vec2 dy) {
+	#define PART(tex, from, to) textureGrad(tex, vec2(round_it, clamp((mm - from) / (to - from), 0.002, 0.998)), dx / vec2(1.0, to - from), dy / vec2(1.0, to - from))
+	#define RING(from, start, long) textureGrad(ring_art, vec2(round_it, (start + clamp(mm - from, 0.1, long - 0.1)) / 39.0), dx / vec2(1.0, 39.0), dy / vec2(1.0, 39.0))
+	if (mm < 5.5) return RING(0.0, 0.0, 5.5);
+	if (mm < 325.5) return PART(fore_art, 5.5, 325.5);
+	if (mm < 334.5) return RING(325.5, 5.5, 9.0);
+	if (mm < 581.5) return PART(wrap_art, 334.5, 581.5);
+	if (mm < 590.5) return RING(581.5, 5.5, 9.0);
+	if (mm < 695.5) return PART(sleeve_art, 590.5, 695.5);
+	return RING(695.5, 14.5, 24.5);
 }
 
 void fragment() {
@@ -56,33 +66,13 @@ void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	float what = floor(UV2.x + 0.5);
 	float gloss = 1.0;
+	float mm = (UV.y - BUTT_AT) * 1000.0;
+	vec2 dx = dFdx(UV) * vec2(1.0, 1000.0);
+	vec2 dy = dFdy(UV) * vec2(1.0, 1000.0);
 	float metal = what == METAL ? 1.0 : 0.0;
 	if (what == MAPLE) {
 		base = maple(base, UV);
 		gloss = 0.55;                          // a shaft is only waxed
-	} else if (what == DARK_WOOD) {
-		base = dark_wood(base, UV);
-	} else if (what == POINTS) {
-		// four long points and four short ones between them, each edged with veneer
-		vec3 wood = dark_wood(base, UV);
-		vec3 light = maple(front, UV);
-		float along = UV2.y;
-		float off_l = abs(fract(UV.x * 4.0) - 0.5) * 0.25;
-		float off_s = abs(fract(UV.x * 4.0 + 0.5) - 0.5) * 0.25;
-		float half_l = (along - 0.06) * 0.125 / 0.80;
-		float half_s = (along - 0.45) * 0.125 / 0.55;
-		float inside = max(half_l - off_l, half_s - off_s);
-		float px = fwidth(inside) + 1e-5;
-		base = mix(light, veneer, smoothstep(-px, px, inside));
-		base = mix(base, vec3(0.02), smoothstep(-px, px, inside - 0.006));
-		base = mix(base, wood, smoothstep(-px, px, inside - 0.010));
-	} else if (what == WRAP) {                 // speckled linen, wound round
-		float thread = 0.5 + 0.5 * cos(UV.y * 6283.0 / 0.9);
-		float seen = clamp(0.0006 / fwidth(UV.y), 0.0, 1.0);
-		float speck = step(0.62, texture(grain, vec2(UV.x * 9.0, UV.y * 60.0)).r);
-		base *= mix(1.0, 0.65 + 0.7 * thread, seen);
-		base += vec3(0.10) * speck * (0.4 + 0.6 * seen);
-		gloss = 0.12;
 	} else if (what == CARBON) {
 		float weave = 0.5 + 0.5 * cos((UV.x * 60.0 + UV.y * 900.0) * 6.283);
 		base *= mix(1.0, 0.8 + 0.4 * weave, clamp(0.0008 / fwidth(UV.y), 0.0, 1.0));
@@ -99,10 +89,14 @@ void fragment() {
 		float dust = texture(grain, vec2(UV.x + 0.4, UV.y * 200.0)).r;
 		base = mix(base, CHALK, 0.30 * smoothstep(0.45, 0.75, dust) * (1.0 - smoothstep(0.0010, 0.0035, UV.y)));
 		gloss = 0.45;
-	} else if (what == ART) {                  // its alpha: 0 metal, 0.5 lacquer, 1 mother of pearl
-		vec4 paint = texture(art, vec2(UV.x, clamp((UV.y - ART_AT.x) / ART_AT.y, 0.0005, 0.9995)));
+	} else if (what == SHAFT) {
+		base = texture(shaft_art, vec2(UV.x, UV2.y)).rgb;
+		gloss = shaft_gloss;
+	} else if (what == BUTT) {                 // its alpha: 0 metal, 0.25 leather, thread, 0.5 lacquer, 1 mother of pearl
+		vec4 paint = butt(UV.x, mm, dx, dy);
 		base = paint.rgb;
-		metal = 1.0 - smoothstep(0.10, 0.40, paint.a);
+		metal = 1.0 - smoothstep(0.04, 0.16, paint.a);
+		gloss = mix(1.0, 0.14, 1.0 - smoothstep(0.06, 0.14, abs(paint.a - 0.25)));
 		float pearl = smoothstep(0.55, 0.95, paint.a);
 		// layers of shell: the colour runs through green, blue and rose as the cue turns
 		float layer = dot(base, vec3(1.6)) + 1.7 * dot(n, v) + 0.9 * n.y + UV.y * 9.0;

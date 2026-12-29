@@ -1,13 +1,15 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# cues.py — paints the butts of the cues that carry a picture (cue_stick.gd ART), all of it
-# worked out here: python tools/cues.py [id ...]   ->  assets/cues/<id>.webp, <id>_side.webp
+# cues.py — paints the parts a cue is put together from (cue_parts.gd), all of it worked out
+# here: python tools/cues.py [id ...]   ->  assets/cues/<part>_<id>.webp and, for the workshop,
+# assets/cues/side/<part>_<id>.webp
 #
-# A picture is the butt unrolled: x round it, y from the joint to the end cap. Its alpha
-# says what a place is made of (cue.gdshader): 0 metal, 0.5 lacquer, 1 mother of pearl.
-# Lengths in mm.
+# A picture is the part unrolled: x round it, y from the tip towards the butt. Its alpha says
+# what a place is made of (cue.gdshader): 0 metal, 0.25 leather or cloth, 0.5 lacquer, 1 mother
+# of pearl. A whole butt is painted at a time and then cut where its rings are. Lengths in mm.
 import os
 import sys
+from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -22,7 +24,9 @@ w, h = int(W * K), int(H * K)
 X = ((np.arange(w) + 0.5) / w * ROUND)[None].astype(np.float32)
 Y = ((np.arange(h) + 0.5) / h * LONG)[:, None].astype(np.float32)
 AA = 0.09                          # half a pixel [mm]
-METAL, LACQUER, PEARL = 0.0, 0.5, 1.0
+METAL, MATTE, LACQUER, PEARL = 0.0, 0.25, 0.5, 1.0
+PARTS = {"fore": (5.5, 325.5), "wrap": (334.5, 581.5), "sleeve": (590.5, 695.5)}      # between the rings
+RINGS = ((0, 5.5), (325.5, 334.5), (695.5, 720))      # the collar at the joint, a ring, the end
 SILVER, GOLD, IVORY = (0.78, 0.79, 0.81), (0.88, 0.66, 0.30), (0.92, 0.90, 0.84)
 
 
@@ -97,40 +101,61 @@ class Butt:
             d = 1.25 - np.hypot(u * cell, v)
         self.put(cover(d), light, made)
 
-    def save(self, name, shaft, ring):
+    def pixels(self, crisp=True):
         im = Image.fromarray(np.uint8(np.clip(np.dstack([self.c, self.a]) * 255 + 0.5, 0, 255)), "RGBA")
         # colours and what they are made of are shrunk apart, alpha is no transparency here
         rgbx, a = im.convert("RGB").resize((W, H), Image.LANCZOS), im.getchannel("A").resize((W, H), Image.LANCZOS)
-        if name not in CARVED:
+        if crisp:
             rgbx = rgbx.filter(ImageFilter.UnsharpMask(0.8, 40, 0))
-        full = Image.merge("RGBA", (*rgbx.split(), a))
-        os.makedirs(OUT, exist_ok=True)
-        full.save(os.path.join(OUT, name + ".webp"), quality=90, method=4, exact=True, alpha_quality=90)
-        side(np.asarray(full).astype(np.float32) / 255, shaft).save(os.path.join(OUT, name + "_side.webp"), quality=90, method=6)
-        print(name, os.path.getsize(os.path.join(OUT, name + ".webp")) // 1024, "KB")
+        return np.dstack([np.asarray(rgbx), np.asarray(a)])
+
+    def save(self, name, parts):
+        px = self.pixels(name not in CARVED)
+        at = lambda mm: int(round(mm / LONG * H))
+        for part in parts:
+            if part == "shaft":
+                store(part, name, px[:, ::2].reshape(2048, 2, 256, 4).mean(1).astype(np.uint8), 0.21, 0.36, 703)
+            elif part == "ring":
+                store(part, name, np.concatenate([px[at(a):at(b)] for a, b in RINGS]), 0.44, 0.44, 39)
+            else:
+                a, b = PARTS[part]
+                store(part, name, px[at(a):at(b)], 0.36 + 0.13 * a / LONG, 0.36 + 0.13 * b / LONG, b - a)
 
 
-def side(px, shaft):
-    """The butt lying on its side, for the menu: joint left, 36 px high."""
-    n, long, s = 40, 960, 4
-    out = np.zeros((n * s, long * s // 2, 4), np.float32)
+def store(part, name, px, r0, r1, long):
+    """The picture, its height made to suit the blocks textures are packed in, and the thumbnail."""
+    im = Image.fromarray(px[np.linspace(0, len(px) - 1, len(px) // 4 * 4).round().astype(int)], "RGBA")
+    os.makedirs(os.path.join(OUT, "side"), exist_ok=True)
+    path = os.path.join(OUT, "%s_%s.webp" % (part, name))
+    im.save(path, quality=90, method=4, exact=True, alpha_quality=90)
+    side(np.asarray(im).astype(np.float32) / 255, r0, r1, long).save(os.path.join(OUT, "side", "%s_%s.webp" % (part, name)), quality=90, method=6)
+    print(part, name, os.path.getsize(path) // 1024, "KB", flush=True)
+
+
+def side(px, r0, r1, mm):
+    """The part lying on its side, tip end left, 40 px high; `r0`, `r1` of that."""
+    n, s = 40, 4
+    long = {703: 640, 39: 78}.get(mm, int(mm * 1.0))
+    tall, wide = px.shape[:2]
+    out = np.zeros((n * s, long * 2, 4), np.float32)
     H2, W2 = out.shape[:2]
     y = np.linspace(0, 1, W2)
-    r = 0.36 + 0.13 * y                                      # of the height
+    r = r0 + (r1 - r0) * y
     v = (np.arange(H2) + 0.5) / H2 - 0.5
     t = np.clip(v[:, None] / r[None], -1, 1)
     u = (np.arcsin(t) / (2 * np.pi) + 0.25) % 1
-    c = px[(y[None] * (H - 1)).astype(int).repeat(H2, 0), (u * W).astype(int) % W]
+    c = px[(y[None] * (tall - 1)).astype(int).repeat(H2, 0), (u * wide).astype(int) % wide]
     z = np.sqrt(1 - t * t)
     light = 0.30 + 0.85 * np.clip(-0.55 * t + 0.80 * z, 0, 1)
     col = c[..., :3] * light[..., None]
     pearl = np.clip((c[..., 3] - 0.6) / 0.3, 0, 1)[..., None]
-    q = (y[None] * 34 + u * 5 + c[..., 0] * 1.3)[..., None]
+    q = (y[None] * mm / 21 + u * 5 + c[..., 0] * 1.3)[..., None]
     col = col * (1 + pearl * (0.55 * np.cos(2 * np.pi * (q + np.array([0.15, 0.45, 0.70]))) + 0.35))
-    shine = np.exp(-((t + 0.50) / 0.13) ** 2)[..., None] * (0.42 + 0.3 * np.clip(1 - c[..., 3] * 3, 0, 1)[..., None])
+    gloss = 1 - 0.8 * np.clip(1 - np.abs(c[..., 3] - MATTE) / 0.12, 0, 1)
+    shine = np.exp(-((t + 0.50) / 0.13) ** 2)[..., None] * (gloss * (0.42 + 0.3 * np.clip(1 - c[..., 3] * 6, 0, 1)))[..., None]
     out[..., :3] = np.clip(col * (1 - shine) + shine, 0, 1)
     out[..., 3] = (np.abs(v[:, None]) < r[None]) * 1.0
-    return Image.fromarray(np.uint8(out * 255), "RGBA").resize((long // 2, n), Image.LANCZOS)
+    return Image.fromarray(np.uint8(out * 255), "RGBA").resize((long, n), Image.LANCZOS)
 
 
 # ---- woods, resins --------------------------------------------------------------
@@ -178,6 +203,67 @@ def pearl(seed=70):
     rose = np.clip(noise(seed + 2, 3, 6) - 0.7, 0, 1)[..., None]
     c = c * (1 - rose) + np.array([0.62, 0.36, 0.58]) * rose
     return (c * (0.80 + 0.12 * noise(seed + 3, 0.5, 1.2))[..., None]).astype(np.float32)
+
+
+HANDLE = cover(np.minimum(Y - 332, 584 - Y))
+
+
+def birdseye(seed, dark=(0.70, 0.50, 0.30), light=(0.93, 0.78, 0.55)):
+    """Maple full of small eyes, each a dark knot in a pale ring."""
+    c = wood(seed, dark, light, 1.6, 0.25)
+    n = noise(seed + 5, 0.75, 0.95)
+    eye, halo = np.clip((n - 2.15) * 2.4, 0, 1), np.clip((n - 1.35) * 1.4, 0, 1)
+    c = c * (1 + 0.10 * halo * (1 - eye) + 0.05 * noise(seed + 6, 5, 4))[..., None]
+    return np.clip(c * (1 - np.array([0.42, 0.52, 0.60]) * eye[..., None]), 0, 1)
+
+
+def linen(seed, base, fleck, much=0.45):
+    """Thread wound round, 0.8 mm at a turn, spun of two colours."""
+    turn = Y / 0.8
+    row = np.broadcast_to(turn.astype(np.int32), (h, 1))[:, 0]
+    r = np.random.default_rng(seed)
+    n = gaussian_filter(r.standard_normal((row.max() + 1, w)).astype(np.float32), (0, 1.3 / ROUND * w), mode="wrap")
+    n = (n / n.std())[row]
+    k = np.clip((n - (0.9 - much * 1.6)) * 3, 0, 1)[..., None]
+    c = np.asarray(base, np.float32) * (1 - k) + np.asarray(fleck, np.float32) * k
+    round_it = 0.42 + 0.58 * np.sin(np.pi * (turn % 1)) ** 0.7
+    return np.clip(c * round_it[..., None] * (1 + 0.10 * noise(seed + 1, 0.2, 0.2))[..., None], 0, 1)
+
+
+def scaled(seed, base, wide=4.6, long=5.4, deep=0.75):
+    """Hide in scales: every one its own dome, dark in the creases."""
+    r = np.random.default_rng(seed)
+    nx, ny = int(round(ROUND / wide)), int(LONG / long) + 2
+    gx, gy = np.meshgrid(np.arange(nx), np.arange(ny))
+    px = ((gx + 0.5 * (gy % 2) + 0.5 + r.uniform(-0.20, 0.20, gx.shape)) * ROUND / nx).ravel() % ROUND
+    py = ((gy + r.uniform(-0.16, 0.16, gx.shape)) * long).ravel()
+    q = long / wide                                                     # (measured as if the scales were square)
+    pts = np.concatenate([np.stack([px + k * ROUND, py / q], 1) for k in (-1, 0, 1)])
+    x, y = np.broadcast_to(X, (h, w)) + 0.25 * noise(seed + 1, 1.2, 1.2), (np.broadcast_to(Y, (h, w)) + 0.25 * noise(seed + 2, 1.2, 1.2)) / q
+    d, i = cKDTree(pts).query(np.stack([x.ravel(), y.ravel()], 1), k=2, workers=-1)
+    edge = ((d[:, 1] - d[:, 0]) / wide).reshape(h, w)
+    tone = r.uniform(0.82, 1.18, len(px))[i[:, 0] % len(px)].reshape(h, w)
+    lit = np.clip(edge / 0.22, 0, 1) ** 0.6
+    top = np.clip(-(y - pts[i[:, 0], 1].reshape(h, w)) / wide, -0.5, 0.5)       # lit from one side
+    c = np.asarray(base, np.float32) * (tone * (1 - deep + deep * lit) * (1 + 0.5 * top))[..., None]
+    return np.clip(c * (1 + 0.06 * noise(seed + 3, 0.25, 0.25))[..., None], 0, 1)
+
+
+def stacked(seed, a, b):
+    """Rings of leather, pressed on one after the other and turned smooth."""
+    k = (Y / 2.6).astype(np.int32)
+    t = np.random.default_rng(seed).uniform(0, 1, k.max() + 1)[k]
+    c = np.asarray(a, np.float32) * (1 - t[..., None]) + np.asarray(b, np.float32) * t[..., None]
+    seam = np.clip(np.abs((Y / 2.6) % 1 - 0.5) * 2.6 - 1.12, 0, 0.18) / 0.18
+    return np.clip(c * (1 - 0.6 * seam)[..., None] * (1 + 0.10 * noise(seed + 1, 2.0, 0.35) + 0.06 * noise(seed + 2, 0.3, 0.3))[..., None], 0, 1)
+
+
+def malachite(seed, dark=(0.004, 0.085, 0.055), light=(0.10, 0.52, 0.33)):
+    """Green stone in bands that run round each other."""
+    f = noise(seed, 8, 11) + 0.35 * noise(seed + 1, 3, 4)
+    b = 0.5 + 0.5 * np.sin(f * 11 + 0.8 * noise(seed + 2, 1.5, 2))
+    b = np.clip(b * 0.75 + 0.25 * (0.5 + 0.5 * np.sin(f * 37)), 0, 1)[..., None]
+    return (np.asarray(dark, np.float32) * (1 - b) + np.asarray(light, np.float32) * b).astype(np.float32)
 
 
 # ---- inlays ---------------------------------------------------------------------
@@ -458,7 +544,7 @@ def lava():
     c, a = resin(47, [rgb("090505"), rgb("1a0806"), rgb("7a1406"), rgb("f0600c"), rgb("5a0c06"), rgb("0c0606")], 8.0, rgb("ffd070"))
     p = Butt(c)
     p.a[:] = a
-    p.put(cover(np.minimum(Y - 334, 582 - Y)), leather(5, (0.035, 0.030, 0.030)))
+    p.put(HANDLE, leather(5, (0.035, 0.030, 0.030)), MATTE)
     ends(p, SILVER, "checks", rgb("e2560e"))
     return p, "carbon", SILVER
 
@@ -647,7 +733,7 @@ def bronze_drum():
     line(274)
     birds(296, 3, 1.05, 1)
     line(318)
-    p.put(cover(np.minimum(Y - 334, 582 - Y)), leather(105, (0.075, 0.045, 0.030)))
+    p.put(HANDLE, leather(105, (0.075, 0.045, 0.030)), MATTE)
     for y in (604, 684):
         line(y - 4.6)
         row("comb", y, 40, 5)
@@ -703,7 +789,7 @@ def brocade():
     thread = 0.80 + 0.20 * np.abs(np.sin(X / cell * np.pi)) * np.abs(np.sin(Y / cell * np.pi)) ** 0.5
     woven = colors[pat] * (thread * (1 + 0.05 * noise(140, 0.3, 0.3)))[..., None]
     p.put(cover(np.minimum(Y - 40, 322 - Y)), woven)
-    p.put(cover(np.minimum(Y - 334, 582 - Y)), leather(141, (0.050, 0.022, 0.018)))
+    p.put(HANDLE, leather(141, (0.050, 0.022, 0.018)), MATTE)
     for y0, y1 in ((8, 38), (594, 612), (676, 696)):          # engraved silver
         mid, half = (y0 + y1) / 2, (y1 - y0) / 2
         p.put(cover(half - np.abs(Y - mid)), SILVER, METAL)
@@ -765,14 +851,306 @@ def lotus():
     flower(22, 262, 0.95)
     flower(40, 660, 1.15)
     flower(2, 688, 0.7)
-    p.put(cover(np.minimum(Y - 334, 582 - Y)), leather(155, (0.030, 0.040, 0.034)))
+    p.put(HANDLE, leather(155, (0.030, 0.040, 0.034)), MATTE)
     ends(p, GOLD, "dots", IVORY)
     return p, "maple", GOLD
 
 
-CUES = {f.__name__: f for f in (lagoon, amethyst, lava, dragon, carved, abalone, royal, bronze_drum, azure, emerald, brocade, lotus)}
+def star(p, cx, cy, size, color, made, rays=4):
+    """Two or four long rays, crossing."""
+    long = [lozenge(cx, cy, size * 0.17, size), lozenge(cx, cy, size * 0.62, size * 0.13)]
+    p.put(cover(np.maximum(*long)), color, made)
+    if rays > 4:
+        x, y = off(cx), Y - cy
+        for a, b in ((x + y, x - y), (x - y, x + y)):
+            p.put(cover((1 - np.abs(a) / (size * 0.10) - np.abs(b) / (size * 0.52)) * size * 0.09), color, made)
+
+
+# ---- the first six ----------------------------------------------------------------
+def ebony_cue():
+    """Bird's eye maple, ebony points edged in four veneers, ivory diamonds, Irish linen."""
+    p = Butt(birdseye(200))
+    dark, red = ebony(203), rgb("8c1c14")
+    p.put(cover(Y - 318), dark)
+    for k in range(4):
+        c = k * ROUND / 4
+        nested(p, spike(c, 30, 320, 9.6), [(0, BLACK, LACQUER), (0.7, IVORY, LACQUER), (1.4, red, LACQUER), (2.1, IVORY, LACQUER), (2.7, dark, LACQUER)])
+        nested(p, spike(c + ROUND / 8, 168, 320, 7.4), [(0, BLACK, LACQUER), (0.7, IVORY, LACQUER), (1.4, red, LACQUER), (2.1, dark, LACQUER)])
+        for y, a in ((206, 1.5), (240, 2.0), (278, 2.5)):
+            nested(p, lozenge(c, y, a, a * 4.6), [(0, IVORY, LACQUER), (0.8, dark, LACQUER), (1.2, SILVER, METAL)])
+        nested(p, lozenge(c + ROUND / 8, 296, 1.7, 7), [(0, IVORY, LACQUER)])
+    p.put(cover(np.minimum(Y - 588, 698 - Y)), dark)
+    for k in range(4):
+        c = k * ROUND / 4
+        nested(p, needle(c, 643, 7.2, 40), [(0, IVORY, LACQUER), (0.7, red, LACQUER), (1.3, IVORY, LACQUER), (1.9, birdseye(206), LACQUER)])
+        nested(p, lozenge(c, 643, 2.6, 13), [(0, dark, LACQUER), (0.7, SILVER, METAL)])
+        nested(p, lozenge(c + ROUND / 8, 643, 2.2, 12), [(0, IVORY, LACQUER), (0.9, dark, LACQUER)])
+        for y in (614, 672):
+            nested(p, lozenge(c + ROUND / 8, y, 1.4, 6), [(0, IVORY, LACQUER)])
+    p.put(HANDLE, linen(210, (0.030, 0.030, 0.034), (0.80, 0.79, 0.74), 0.34), MATTE)
+    ends(p, SILVER, "checks")
+    return p
+
+
+def mahogany():
+    """Red mahogany, floating points of amber burl in brass, handle of stacked leather."""
+    body = wood(220, (0.13, 0.022, 0.012), (0.44, 0.105, 0.045), 1.0, 0.6)
+    burl = birdseye(224, (0.62, 0.30, 0.08), (0.95, 0.60, 0.22))
+    p = Butt(body)
+    for k in range(5):
+        c = k * ROUND / 5
+        nested(p, needle(c, 176, 5.6, 142), [(0, GOLD, METAL), (0.5, BLACK, LACQUER), (1.5, burl, LACQUER)])
+        nested(p, needle(c + ROUND / 10, 236, 3.4, 82), [(0, GOLD, METAL), (0.45, BLACK, LACQUER)])
+        nested(p, lozenge(c, 176, 2.3, 12), [(0, BLACK, LACQUER), (0.6, GOLD, METAL)])
+        for y in np.linspace(40, 142, 9):
+            p.put(cover(0.75 - np.hypot(off(c + ROUND / 10), Y - y)), GOLD, METAL)
+        nested(p, oval(c, 643, 6.0, 38), [(0, GOLD, METAL), (0.5, BLACK, LACQUER), (1.5, burl, LACQUER)])
+        nested(p, lozenge(c, 643, 2.2, 14), [(0, BLACK, LACQUER), (0.6, GOLD, METAL)])
+        for y in (606, 618, 630, 643, 656, 668, 680):
+            p.put(cover(0.75 - np.hypot(off(c + ROUND / 10), Y - y)), GOLD, METAL)
+    for y in (18, 316, 600, 687):
+        p.ring(y, 0.8, GOLD)
+    p.put(HANDLE, stacked(230, (0.17, 0.075, 0.030), (0.40, 0.20, 0.085)), MATTE)
+    ends(p, GOLD, "lozenges", rgb("e8a040"))
+    return p
+
+
+def night():
+    """Curly maple stained blue as the sky after dusk, silver stars, navy linen."""
+    grey = np.mean(maple(240), -1, keepdims=True)
+    low = np.clip(Y / 330, 0, 1)[..., None] * 0.6 + 0.2
+    p = Butt(np.clip((grey - 0.36) * 1.9, 0.04, 1) * (rgb("1f6fd0") * (1 - low) + rgb("0a2a78") * low))
+    r = np.random.default_rng(7)
+    for k in range(4):
+        c = k * ROUND / 4
+        nested(p, spike(c, 150, 326, 7.6), [(0, SILVER, METAL), (0.55, rgb("050914"), LACQUER)])
+        nested(p, spike(c + ROUND / 8, 226, 326, 6.0), [(0, SILVER, METAL), (0.5, rgb("0a3aa0"), LACQUER), (1.8, rgb("050914"), LACQUER)])
+        star(p, c, 262, 13, SILVER, METAL)
+        star(p, c + ROUND / 8, 128 + 18 * (k % 2), 17, SILVER, METAL, 8)
+        star(p, c, 78 + 14 * ((k + 1) % 2), 10, SILVER, METAL)
+    for _ in range(90):
+        x, y, q = r.uniform(0, ROUND), r.uniform(12, 320), r.uniform(0.18, 0.5)
+        p.put(cover(q - np.hypot(off(x), Y - y)), SILVER, METAL)
+    m = cover(np.minimum(Y - 588, 698 - Y))
+    p.put(m, rgb("070d1e"))
+    for k in range(3):
+        c = k * ROUND / 3
+        nested(p, oval(c, 643, 10.5, 34), [(0, SILVER, METAL), (0.5, np.clip((grey - 0.36) * 1.9, 0.04, 1) * rgb("1a5cc0"), LACQUER)])
+        star(p, c, 643, 25, SILVER, METAL, 8)
+        star(p, c + ROUND / 6, 620, 9, SILVER, METAL)
+        star(p, c + ROUND / 6, 668, 9, SILVER, METAL)
+    p.put(HANDLE, linen(248, rgb("0a1534"), rgb("7f93bd"), 0.30), MATTE)
+    ends(p, SILVER, "dots", SILVER, METAL, (0.02, 0.03, 0.08))
+    return p
+
+
+def ash():
+    """Bird's eye stained silver grey, black points with pearl, hide in grey scales."""
+    p = Butt(birdseye(260, (0.30, 0.31, 0.33), (0.66, 0.67, 0.70)))
+    dark, shell = ebony(263), pearl(266)
+    for k in range(4):
+        c = k * ROUND / 4
+        nested(p, spike(c, 24, 326, 9.4), [(0, SILVER, METAL), (0.5, BLACK, LACQUER), (1.5, SILVER, METAL), (1.9, dark, LACQUER)])
+        nested(p, spike(c + ROUND / 8, 196, 326, 6.8), [(0, SILVER, METAL), (0.5, dark, LACQUER)])
+        nested(p, needle(c, 268, 2.6, 42), [(0, SILVER, METAL), (0.35, shell, PEARL)])
+        nested(p, lozenge(c + ROUND / 8, 172, 2.5, 12), [(0, BLACK, LACQUER), (0.6, shell, PEARL)])
+        nested(p, lozenge(c + ROUND / 8, 288, 1.9, 9), [(0, SILVER, METAL), (0.4, shell, PEARL)])
+        nested(p, spike(c, 690, 600, 8.2), [(0, SILVER, METAL), (0.5, BLACK, LACQUER), (1.5, SILVER, METAL), (1.9, dark, LACQUER)])
+        nested(p, lozenge(c, 616, 2.4, 9), [(0, SILVER, METAL), (0.4, shell, PEARL)])
+        nested(p, lozenge(c + ROUND / 8, 664, 2.6, 13), [(0, BLACK, LACQUER), (0.6, shell, PEARL)])
+    p.put(HANDLE, scaled(270, (0.22, 0.225, 0.24)), MATTE)
+    ends(p, SILVER, "steps", rgb("b9bdc6"), METAL)
+    return p
+
+
+def jade():
+    """Ebony with windows of malachite, set in silver."""
+    dark, stone = ebony(280), malachite(283)
+    p = Butt(dark)
+    for k in range(4):
+        c = k * ROUND / 4
+        nested(p, spike(c, 20, 326, 8.8), [(0, SILVER, METAL), (0.55, BLACK, LACQUER), (1.2, stone, LACQUER)])
+        nested(p, needle(c + ROUND / 8, 214, 4.4, 88), [(0, SILVER, METAL), (0.5, BLACK, LACQUER), (1.1, stone, LACQUER)])
+        nested(p, lozenge(c + ROUND / 8, 102, 2.6, 13), [(0, SILVER, METAL), (0.5, stone, LACQUER)])
+        nested(p, lozenge(c + ROUND / 8, 68, 1.6, 8), [(0, SILVER, METAL)])
+    p.put(cover(np.minimum(Y - 588, 698 - Y)), stone)
+    for k in range(3):
+        c = k * ROUND / 3
+        nested(p, oval(c, 643, 9.0, 38), [(0, SILVER, METAL), (0.6, dark, LACQUER)])
+        nested(p, needle(c, 643, 4.0, 27), [(0, SILVER, METAL), (0.5, stone, LACQUER)])
+    p.put(HANDLE, scaled(290, (0.030, 0.115, 0.080)), MATTE)
+    ends(p, SILVER, "lozenges", rgb("1f9c68"))
+    return p
+
+
+def gold():
+    """Black lacquer ruled in gold, as on the front of an old picture house."""
+    p = Butt(BLACK)
+    n = 4
+    cell = ROUND / n
+    u = (X / cell) % 1 - 0.5
+    fan = np.abs(u) * cell
+    for i in range(9):                             # lines that run together towards the joint
+        a = cell * 0.5 * (i + 0.5) / 9
+        t = np.clip((Y - 60) / 200, 0, 1)
+        p.put(cover(np.minimum(0.20 - np.abs(fan - a * t ** 0.8), np.minimum(Y - (60 + i * 6), 262 - Y))), GOLD, METAL)
+    for k in range(n):                             # sunrises over them
+        c = (k + 0.5) * cell
+        for q in (11.5, 9.2, 6.9, 4.6):
+            d = np.hypot(off(c), (Y - 290) * 1.0)
+            p.put(cover(np.minimum(q - d, 290 - Y)), BLACK)
+            p.put(cover(np.minimum(0.28 - np.abs(q - d), 290.3 - Y)), GOLD, METAL)
+        p.put(cover(np.minimum(2.6 - np.hypot(off(c), Y - 290), 290.3 - Y)), GOLD, METAL)
+        nested(p, lozenge(k * cell, 40, 2.6, 18), [(0, GOLD, METAL), (0.6, BLACK, LACQUER), (1.2, GOLD, METAL)])
+        nested(p, lozenge((k + 0.5) * cell, 32, 1.4, 9), [(0, GOLD, METAL)])
+    for y, t in ((262, 0.5), (290.5, 0.9), (293, 0.4), (320, 0.7), (14, 0.7), (17, 0.35)):
+        p.ring(y, t, GOLD)
+    m = 12                                          # a row of steps
+    v = (X / ROUND * m) % 1
+    step = np.where(v < 0.5, v, 1 - v) * 2
+    for q in (0, 6.5, 13):
+        p.put(cover(np.minimum(0.32 - np.abs((Y - 297 - q) - np.floor(step * 4) * 1.35), 319 - Y)), GOLD, METAL)
+    for k in range(3):                              # the sun itself in the end
+        c = k * ROUND / 3
+        x, y = off(c), Y - 643
+        d, a = np.hypot(x, y * 0.36), np.arctan2(y * 0.36, x)
+        ray = np.abs((a / (2 * np.pi) * 28) % 1 - 0.5) * d * 0.20
+        p.put(cover(np.minimum(0.22 - ray, np.minimum(d - 4.6, 12.2 - d))), GOLD, METAL)
+        for q in (4.4, 12.4):
+            p.put(cover(0.26 - np.abs(d - q)), GOLD, METAL)
+        p.put(cover(3.4 - d), GOLD, METAL)
+        p.put(cover(1.7 - d), BLACK)
+    for y in (597, 599.5, 687, 689.5):
+        p.ring(y, 0.6, GOLD)
+    p.put(HANDLE, linen(300, (0.022, 0.020, 0.018), (0.62, 0.44, 0.16), 0.24), MATTE)
+    ends(p, GOLD, "checks", GOLD, METAL)
+    return p
+
+
+# ---- plain ones, for the wood itself ------------------------------------------------
+def turned(body, trim, light):
+    p = Butt(body)
+    for y in (14, 316, 600, 686):
+        p.ring(y, 3.4, BLACK, LACQUER)
+        p.ring(y, 1.6, trim)
+        for e in (-2.6, 2.6):
+            p.ring(y + e, 0.6, light, LACQUER)
+    return p
+
+
+def birds():
+    return turned(birdseye(310), SILVER, rgb("8c1c14"))
+
+
+def cocobolo():
+    return turned(wood(320, (0.10, 0.018, 0.008), (0.62, 0.22, 0.07), 1.5, 0.9), GOLD, IVORY)
+
+
+def zebra():
+    stripe = 0.5 + 0.5 * np.sin((X + 1.3 * noise(330, 8, 90)) / ROUND * 2 * np.pi * 18)
+    k = np.clip((stripe - 0.62) * 4, 0, 1)[..., None]
+    c = wood(332, (0.58, 0.42, 0.24), (0.84, 0.68, 0.44), 1.0, 0.3)
+    return turned(np.float32(c * (1 - k) + np.array([0.16, 0.085, 0.045]) * k), GOLD, IVORY)
+
+
+def snakewood():
+    c = wood(340, (0.30, 0.075, 0.025), (0.60, 0.21, 0.075), 1.0, 0.4)
+    n = noise(343, 1.5, 2.6)
+    k = np.clip((np.abs(np.sin(n * 2.4 + noise(344, 5, 9))) - 0.72) * 6, 0, 1)[..., None]
+    return turned(np.float32(c * (1 - 0.85 * k)), GOLD, IVORY)
+
+
+def purpleheart():
+    return turned(wood(350, (0.13, 0.018, 0.085), (0.44, 0.10, 0.30), 1.0, 0.5), SILVER, IVORY)
+
+
+def handle(paint, made=MATTE):
+    p = Butt(BLACK)
+    p.put(HANDLE, paint, made)
+    return p
+
+
+def rubber():
+    k = np.abs((Y / 6.0) % 1 - 0.5) * 2
+    dot = np.hypot((X / ROUND * 26 + 0.5 * ((Y / 6.0).astype(np.int32) % 2)) % 1 - 0.5, (Y / 6.0) % 1 - 0.5)
+    return handle(np.array([0.045, 0.045, 0.048]) * (0.6 + 0.6 * np.clip((0.42 - dot) * 8, 0, 1) - 0.1 * k)[..., None])
+
+
+# ---- shafts: the same, 13 mm thick and as long -----------------------------------------
+def shaft_maple():
+    return Butt(np.clip(wood(400, (0.76, 0.59, 0.39), (0.94, 0.81, 0.61), 2.2, 0.30), 0, 1))
+
+
+def shaft_curly():
+    c = wood(410, (0.74, 0.54, 0.33), (0.95, 0.80, 0.57), 1.6, 0.28)
+    return Butt(np.clip(c * (1 + 0.13 * noise(412, 22, 1.9) * (0.6 + 0.4 * noise(413, 9, 40)))[..., None], 0, 1))
+
+
+def shaft_roasted():
+    return Butt(np.clip(wood(420, (0.32, 0.165, 0.075), (0.58, 0.34, 0.17), 1.8, 0.40), 0, 1))
+
+
+def shaft_ash():
+    c = wood(430, (0.78, 0.68, 0.52), (0.93, 0.86, 0.72), 1.5, 0.2)
+    arch = np.abs(np.sin(noise(432, 16, 170) * 7 + Y / 110))
+    k = np.clip(1 - arch / 0.16, 0, 1) * np.clip(0.75 + 0.5 * noise(434, 0.5, 4), 0, 1)
+    return Butt(np.clip(c * (1 - 0.55 * k)[..., None], 0, 1))
+
+
+def shaft_spliced():
+    c = wood(440, (0.76, 0.60, 0.41), (0.94, 0.82, 0.63), 2.0, 0.25)
+    piece = (X / ROUND * 8).astype(np.int32) % 8
+    tone = np.array([1.0, 0.82, 0.96, 0.78, 1.02, 0.84, 0.94, 0.80])[piece]
+    seam = np.clip(np.abs((X / ROUND * 8) % 1 - 0.5) * ROUND / 8 * 2 - (ROUND / 8 - 0.55), 0, 0.3) / 0.3
+    return Butt(np.clip(c * (tone * (1 - 0.35 * seam))[..., None], 0, 1))
+
+
+def shaft_carbon():
+    a, b = X / ROUND * 26, Y / 3.0
+    over = ((a + b).astype(np.int32) % 2) == 0
+    t = np.where(over, np.sin(np.pi * (a % 1)), np.sin(np.pi * (b % 1)))
+    v = 0.030 + np.where(over, 0.050, 0.022) * t ** 0.8
+    return Butt((v * (1 + 0.10 * noise(452, 0.2, 0.2)))[..., None] * np.array([0.96, 1.0, 1.08]))
+
+
+def shaft_forged():
+    """Chips of carbon pressed together, each turned another way."""
+    r = np.random.default_rng(9)
+    n = 2600
+    pts = np.stack([r.uniform(0, ROUND, n), r.uniform(0, LONG, n) / 1.7], 1)
+    all_ = np.concatenate([pts + [k * ROUND, 0] for k in (-1, 0, 1)])
+    x, y = np.broadcast_to(X, (h, w)) + 0.9 * noise(460, 2, 3), (np.broadcast_to(Y, (h, w)) + 0.9 * noise(461, 2, 3)) / 1.7
+    _, i = cKDTree(all_).query(np.stack([x.ravel(), y.ravel()], 1), workers=-1)
+    i = (i % n).reshape(h, w)
+    a = r.uniform(0, np.pi, n)[i]
+    grain = 0.5 + 0.5 * np.sin((x * np.cos(a) + y * np.sin(a)) * 9)
+    v = r.uniform(0.018, 0.115, n)[i] * (0.80 + 0.35 * grain)
+    return Butt(np.float32(v[..., None] * np.array([0.98, 1.0, 1.05])))
+
+
+BUTT = ("fore", "wrap", "sleeve", "ring")
+WOOD = ("fore", "sleeve")
+JOBS = {f.__name__: (f, BUTT) for f in (lagoon, amethyst, lava, dragon, carved, abalone, royal, bronze_drum, azure, emerald, brocade, lotus, mahogany, night, ash, jade, gold)}
+JOBS["ebony"] = (ebony_cue, BUTT)
+JOBS.update({f.__name__: (f, WOOD) for f in (birds, cocobolo, zebra, snakewood, purpleheart)})
+JOBS.update({f.__name__[6:] + "_shaft": (f, ("shaft",)) for f in (shaft_maple, shaft_curly, shaft_roasted, shaft_ash, shaft_spliced, shaft_carbon, shaft_forged)})
+HANDLES = {
+    "linen_white": lambda: handle(linen(500, (0.72, 0.70, 0.64), (0.10, 0.11, 0.14), 0.22)),
+    "linen_wine": lambda: handle(linen(504, rgb("4a0c14"), rgb("c99a86"), 0.26)),
+    "croc_black": lambda: handle(scaled(510, (0.050, 0.048, 0.050))),
+    "croc_brown": lambda: handle(scaled(514, (0.30, 0.135, 0.055))),
+    "lizard": lambda: handle(scaled(518, (0.40, 0.30, 0.17), 2.2, 2.4, 0.6)),
+    "rubber": rubber,
+}
+JOBS.update({k: (f, ("wrap",)) for k, f in HANDLES.items()})
+
+
+def job(name):
+    paint, parts = JOBS[name]
+    p = paint()
+    (p[0] if isinstance(p, tuple) else p).save(name.removesuffix("_shaft"), parts)
+
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or CUES:
-        p, shaft, ring = CUES[name]()
-        p.save(name, shaft, ring)
+    with Pool(4) as pool:
+        pool.map(job, sys.argv[1:] or list(JOBS), chunksize=1)

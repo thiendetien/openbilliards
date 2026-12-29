@@ -149,8 +149,8 @@ phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lư
 ## Giải đấu
 
 `scripts/cup.gd`: năm giải loại trực tiếp 8 người (3 vòng), giải sau khó hơn và chỉ mở khi đã
-vô địch giải trước. Vô địch thì được cơ (`DESIGNS` trong `cue_stick.gd`) và nỉ (`cloth_picker.gd`),
-chỉ khác hình thức, không đổi lực hay độ chính xác. Hoàng gia là thưởng của Giải toàn quốc, Rồng lửa của
+vô địch giải trước. Vô địch thì được cơ (`CUES` trong `cue_parts.gd`) và nỉ (`cloth_picker.gd`),
+chỉ khác hình thức, không cho lợi thế. Hoàng gia là thưởng của Giải toàn quốc, Rồng lửa của
 Giải vô địch; các cây có hoa văn còn lại chọn được ngay. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
 giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
 
@@ -292,18 +292,32 @@ Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Tr
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
 
-## Cơ có hoa văn
+## Xưởng cơ
 
-12 cây cơ có chuôi là một bức tranh trải phẳng (`assets/cues/<id>.webp`), vẽ hoàn toàn bằng
-code trong `tools/cues.py`; `<id>_side.webp` là ảnh nằm ngang cho trang Cơ của bạn.
-Kênh alpha nói chỗ đó làm bằng gì: 0 kim loại, 0.5 sơn bóng, 1 xà cừ (`shaders/cue.gdshader`, `ART`).
+`scripts/workshop.gd`, vào từ menu chính hoặc menu tạm dừng: tự ráp cơ đánh từ ngọn, tẩy, chuôi trên,
+tay cầm, chuôi dưới, khoen và độ nặng, hoặc lấy cả cây có sẵn. Kéo để xoay cơ. Danh sách bộ phận nằm ở
+`scripts/cue_parts.gd`, lưu trong mục `cue` của cài đặt.
+
+Chỉ ba thứ đổi cú đánh, đều có sẵn từ đầu, đưa vào lõi qua `PoolSim.fit_cue` (`crates/pool-godot/src/cues.rs`, `Fit`):
+
+| Bộ phận | Đổi gì |
+|---|---|
+| Ngọn | khối lượng đầu ngọn: càng nhẹ thì áp phê càng ít bạt |
+| Tẩy | độ tròn (tròn hơn thì nhiều áp phê hơn) và lực (cứng hơn thì mạnh hơn, tối đa 3,5%) |
+| Nặng nhẹ | khối lượng cả cây |
+
+Gỗ phong, tẩy vừa, 20 oz là cơ gốc, cũng là cơ của máy. Phần còn lại chỉ để đẹp; bộ phận lấy từ cây cơ
+phần thưởng thì phải thắng giải mới dùng được, nhưng xem thử lúc nào cũng được. Cơ phá và cơ nhảy không đổi.
+
+Hình các bộ phận trải phẳng, vẽ hoàn toàn bằng code trong `tools/cues.py`: `assets/cues/<bộ phận>_<id>.webp`,
+và ảnh nằm ngang cho xưởng ở `assets/cues/side/`. Kênh alpha nói chỗ đó làm bằng gì: 0 kim loại,
+0.25 da hoặc chỉ, 0.5 sơn bóng, 1 xà cừ (`shaders/cue.gdshader`, `BUTT`).
 
 ```bash
-python tools/cues.py            # vẽ lại tất cả, hoặc: python tools/cues.py dragon lotus
+python tools/cues.py            # vẽ lại tất cả, hoặc: python tools/cues.py dragon lotus carbon_shaft
 ```
 
-Thêm cây mới: viết một hàm trong `cues.py`, thêm vào `CUES`, rồi thêm một dòng có `true` ở cuối
-vào `DESIGNS` của `scripts/cue_stick.gd`.
+Thêm bộ phận: viết một hàm trong `cues.py`, thêm vào `JOBS`, rồi thêm một dòng vào `cue_parts.gd`.
 
 ## Icon và màn hình chờ
 
