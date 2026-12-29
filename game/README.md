@@ -167,6 +167,9 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 Có ba phòng. Phòng và màu nỉ chọn ở màn "Chọn bàn", bước cuối khi tạo trận (`GameMenu.choose_table`), không nằm trong
 Cài đặt; thử nhanh bằng `--hall=studio|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.
+Sửa phòng nào thì chụp lại luôn cảnh mà bi soi: `godot --path . --script res://tools/hall_mirrors.gd`
+(ra `assets/halls/around_*.webp`). Dấu dùng trên nỉ và vết tay trên thành bàn vẽ bằng `python tools/wear.py`;
+đậm nhạt chỉnh ở `WORN` (`table_builder.gd`) và `cast` (`ball_shadow.gdshader`).
 
 **Trường quay** (mặc định) – `scripts/studio.gd` + `assets/studio/`: ánh sáng tính trước bằng Blender Cycles rồi in
 vào bề mặt, nên có bóng mềm và sáng dội mà máy chỉ việc hiện ảnh. Sàn, khán đài và rèm mỗi thứ một ảnh; giàn sắt,
