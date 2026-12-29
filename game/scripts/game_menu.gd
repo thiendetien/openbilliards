@@ -469,7 +469,11 @@ func _gear(v: Container) -> void:
 	grid.columns = 2
 	for sep in ["h_separation", "v_separation"]:
 		grid.add_theme_constant_override(sep, 8)
-	v.add_child(grid)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(716, 446)      # six rows and a bit of the next: there is more
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	scroll.add_child(grid)
 	var group := ButtonGroup.new()
 	for d in CueStick.DESIGNS:
 		var b := UiKit.button("", func():
@@ -481,12 +485,15 @@ func _gear(v: Container) -> void:
 		for st in ["pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE, 4, UiKit.IVORY))
 		b.disabled = not Cup.owned("cue", d[0])
-		b.draw.connect(_draw_cue.bind(b, d))
+		b.mouse_filter = Control.MOUSE_FILTER_PASS          # a finger on it can also drag the list
+		b.draw.connect(_draw_cue.bind(b, d, load("res://assets/cues/%s_side.webp" % d[0]) if d.size() > 6 else null))
 		grid.add_child(b)
+		if b.button_pressed:
+			scroll.ensure_control_visible.call_deferred(b)
 
 
 ## The name over a picture of the cue, and the cup that gives it when it is locked.
-func _draw_cue(b: Button, d: Array) -> void:
+func _draw_cue(b: Button, d: Array, side: Texture2D) -> void:
 	var own := not b.disabled
 	b.draw_string(UiKit.HEAD, Vector2(16, 28), d[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiKit.IVORY if own else UiKit.DIM)
 	if not own:
@@ -494,6 +501,9 @@ func _draw_cue(b: Button, d: Array) -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, b.size.x - 32, 16, UiKit.DIM)
 	var w := b.size.x - 32.0
 	var x := 0.0
+	if side:                       # the butt is what there is to choose: the whole width for it
+		b.draw_texture_rect(side, Rect2(16.0, 34.0, w, 26.0), false)
+		return
 	for p in [[0.01, Color("2f6fb0")], [0.02, UiKit.IVORY], [0.45, d[2]], [0.02, d[5]], [0.22, d[3]], [0.01, d[5]],
 			[0.17, d[4]], [0.01, d[5]], [0.09, d[3]]]:
 		var wide := lerpf(5.0, 10.0, x)

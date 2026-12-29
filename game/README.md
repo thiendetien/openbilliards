@@ -301,3 +301,16 @@ Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia
 tự đặt bi cái ngay sau vạch bếp. Xếp thấp: giữa bàn, nhích sang một bên
 nửa bi. Xếp cao: trong khung phá, cách vạch khung 1 bi. Cả hai ngắm thẳng bi kề bi 1 (phía mình đứng), phá hết lực. `teach_break` thử 33 độ dày mỏng
 trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.
+
+## Cơ có hoa văn
+
+12 cây cơ có chuôi là một bức tranh trải phẳng (`assets/cues/<id>.webp`), vẽ hoàn toàn bằng
+code trong `tools/cues.py`; `<id>_side.webp` là ảnh nằm ngang cho trang Cơ của bạn.
+Kênh alpha nói chỗ đó làm bằng gì: 0 kim loại, 0.5 sơn bóng, 1 xà cừ (`shaders/cue.gdshader`, `ART`).
+
+```bash
+python tools/cues.py            # vẽ lại tất cả, hoặc: python tools/cues.py dragon lotus
+```
+
+Thêm cây mới: viết một hàm trong `cues.py`, thêm vào `CUES`, rồi thêm một dòng có `true` ở cuối
+vào `DESIGNS` của `scripts/cue_stick.gd`.

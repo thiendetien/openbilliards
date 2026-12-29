@@ -14,7 +14,8 @@ const MAPLE := Color(0.93, 0.80, 0.63)
 const CARBON := Color(0.075, 0.08, 0.09)
 const STEEL := Color(0.75, 0.76, 0.78)
 const BRASS := Color(0.86, 0.64, 0.28)
-# id (saved), name shown, shaft, forearm and sleeve, wrap, rings
+# id (saved), name shown, shaft, forearm and sleeve, wrap, rings; `true`: its butt is a
+# picture instead, assets/cues/<id>.webp (tools/cues.py)
 const DESIGNS := [
 	["ebony", "Gỗ mun", MAPLE, Color(0.10, 0.05, 0.03), Color(0.03, 0.03, 0.03), STEEL],
 	["mahogany", "Gụ đỏ", MAPLE, Color(0.34, 0.07, 0.035), Color(0.06, 0.03, 0.025), BRASS],
@@ -22,6 +23,18 @@ const DESIGNS := [
 	["ash", "Tro bạc", Color(0.80, 0.76, 0.68), Color(0.42, 0.42, 0.43), Color(0.05, 0.05, 0.055), STEEL],
 	["jade", "Ngọc lục", CARBON, Color(0.02, 0.23, 0.15), Color(0.03, 0.03, 0.03), STEEL],
 	["gold", "Hắc kim", CARBON, Color(0.02, 0.02, 0.022), Color(0.16, 0.11, 0.05), BRASS],
+	["dragon", "Rồng lửa", MAPLE, BLACK, BLACK, BRASS, true],
+	["carved", "Rồng khắc", MAPLE, MAPLE, MAPLE, STEEL, true],
+	["bronze_drum", "Trống đồng", MAPLE, BLACK, BLACK, BRASS, true],
+	["lotus", "Sen vàng", MAPLE, BLACK, BLACK, BRASS, true],
+	["abalone", "Lông vũ xà cừ", CARBON, BLACK, BLACK, STEEL, true],
+	["royal", "Hoàng gia", MAPLE, BLACK, BLACK, BRASS, true],
+	["lagoon", "Lam ngọc", MAPLE, BLACK, BLACK, STEEL, true],
+	["amethyst", "Thạch anh tím", CARBON, BLACK, BLACK, BRASS, true],
+	["lava", "Dung nham", CARBON, BLACK, BLACK, STEEL, true],
+	["azure", "Mũi lam", MAPLE, BLACK, BLACK, STEEL, true],
+	["emerald", "Mũi lục", MAPLE, BLACK, BLACK, BRASS, true],
+	["brocade", "Thổ cẩm", MAPLE, BLACK, BLACK, STEEL, true],
 ]
 
 const GRAPHITE := Color(0.16, 0.165, 0.18)
@@ -33,7 +46,7 @@ const BLACK := Color(0.03, 0.03, 0.032)
 const WHITE := Color(0.93, 0.92, 0.88)
 
 # what a piece is made of, see cue.gdshader
-enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT, TIP, HARD_TIP }
+enum { PLAIN, WOOD, DARK, POINTS, WRAP, METAL, WEAVE, MATT, TIP, HARD_TIP, ART }
 
 # Lengths match cues.rs, no piece is thicker than there. From the tip back:
 # [length m, radius at tip end, radius at butt end, made of, colour]
@@ -190,6 +203,19 @@ func dress(id: String) -> void:
 	var wood: Color = d[3]
 	var ring: Color = d[5]
 	var shaft := WEAVE if d[2] == CARBON else WOOD
+	var art := d.size() > 6
+	var butt := [[0.720, 0.0106, 0.0146, ART, BLACK]] if art else [
+		[0.324, 0.0106, 0.0124, POINTS, wood],
+		[0.006, 0.0125, 0.0125, METAL, ring],
+		[0.250, 0.0125, 0.0135, WRAP, d[4]],
+		[0.006, 0.0136, 0.0136, METAL, ring],
+		[0.040, 0.0135, 0.0138, DARK, wood],
+		[0.004, 0.0139, 0.0139, METAL, ring],
+		[0.012, 0.0138, 0.0139, PLAIN, WHITE],
+		[0.004, 0.0140, 0.0140, METAL, ring],
+		[0.068, 0.0139, 0.0145, DARK, wood],
+		[0.006, 0.0146, 0.0146, METAL, ring],
+	]
 	_cues["play"] = _turn([
 		[0.0019, 0.0, 0.0061, TIP, LEATHER],
 		[0.0051, 0.0061, 0.0063, TIP, LEATHER],
@@ -201,18 +227,9 @@ func dress(id: String) -> void:
 		[0.005, 0.0106, 0.0106, METAL, ring],
 		[0.012, 0.0106, 0.0106, PLAIN, BLACK],
 		[0.005, 0.0106, 0.0106, METAL, ring],
-		[0.324, 0.0106, 0.0124, POINTS, wood],
-		[0.006, 0.0125, 0.0125, METAL, ring],
-		[0.250, 0.0125, 0.0135, WRAP, d[4]],
-		[0.006, 0.0136, 0.0136, METAL, ring],
-		[0.040, 0.0135, 0.0138, DARK, wood],
-		[0.004, 0.0139, 0.0139, METAL, ring],
-		[0.012, 0.0138, 0.0139, PLAIN, WHITE],
-		[0.004, 0.0140, 0.0140, METAL, ring],
-		[0.068, 0.0139, 0.0145, DARK, wood],
-		[0.006, 0.0146, 0.0146, METAL, ring],
-		[0.012, 0.0145, 0.0140, MATT, BLACK],
-	], d[2], ring)
+	] + butt + [[0.012, 0.0145, 0.0140, MATT, BLACK]], d[2], ring)
+	if art:
+		(_cues["play"].material_override as ShaderMaterial).set_shader_parameter("art", load("res://assets/cues/%s.webp" % d[0]))
 	take(_kind)
 
 

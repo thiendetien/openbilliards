@@ -13,6 +13,7 @@ uniform vec3 cloth_tint : source_color = vec3(0.3);
 uniform vec3 front : source_color = vec3(0.8, 0.65, 0.45);    // wood the points are let into
 uniform vec3 veneer : source_color = vec3(0.8);
 uniform float lamp_y = 1.05;
+uniform sampler2D art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;   // a painted butt, unrolled (tools/cues.py)
 
 const float PLAIN = 0.0;
 const float MAPLE = 1.0;
@@ -24,6 +25,8 @@ const float CARBON = 6.0;
 const float MATT = 7.0;
 const float TIP = 8.0;
 const float HARD_TIP = 9.0;
+const float ART = 10.0;
+const vec2 ART_AT = vec2(0.755, 0.720);                      // where it begins, how long it is [m]
 const vec3 CHALK = vec3(0.045, 0.17, 0.36);
 
 varying vec3 at;
@@ -53,6 +56,7 @@ void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	float what = floor(UV2.x + 0.5);
 	float gloss = 1.0;
+	float metal = what == METAL ? 1.0 : 0.0;
 	if (what == MAPLE) {
 		base = maple(base, UV);
 		gloss = 0.55;                          // a shaft is only waxed
@@ -95,6 +99,15 @@ void fragment() {
 		float dust = texture(grain, vec2(UV.x + 0.4, UV.y * 200.0)).r;
 		base = mix(base, CHALK, 0.30 * smoothstep(0.45, 0.75, dust) * (1.0 - smoothstep(0.0010, 0.0035, UV.y)));
 		gloss = 0.45;
+	} else if (what == ART) {                  // its alpha: 0 metal, 0.5 lacquer, 1 mother of pearl
+		vec4 paint = texture(art, vec2(UV.x, clamp((UV.y - ART_AT.x) / ART_AT.y, 0.0005, 0.9995)));
+		base = paint.rgb;
+		metal = 1.0 - smoothstep(0.10, 0.40, paint.a);
+		float pearl = smoothstep(0.55, 0.95, paint.a);
+		// layers of shell: the colour runs through green, blue and rose as the cue turns
+		float layer = dot(base, vec3(1.6)) + 1.7 * dot(n, v) + 0.9 * n.y + UV.y * 9.0;
+		vec3 play = 0.5 + 0.5 * cos(6.283 * (layer + vec3(0.62, 0.30, 0.12)));
+		base = mix(base, base * (0.55 + 1.5 * play) + 0.05 * play, pearl);
 	} else if (what == PLAIN && UV.y < 0.02) { // a breath of it on the ferrule
 		base = mix(base, CHALK, 0.22 * (1.0 - smoothstep(0.007, 0.013, UV.y)));
 	}
@@ -110,16 +123,14 @@ void fragment() {
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 	float fres = (0.05 + 0.45 * pow(1.0 - ndv, 4.0)) * gloss;
 	vec3 seen = mix(cloth * 0.8 * under, vec3(0.02), smoothstep(-0.03, 0.05, r.y));
-	if (what == METAL) {
-		fres = 0.75;
-		seen = mix(seen, vec3(0.30), smoothstep(0.0, 0.9, r.y)) * (0.4 + base);
-	}
+	fres = mix(fres, 0.75, metal);
+	seen = mix(seen, mix(seen, vec3(0.30), smoothstep(0.0, 0.9, r.y)) * (0.4 + base), metal);
 	col = mix(col, seen, fres);
 	if (r.y > 0.05 && gloss > 0.0) {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
 		float bar = max(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
 		float soft = max(fwidth(bar), mix(0.22, 0.03, gloss));          // wax blurs it
-		col = mix(col, vec3(1.0), (what == METAL ? 0.9 : 0.62 * gloss) * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, vec3(1.0), mix(0.62 * gloss, 0.9, metal) * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }
