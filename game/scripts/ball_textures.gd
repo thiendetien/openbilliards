@@ -151,30 +151,13 @@ class Numeral extends Control:
 				draw_line(way[i - 1], way[i], BLACK, pen)
 
 
-const SHADOW := 1.12       # how far the dark under a ball reaches [ball radii]
+const SHADOW := 4.5        # half the square its shadow is drawn on [ball radii]
 
 
-## The dark on the cloth under a ball, kept under its belly so that from above none shows.
-## A choice of looks: the lamp alone would throw a faint one to some 2.5 radii.
-static func shadow() -> StandardMaterial3D:
-	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0.92))
-	g.set_color(1, Color(0, 0, 0, 0))
-	for k in range(1, 12):
-		var x := k / 12.0
-		g.add_point(x, Color(0, 0, 0, 0.92 * pow(1.0 - smoothstep(0.0, 1.0, x), 1.2)))
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(0.5, 0.0)
-	t.width = 128
-	t.height = 128
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_texture = t
-	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+## The dark on the cloth round a ball: ball_shadow.gdshader.
+static func shadow() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ball_shadow.gdshader")
 	return m
 
 

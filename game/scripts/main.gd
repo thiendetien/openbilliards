@@ -514,7 +514,7 @@ func _build_balls(tex: Texture2DArray) -> void:
 		ball_nodes.append(n)
 		if id == 0:
 			chalk = BallChalk.new(m)
-	# contact shadow: a soft dark disc on the cloth under each ball. The renderer
+	# contact shadow: a soft dark place on the cloth under each ball. The renderer
 	# has no ambient occlusion on mobile, and without this a ball reads as
 	# floating however exact its height is.
 	var sm := BallTextures.shadow()
@@ -1244,12 +1244,11 @@ func _apply_samples(s: PackedFloat64Array) -> void:
 		if s[o + 7] == 6.0:   # dropping down the pocket: no cloth under it
 			sh.visible = false
 		elif sh:
-			# airborne balls: the contact shadow grows and fades with height
+			# airborne balls: the shadow grows and fades with height (the shader tells it by the size)
 			var lift: float = max(0.0, s[o + 2] - ball_r)
 			sh.visible = lift < 0.25
 			sh.position = Vector3(s[o], s[o + 1], 0.0006)
 			sh.scale = Vector3.ONE * (1.0 + lift * 6.0)
-			sh.transparency = clamp(lift * 4.0, 0.0, 0.9)
 		n.quaternion = _spun(s, i) * ball_base[i]
 
 
