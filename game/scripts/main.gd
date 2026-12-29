@@ -63,7 +63,8 @@ var table_half := Vector2(0.635, 1.27)
 var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
 var ai: AiPlayer
-var watching := false          # the computer is at the table
+var online: Online
+var watching := false          # the computer is at the table, or a friend on another device
 var practice: Practice
 var marks: AimMarks
 var editor: LayoutEditor
@@ -313,6 +314,8 @@ func _ready() -> void:
 				"cups": menu.cups()
 				"bracket": menu.bracket()
 				"workshop": menu.workshop(menu.home)
+				"friends": menu.friends()
+				"room": menu.room("48213")
 	if curtain:
 		curtain.follow(intro.warmed)
 	if args.has("screenshot"):
@@ -573,6 +576,8 @@ func _build_hud() -> void:
 	add_child(ui)
 	ai = AiPlayer.new(self)
 	add_child(ai)
+	online = Online.new(self)
+	add_child(online)
 	menu = GameMenu.new()
 	add_child(menu)
 	menu.play.connect(_play)
@@ -583,6 +588,12 @@ func _build_hud() -> void:
 	menu.scene.connect(func(reel: String):
 		if state == State.MENU:
 			intro.loop(reel))
+	menu.online.connect(func(what: String, code: String):
+		match what:
+			"host": online.host()
+			"join": online.join(code)
+			"cancel": online.leave()
+		)
 	menu.command.connect(func(cb: String):
 		_resume()
 		call(cb))
@@ -805,9 +816,11 @@ func _theta_deg() -> float:
 	return max(elev_deg, min_elev)
 
 
-## The playing cue of whoever is at the table: the player's own, or the computer's plain one.
+## The playing cue of whoever is at the table: the player's own, a friend's, or the computer's plain one.
 func _fit_cue() -> void:
-	var build := CueParts.standard() if watching else CueParts.chosen()
+	var build := CueParts.chosen()
+	if watching:
+		build = online.build if online.playing() else CueParts.standard()
 	cue.dress(build)
 	CueParts.fit(sim, build)
 
@@ -910,20 +923,25 @@ func _lay_film() -> void:
 	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
 
 
-func _fire(speed: float) -> void:
+## `stroke`: a friend's, to the last digit (PoolSim.stroke); the rest then only says how it looks.
+func _fire(speed: float, stroke := "") -> void:
 	if state != State.AIM:
 		return
 	if not watching:   # the computer's shot is already worked out
 		_aim_changed()
+		if online.playing():   # start from exactly what the friend is sent
+			sim.lay_table(sim.table_state())
 	var theta := deg_to_rad(_theta_deg())
 	var fphi := phi
 	var fa := spin_a
 	var fb := tip_b
-	var err: String = sim.shoot(speed, fphi, theta, fa, fb)
+	var err: String = sim.shoot(speed, fphi, theta, fa, fb) if stroke == "" else sim.play_stroke(stroke)
 	if err != "":
 		push_warning("shot rejected: " + err)
 		_say("Cú đánh bị từ chối: " + err)
 		return
+	if online.my_turn():
+		online.struck()
 	if marks.allowed():
 		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked,
 			"hand": hand, "score": flow.keep() if flow else practice.keep()})
@@ -971,7 +989,7 @@ func _process(delta: float) -> void:
 	if hud == null:
 		return
 	_let_go_of_tab()
-	if state == State.PLAYBACK and menu.is_open():
+	if state == State.PLAYBACK and menu.is_open() and not online.playing():
 		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
 	elif state == State.PLAYBACK:
 		var was := t
@@ -1134,7 +1152,7 @@ func _pose_cue(delta: float) -> void:
 	var center := ball_nodes[0].position
 	var theta := deg_to_rad(_theta_deg())
 	cue.take(cue_id if state == State.AIM or state == State.AI else _shot_cue)
-	if state == State.AIM or (state == State.AI and ai.has_cue()):
+	if state == State.AIM or (state == State.AI and (online.has_cue() if online.playing() else ai.has_cue())):
 		cue.visible = true
 		cue.pose(center, ball_r, phi, theta, spin_a, tip_b, pull)
 	elif state == State.REPLAY:
@@ -1296,6 +1314,8 @@ func _cue_pos() -> Vector2:
 
 # ---- camera -----------------------------------------------------------------
 func _mode_hint() -> String:
+	if online.status() != "":
+		return online.status()
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
 		return _hint
 	if _from_top():
@@ -2081,7 +2101,98 @@ func _film_rack() -> void:
 	sim.shoot(StrokePad.V_MAX, _film_phi, deg_to_rad(FILM_ELEV), 0.0, 0.0)
 
 
+## A friend has come into the room, or I into theirs. The first rack follows from online.gd.
+func start_online(names: Array, race: int, remote: int) -> void:
+	menu.close()
+	intro.stop()
+	hud_layer.visible = true
+	ui.hush()
+	ui.close_dialog()
+	cam_yaw = PI * 0.5
+	flow = null
+	_leave_practice()
+	in_cup = false
+	stats = null
+	flow = MatchFlow.new(sim)
+	flow.names = names
+	flow.race = race
+	flow.remote = remote
+	state = State.WAIT
+	_capture_mouse()
+
+
+## A fresh rack for a match online; the guest then lays it out as the host has it.
+func deal() -> void:
+	helped = false
+	ui.close_dialog()
+	_fresh_rack()
+	ui.board.show_flow(flow)
+
+
+## The friend's stroke, played here from the table they had. Nothing happens if it is none.
+func friend_shoots(m: Dictionary) -> void:
+	var stroke := str(m.get("stroke"))
+	var s: PackedFloat64Array = sim.read_stroke(stroke)
+	if s.is_empty() or not sim.lay_table(str(m.get("table"))):
+		return
+	_apply_samples(sim.rest_samples())
+	if CUE_NAMES.has(str(m.get("cue"))):
+		_take_cue(str(m["cue"]))
+	phi = s[1]
+	show_ai_aim(PackedFloat64Array([0.0, 0.0, 0.0, s[0], s[1], s[2], s[3], s[4]]))
+	spin_a = s[3]
+	spin_b = s[4]
+	if m.get("push") == true:
+		ui.announce("%s đẩy bi" % flow.names[flow.shooter()])
+	state = State.AIM
+	_fire(s[0], stroke)
+	if state == State.AIM:   # refused: their word on how it ended will do
+		state = State.AI
+
+
+## The table is as the friend says (online.gd has laid it): show it and go on from there.
+func take_table(r: Dictionary, seat: int) -> void:
+	sound.stop()
+	follow_t = -1.0
+	_let_go_of_cue()
+	ui.close_dialog()
+	_apply_samples(sim.rest_samples())
+	_racked = flow.is_break()
+	if _racked:
+		_lay_film()
+	else:
+		film.visible = false
+	go_on(r, seat)
+
+
+func _let_go_of_cue() -> void:
+	_stroking = false
+	stroke_pad.cancel()
+	pull = 0.0
+
+
+## My clock has run out (online only).
+func out_of_time() -> void:
+	_let_go_of_cue()
+	var seat := flow.shooter()
+	var r := flow.time_out()
+	online.tell(r, seat)
+	go_on(r, seat)
+
+
+## The other one has gone, or the line for good.
+func online_over(why: String) -> void:
+	menu.close()
+	sound.stop()
+	_let_go_of_cue()
+	film.visible = false
+	follow_t = -1.0
+	state = State.WAIT
+	ui.ask("Trận đấu dừng lại", why, [["Về menu", go_home]])
+
+
 func go_home() -> void:
+	online.leave()
 	sound.stop()
 	intro.stop()
 	ai.cancel()
@@ -2110,12 +2221,13 @@ func _pause() -> void:
 	stroke_pad.cancel()
 	pull = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	menu.pause(("solo" if flow.solo else "match") if flow else ("free" if practice.drill.is_empty() else "drill"))
+	menu.pause(("online" if online.playing() else ("solo" if flow.solo else "match")) if flow else ("free" if practice.drill.is_empty() else "drill"))
 
 
 func _resume() -> void:
 	menu.close()
-	_capture_mouse()
+	if not ui.dialog_open():   # (online a rack can end behind the menu)
+		_capture_mouse()
 
 
 func _start_rack() -> void:
@@ -2137,12 +2249,18 @@ func _begin_turn(h: Hand) -> void:
 	push_btn.set_pressed_no_signal(false)
 	_capture_mouse()
 	var was := watching
-	watching = flow.ai[flow.shooter()] > 0
+	watching = flow.ai[flow.shooter()] > 0 or flow.shooter() == flow.remote
+	online.turn()
 	_fit_cue()
 	if watching:
 		state = State.AI
 		_take_cue(_usual_cue())
-		ai.take_turn()
+		if online.playing():
+			_aim_at_ball(flow.on_ball())
+			show_ai_aim(PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0]))
+			pull = 0.02
+		else:
+			ai.take_turn()
 		return
 	if was:   # back to the player's own cue
 		spin_widget.set_spin(0.0, 0.0)
@@ -2157,7 +2275,7 @@ func _begin_turn(h: Hand) -> void:
 
 ## Between shots, on the player's own turn or once the rack is over.
 func can_replay() -> bool:
-	return not _stroking and state in [State.AIM, State.PLACE, State.WAIT] and sim.has_replay()
+	return not _stroking and state in [State.AIM, State.PLACE, State.WAIT] and sim.has_replay() and not online.playing()
 
 
 ## Once the cue ball is away.
@@ -2216,8 +2334,11 @@ func _settle() -> void:
 		hand = Hand.ANYWHERE
 		_begin_aim()
 		return
-	var who: String = flow.names[flow.shooter()]
-	var mine := flow.shooter() == 0
+	if flow.shooter() == flow.remote:   # their device is the referee of their shot
+		state = State.WAIT
+		return
+	var seat := flow.shooter()
+	var mine := seat == 0
 	var breaking := flow.is_break()
 	var push := flow.push
 	var r := flow.settle()
@@ -2229,6 +2350,14 @@ func _settle() -> void:
 		Cup.report(flow.score[0], flow.score[1])
 	_return_cue_ball()
 	_apply_samples(sim.rest_samples())
+	if online.playing():
+		online.tell(r, seat)
+	go_on(r, seat)
+
+
+## What `seat` has just done is judged: say so, and on with the match.
+func go_on(r: Dictionary, seat: int) -> void:
+	var who: String = flow.names[seat]
 	ui.board.queue_redraw()
 	state = State.WAIT
 	if flow.solo:
@@ -2241,6 +2370,10 @@ func _settle() -> void:
 		_ask_push(who)
 		return
 	var next: String = flow.names[flow.shooter()]
+	if r.get("rack", false):
+		ui.announce("%s phá bi" % next, "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+		_begin_turn(Hand.KITCHEN)
+		return
 	if not r["fouls"].is_empty():
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
 		var sub := "%s được đặt bi tự do" % next
@@ -2252,6 +2385,9 @@ func _settle() -> void:
 		ui.announce("Vào bi " + ", ".join(ids), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
 	else:
 		ui.announce("Lượt của %s" % next)
+	if "time" in r["fouls"] and flow.is_break():   # nobody has broken yet
+		_begin_turn(Hand.KITCHEN)
+		return
 	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
 
 
@@ -2315,6 +2451,10 @@ func _rack_over(r: Dictionary) -> void:
 	}.get(r["by"], "")
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
 	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r))]
+	if online.playing():
+		var done := flow.match_winner() >= 0
+		ui.ask("%s thắng %s" % [w, "trận" if done else "ván"], line, [["Đấu lại" if done else "Ván tiếp theo", online.ready_for_next], ["Rời phòng", go_home]])
+		return
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()
 		var cup: String = Cup.CUPS[run["cup"]]["name"]
@@ -2343,6 +2483,8 @@ func _rematch() -> void:
 
 
 func _ask_push(pusher: String) -> void:
+	if online.playing() and flow.shooter() != flow.remote:   # I have pushed out: the friend decides
+		return
 	if flow.ai[1 - flow.shooter()] > 0:
 		ai.judge_push()
 		return
@@ -2355,6 +2497,8 @@ func _ask_push(pusher: String) -> void:
 
 func _answer_push(pusher_shoots: bool) -> void:
 	flow.answer_push(pusher_shoots)
+	if online.playing():
+		online.tell(Online._result({}), flow.shooter())
 	ui.board.queue_redraw()
 	ui.announce("Lượt của %s" % flow.names[flow.shooter()])
 	_begin_turn(Hand.NONE)
@@ -2389,7 +2533,7 @@ func _aim_at_ball(id: int) -> void:
 
 
 func _capture_mouse() -> void:
-	if not touch_ui and not args.has("screenshot"):
+	if not touch_ui and not args.has("screenshot") and not menu.is_open():   # (online the match goes on behind the menu)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

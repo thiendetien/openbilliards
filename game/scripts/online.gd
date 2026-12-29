@@ -1,0 +1,416 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# online.gd — a match with a friend, each on their own device. One opens a room, the other
+# types its five digits. Only strokes travel: both kernels play them from the same numbers
+# (crates/pool-godot/src/wire.rs), so both see the same balls run.
+#
+# Whoever shoots is also the referee of that shot, on their own device, and says afterwards how
+# the table stands ("state"). The other side takes that over, so the two can never drift
+# apart. `n` counts these states: after a break in the line the higher one is right.
+# Friends trust each other: a game for points would need a referee nobody can tamper with.
+#
+#   hello  who I am, what I play with; the host also says how far the race goes
+#   aim    the shooter's cue as it moves, to look at only
+#   shot   the stroke and the table it starts from
+#   state  the rules, the score and the table, and what has just happened (`r`)
+#   ready  on to the next rack
+#   bye    I am leaving
+class_name Online
+extends Node
+
+const VERSION := 1             # of these messages: both sides must have the same
+const RELAY := ""              # the address of our relay; empty: the player types one (online/relay)
+const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
+const REDIAL := 2.5
+const AIM_EVERY := 0.12
+const HAND_EXTRA := 20.0       # ball in hand: longer to think [s]
+const CLOCKS := [[0, "Không"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"]]
+
+enum Phase { OFF, ROOM, PLAY }
+
+var main: Node3D
+var phase := Phase.OFF
+var friend := ""
+var build := {}                # what the friend's cue is put together from
+var link := NetLink.new()
+var _path := ""
+var _seat := 0
+var _code := ""
+var _key := ""
+var _race := 5
+var _secs := 0                 # for each shot; 0: no clock
+var _left := 0.0               # of it, for whoever is shooting
+var _n := 0
+var _stage := "turn"           # turn | push: the other one decides who shoots | over: the rack
+var _last := {}                # the state as I last told it
+var _queue: Array[Dictionary] = []   # their strokes and states, until the balls here have come to rest
+var _ready := [false, false]
+var _here := false             # the friend is on the line
+var _apart := 0.0              # one of us has been away this long [s]
+var _redial := 0.0
+var _owe := false              # back on the line: say where I am
+var _aim := {}
+var _aim_sent := {}
+var _aim_at := 0.0
+
+
+func _init(p_main: Node3D) -> void:
+	main = p_main
+
+
+func playing() -> bool:
+	return phase == Phase.PLAY
+
+
+static func relay() -> String:
+	var at: String = (RELAY if RELAY != "" else str(GameSettings.read("online/relay"))).strip_edges().trim_suffix("/")
+	if at == "" or at.begins_with("ws://") or at.begins_with("wss://"):
+		return at
+	var own := at.begins_with("localhost") or at.split(":")[0].is_valid_ip_address()
+	return ("ws://" if own else "wss://") + at.trim_prefix("https://").trim_prefix("http://")
+
+
+# ---- the room -------------------------------------------------------------------
+func host() -> void:
+	_enter("/new")
+
+
+func join(code: String) -> void:
+	_enter("/join/" + code)
+
+
+func _enter(path: String) -> void:
+	if relay() == "":
+		main.menu.friends("Chưa có địa chỉ máy chủ")
+		return
+	phase = Phase.ROOM
+	_path = path
+	_seat = 0
+	_key = ""
+	_here = false
+	_apart = 0.0
+	link.dial(relay() + path)
+	main.menu.dialling()
+
+
+## Out of the room, whatever is going on. Safe at any time.
+func leave() -> void:
+	if phase != Phase.OFF:
+		link.send({"t": "bye"})
+	_end()
+
+
+func _end() -> void:
+	phase = Phase.OFF
+	link.hang_up()
+	_queue.clear()
+	_owe = false
+
+
+## It is over before it began: back to the screen with the codes. Or in the middle of a match.
+func _stop(why: String) -> void:
+	var was := phase
+	_end()
+	if was == Phase.ROOM:
+		main.menu.friends(why)
+	elif was == Phase.PLAY:
+		main.online_over(why)
+
+
+func _hello() -> void:
+	link.send({"t": "hello", "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
+		"build": CueParts.chosen(), "race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")})
+
+
+func _meet(m: Dictionary) -> void:
+	if _num(m, "v") != VERSION or str(m.get("kernel")) != main.sim.kernel_version():
+		_stop("Hai máy khác phiên bản game, cập nhật cả hai rồi thử lại")
+		return
+	friend = _name(m.get("name"))
+	build = _cue(m.get("build"))
+	var mine := _name(GameSettings.read("match/name1"))
+	if friend == mine:   # (both never chose one)
+		friend += " (bạn)"
+	var rules: Dictionary = m if _seat == 1 else {"race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")}
+	_race = clampi(int(_num(rules, "race")), 1, 25)
+	_secs = clampi(int(_num(rules, "secs")), 0, 600)
+	_n = 0
+	_stage = "turn"
+	_ready = [false, false]
+	_queue.clear()
+	_owe = false
+	phase = Phase.PLAY
+	main.start_online([mine, friend] if _seat == 0 else [friend, mine], _race, 1 - _seat)
+	if _seat == 0:
+		main.flow.breaker = randi() % 2
+		_deal()
+
+
+# ---- what comes in -----------------------------------------------------------------
+func _heard(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"room":
+			_seat = 1 if _num(m, "seat") == 1.0 else 0
+			_code = str(m.get("code")).left(8)
+			_key = str(m.get("key")).left(64)
+			_joined(m.get("peer") == true)
+			if phase == Phase.ROOM and not _here:
+				main.menu.room(_code)
+		"peer":
+			_joined(m.get("on") == true)
+		"no":
+			_stop({"no-room": "Không có phòng này, xem lại mã", "full": "Phòng này đủ hai người rồi"}.get(str(m.get("why")), "Không vào được phòng"))
+		"hello":
+			if phase == Phase.ROOM:
+				_meet(m)
+		"bye":
+			if phase == Phase.PLAY:   # (else the room stays open for the next one)
+				_stop("%s đã rời phòng" % friend)
+		"aim":
+			_aim = m
+			_left = _num(m, "l")
+		"shot":
+			_wait(m)
+		"state":
+			if phase == Phase.PLAY and m.get("ready") == true:
+				_ready[1 - _seat] = true
+			_wait(m)
+		"ready":
+			if phase == Phase.PLAY and _num(m, "n") >= _n:
+				_ready[1 - _seat] = true
+
+
+func _wait(m: Dictionary) -> void:
+	if phase == Phase.PLAY and _queue.size() < 64:
+		_queue.append(m)
+
+
+func _joined(here: bool) -> void:
+	_here = here
+	if not here:
+		return
+	if phase == Phase.ROOM:
+		_hello()
+	else:
+		_owe = true
+
+
+# ---- the match -----------------------------------------------------------------
+func _process(delta: float) -> void:
+	for m in link.poll(delta):
+		_heard(m)
+	if phase == Phase.OFF:
+		return
+	_hold_the_line(minf(delta, 1.0))
+	if phase != Phase.PLAY:
+		return
+	var state: int = main.state
+	if state != main.State.PLAYBACK:
+		if _owe and _queue.is_empty() and link.state == NetLink.UP and not _last.is_empty():
+			_owe = false
+			link.send(_last.merged({"ready": _ready[_seat]}, true))
+		elif not _queue.is_empty():
+			var m: Dictionary = _queue.pop_front()
+			var n := int(_num(m, "n"))
+			if m["t"] == "state" and n > _n:
+				_take(m)
+			elif m["t"] == "shot" and n == _n and state == main.State.AI:
+				main.friend_shoots(m)
+			elif m["t"] == "shot":   # from another table than the one here
+				_owe = true
+	if phase == Phase.PLAY:
+		if _seat == 0 and _stage == "over" and _ready[0] and _ready[1]:
+			if main.flow.match_winner() >= 0:
+				main.flow.score = [0, 0]
+			_deal()
+		_run_clock(delta)
+		if my_turn():
+			_show_aim(delta)
+		elif main.state == main.State.AI:
+			_follow_aim(delta)
+
+
+func _hold_the_line(delta: float) -> void:
+	if link.state == NetLink.UP and (_here or phase == Phase.ROOM):
+		_apart = 0.0
+		return
+	_apart += delta
+	if link.state == NetLink.DOWN:
+		if _key == "":
+			_stop("Không nối được máy chủ, kiểm tra mạng rồi thử lại")
+			return
+		_redial -= delta
+		if _redial <= 0.0:
+			_redial = REDIAL
+			_here = false
+			link.dial("%s/join/%s" % [relay(), _code], _key)
+	if _apart > GIVE_UP:
+		_stop("Mất mạng quá lâu, trận đấu dừng ở đây" if link.state != NetLink.UP else "%s mất mạng và không quay lại" % friend)
+
+
+func my_turn() -> bool:
+	return playing() and _stage == "turn" and main.flow.shooter() == _seat and main.state in [main.State.AIM, main.State.PLACE]
+
+
+## A turn begins at this table, mine or the friend's.
+func turn() -> void:
+	_aim = {}
+	_aim_sent = {}
+	_left = _secs + (HAND_EXTRA if main.hand != main.Hand.NONE else 0.0)
+
+
+func _run_clock(delta: float) -> void:
+	var shown := -1
+	if _secs > 0 and (my_turn() or main.state == main.State.AI):
+		if link.state == NetLink.UP and _here:
+			_left = maxf(_left - delta, 0.0)
+		shown = ceili(_left)
+		if my_turn() and _left <= 0.0:
+			main.out_of_time()
+			return
+	if main.flow.clock != shown:
+		main.flow.clock = shown
+		main.ui.board.queue_redraw()
+
+
+## I have struck (before the balls run here).
+func struck() -> void:
+	link.send({"t": "shot", "n": _n, "stroke": main.sim.stroke(), "table": main.sim.table_state(), "cue": main.cue_id, "push": main.flow.push})
+
+
+## How the table stands now, by my referee. `r`: what has just happened, `who`: whose doing.
+func tell(r: Dictionary, who: int) -> void:
+	_n += 1
+	_stage = "over" if r.get("winner", -1) >= 0 else ("push" if r.get("ask", false) else "turn")
+	var flow: MatchFlow = main.flow
+	_last = {"t": "state", "n": _n, "r": r, "who": who, "rules": flow.state, "score": flow.score.duplicate(),
+		"breaker": flow.breaker, "table": main.sim.table_state(), "ready": false}
+	link.send(_last)
+
+
+func _take(m: Dictionary) -> void:
+	var flow: MatchFlow = main.flow
+	var r := _result(m.get("r"))
+	main.sim.commit_shot()   # (nothing after the last shot has been watched, and none before a state without one)
+	if r["rack"]:
+		main.deal()
+	if not flow.take_over(m) or not main.sim.lay_table(str(m.get("table"))):
+		_stop("Hai máy không hiểu nhau, cập nhật game rồi thử lại")
+		return
+	_n = int(_num(m, "n"))
+	_stage = "over" if r["winner"] >= 0 else ("push" if r["ask"] else "turn")
+	_last = m
+	if r["rack"]:
+		_ready = [false, false]
+	main.take_table(r, clampi(int(_num(m, "who")), 0, 1))
+
+
+func _deal() -> void:
+	_ready = [false, false]
+	main.flow.start_rack()
+	main.deal()
+	var r := _result({"rack": true})
+	tell(r, main.flow.shooter())
+	main.go_on(r, main.flow.shooter())
+
+
+## The button after a rack.
+func ready_for_next() -> void:
+	_ready[_seat] = true
+	link.send({"t": "ready", "n": _n})
+
+
+## What there is to say about it, "" if nothing.
+func status() -> String:
+	if not playing():
+		return ""
+	if link.state != NetLink.UP:
+		return "Mất mạng, đang nối lại (%d giây)" % ceili(GIVE_UP - _apart)
+	if not _here:
+		return "%s mất mạng, chờ %d giây" % [friend, ceili(GIVE_UP - _apart)]
+	if main.state == main.State.AI:
+		return ("%s đang đặt bi cái" if _aim.get("h") == true else "Lượt của %s") % friend
+	if main.state == main.State.WAIT:
+		if _stage == "push":
+			return "Chờ %s chọn ai đánh tiếp" % friend if not main.ui.dialog_open() else ""
+		if _stage == "over" and _ready[_seat]:
+			return "Chờ %s bấm tiếp" % friend
+	return ""
+
+
+# ---- the friend's cue ------------------------------------------------------------
+func has_cue() -> bool:
+	return _aim.get("h") != true
+
+
+func _show_aim(delta: float) -> void:
+	_aim_at -= delta
+	if _aim_at > 0.0:
+		return
+	var at: Vector2 = main._cue_pos()
+	var now := {"t": "aim", "p": main.phi, "a": main.spin_a, "b": main.tip_b, "e": main._theta_deg(), "u": main.pull, "c": main.cue_id,
+		"x": at.x, "y": at.y, "h": main.state == main.State.PLACE}
+	if now == _aim_sent and _aim_at > -3.0:
+		return
+	_aim_sent = now
+	_aim_at = AIM_EVERY
+	link.send(now.merged({"l": _left}))
+
+
+func _follow_aim(delta: float) -> void:
+	if _aim.is_empty():
+		return
+	var f := 1.0 - exp(-12.0 * delta)
+	if _aim.has("c"):   # not looked at yet
+		var id := str(_aim["c"])
+		_aim.erase("c")
+		if main.CUE_NAMES.has(id):
+			main._take_cue(id)
+		main.show_ai_aim(PackedFloat64Array([0, 0, 0, 0, 0, deg_to_rad(clampf(_num(_aim, "e"), 0.0, 85.0)), _num(_aim, "a"), _num(_aim, "b")]))
+	main.phi = lerp_angle(main.phi, _num(_aim, "p"), f)
+	main.pull = lerpf(main.pull, clampf(_num(_aim, "u"), 0.0, 0.4), f)
+	if main.hand != main.Hand.NONE:
+		var p: Vector2 = main._cue_pos().lerp(Vector2(_num(_aim, "x"), _num(_aim, "y")), f)
+		if main.sim.place_ball(0, p.x, p.y):
+			main._apply_samples(main.sim.rest_samples())
+
+
+# ---- another device's word is not taken blindly ------------------------------------
+static func _num(m: Dictionary, key: String) -> float:
+	var v: Variant = m.get(key)
+	return float(v) if (v is float or v is int) and is_finite(v) else 0.0
+
+
+static func _name(v: Variant) -> String:
+	var out := ""
+	for c in str(v).left(16):
+		out += c if c.unicode_at(0) >= 32 else ""
+	out = out.strip_edges()
+	return out if v is String and out != "" else "Người chơi"
+
+
+static func _cue(v: Variant) -> Dictionary:
+	var out := CueParts.standard()
+	if v is Dictionary:
+		for slot: String in out:
+			var id := str(v.get(slot))
+			if CueParts.options(slot).any(func(o): return o["id"] == id):
+				out[slot] = id
+	return out
+
+
+## What MatchFlow.settle returns, whole numbers again. "rack": a new one has just been set up.
+static func _result(v: Variant) -> Dictionary:
+	var r: Dictionary = v if v is Dictionary else {}
+	var balls := func(key: String) -> Array:
+		return (r[key] as Array).filter(func(b): return b is float or b is int).map(func(b): return int(b)) if r.get(key) is Array else []
+	return {
+		"fouls": (r["fouls"] as Array).filter(func(c): return MatchFlow.FOULS.has(c)) if r.get("fouls") is Array else [],
+		"potted": balls.call("potted"),
+		"respot": balls.call("respot"),
+		"hand": r.get("hand") == true,
+		"ask": r.get("ask") == true,
+		"winner": clampi(int(_num(r, "winner")), -1, 1) if r.has("winner") else -1,
+		"by": str(r.get("by", "")),
+		"rack": r.get("rack") == true,
+	}

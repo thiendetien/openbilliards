@@ -14,6 +14,7 @@ const FOULS := {
 	"ball-off-table": "bi văng khỏi bàn",
 	"scratch": "bi cái rơi lỗ",
 	"three-consecutive-fouls": "ba lỗi liên tiếp",
+	"time": "hết giờ",
 }
 
 var sim: PoolSim
@@ -28,6 +29,8 @@ var state := ""             # the ruleset's own JSON, passed back verbatim
 var view: Dictionary = {}   # the same, parsed
 var solo := false           # one player, the full rules: seat 0 always shoots, seat 1 is nobody
 var rack := 1               # solo: which one this is
+var remote := -1            # the seat of a friend on another device (online.gd); -1: nobody
+var clock := -1             # seconds left for this shot, -1: no clock
 var visits := 1             # solo: times at the table in this rack, a miss or a foul ends one
 var fouls := 0              # solo: in this rack
 
@@ -125,6 +128,29 @@ func settle() -> Dictionary:
 ## Answer to a push out: true = the pusher shoots again, false = I take the table.
 func answer_push(pusher_shoots: bool) -> void:
 	_take(sim.rules_decide(ruleset, state, 12, 1 if pusher_shoots else 2))
+
+
+## The shooter took too long: the other one gets the table, ball in hand. As settle() returns it.
+func time_out() -> Dictionary:
+	var seat := shooter()
+	push = false
+	_take(state.replace('"shooter":%d' % (seat + 1), '"shooter":%d' % (2 - seat)).replace('"phase":"pushout"', '"phase":"play"'))
+	return {"fouls": ["time"], "potted": [], "respot": [], "hand": true, "ask": false, "winner": -1, "by": ""}
+
+
+## Rules and score as another device has them. false: that makes no sense, nothing is changed.
+func take_over(m: Dictionary) -> bool:
+	var v: Variant = JSON.parse_string(str(m.get("rules")))
+	var s: Variant = m.get("score")
+	if not (v is Dictionary and v.get("onTable") is Array and v.get("consecutiveFouls") is Dictionary and v.get("phase") is String \
+			and v.get("shooter") in [1.0, 2.0] and s is Array and s.size() == 2 and s.all(func(x): return x is float or x is int)):
+		return false
+	push = false
+	score = [int(s[0]), int(s[1])]
+	breaker = 1 if m.get("breaker") in [1, 1.0] else 0
+	state = str(m["rules"])
+	view = v
+	return true
 
 
 func match_winner() -> int:

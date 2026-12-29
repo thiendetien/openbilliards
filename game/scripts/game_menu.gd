@@ -11,6 +11,7 @@ signal quit_to_home
 signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
+signal online(what: String, code: String)   # "host", "join" a room, or "cancel" (online.gd)
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
@@ -87,7 +88,7 @@ func home() -> void:
 	first.custom_minimum_size.y = 70
 	v.add_child(first)
 	v.add_child(_gap(6))
-	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
+	var items := [["Đấu với bạn qua mạng", friends], ["Giải đấu", cups], ["Hai người một máy", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
@@ -167,7 +168,7 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 
 
 func hotseat() -> void:
-	var v := _screen("Hai người chơi", home)
+	var v := _screen("Hai người một máy", home)
 	var names: Array[LineEdit] = []
 	for i in 2:
 		var e := LineEdit.new()
@@ -186,6 +187,102 @@ func hotseat() -> void:
 			out.append(n if n != "" else GameSettings.DEFAULTS["match/name%d" % (i + 1)])
 			GameSettings.write("match/name%d" % (i + 1), out[i])
 		choose_table({"mode": "hotseat", "race": GameSettings.read("match/race"), "names": out}, hotseat)))
+
+
+## A friend on their own device: open a room, or type the code of theirs. `error`: why it did
+## not work a moment ago.
+func friends(error := "") -> void:
+	in_match = false
+	var v := _screen("Đấu với bạn qua mạng", home, 0.35, false)
+	var who := _typed("match/name1", 16)
+	_row(v, "Tên bạn", who)
+	if Online.RELAY == "":
+		var at := _typed("online/relay", 80)
+		at.placeholder_text = "ws://192.168.1.10:8787"
+		_row(v, "Máy chủ", at)
+	var cols := UiKit.hbox(72)
+	v.add_child(cols)
+	var left := UiKit.vbox(12)
+	cols.add_child(left)
+	left.add_child(_heading("Tạo phòng"))
+	_race_row(left)
+	_rack_row(left)
+	_choice(left, "Giờ mỗi cú", "online/secs", Online.CLOCKS)
+	left.add_child(_gap(4))
+	left.add_child(UiKit.primary("Tạo phòng", func(): online.emit("host", "")))
+	var right := UiKit.vbox(12)
+	cols.add_child(right)
+	right.add_child(_heading("Vào phòng của bạn"))
+	var code := UiKit.label("", 52, UiKit.GOLD, UiKit.TITLE)
+	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right.add_child(code)
+	var go := UiKit.primary("Vào phòng", func(): online.emit("join", code.text))
+	var press := func(key: String):
+		code.text = code.text.left(-1) if key == "⌫" else (code.text + key).left(5)
+		go.disabled = code.text.length() < 5
+	var pad := GridContainer.new()     # (a phone's own keyboard would cover half the screen)
+	pad.columns = 5
+	right.add_child(pad)
+	for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]:
+		pad.add_child(UiKit.button(key, press.bind(key), 60, 52))
+	right.add_child(UiKit.button("Xóa số cuối", press.bind("⌫"), 0, 46))
+	right.add_child(go)
+	press.call("")
+	code.custom_minimum_size.y = 62
+	_root.set_meta("digits", press)
+	if error != "":
+		v.add_child(UiKit.label(error, 21, UiKit.RED))
+
+
+## A text field bound to a setting; empty is the default again.
+func _typed(key: String, most: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = GameSettings.read(key)
+	e.max_length = most
+	e.custom_minimum_size = Vector2(360, 50)
+	e.text_changed.connect(func(t: String):
+		t = t.strip_edges()
+		GameSettings.write(key, t if t != "" else GameSettings.DEFAULTS[key]))
+	return e
+
+
+## The code can be typed on a keyboard as well.
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if _root == null or not _root.has_meta("digits") or not ev.pressed:
+		return
+	var c := char(ev.unicode)
+	if ev.keycode == KEY_BACKSPACE:
+		_root.get_meta("digits").call("⌫")
+	elif c.is_valid_int():
+		_root.get_meta("digits").call(c)
+
+
+func dialling() -> void:
+	var v := _room_screen("Đang kết nối")
+	v.add_child(UiKit.label("Đang nối máy chủ…", 22, UiKit.DIM))
+
+
+## My room is open: its code is all the friend needs.
+func room(code: String) -> void:
+	var v := _room_screen("Phòng của bạn")
+	v.add_child(UiKit.label("Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
+	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.TITLE))
+	var copy := UiKit.button("Chép mã", Callable(), 320)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(code)
+		copy.text = "Đã chép")
+	v.add_child(copy)
+	v.add_child(_gap(8))
+	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
+
+
+## Only its button leaves it: a tap beside it must not close the room.
+func _room_screen(title: String) -> VBoxContainer:
+	var v := _screen(title, func():
+		online.emit("cancel", "")
+		friends(), 0.35, true, "Hủy")
+	(_root as Control).gui_input.disconnect(_beside)
+	return v
 
 
 func practice() -> void:
@@ -369,7 +466,8 @@ func statistics() -> void:
 func pause(kind: String) -> void:
 	in_match = true
 	var go := func(): resume.emit()
-	var v := _screen("Tạm dừng", go, 0.55, true, "")
+	var over_net := kind == "online"   # the match goes on meanwhile
+	var v := _screen("Đang đấu" if over_net else "Tạm dừng", go, 0.55, true, "")
 	v.add_child(UiKit.primary("Chơi tiếp", go, 320))
 	for c in {
 		"free": [["Đánh lại cú vừa rồi", "undo"], ["Tự xếp bi", "_toggle_edit"], ["Xếp lại bi", "_rerack"], ["Bài tập", "pick_drill"]],
@@ -377,9 +475,10 @@ func pause(kind: String) -> void:
 		"drill": [["Đánh lại cú vừa rồi", "undo"], ["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
-	v.add_child(UiKit.button("Xưởng cơ", workshop.bind(pause.bind(kind)), 320))
+	if not over_net:
+		v.add_child(UiKit.button("Xưởng cơ", workshop.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
-	v.add_child(UiKit.button("Về menu chính", func(): quit_to_home.emit(), 320))
+	v.add_child(UiKit.button("Rời phòng" if over_net else "Về menu chính", func(): quit_to_home.emit(), 320))
 
 
 func settings(from: Callable) -> void:
@@ -413,8 +512,9 @@ func settings(from: Callable) -> void:
 ## Before the first game on a phone or tablet. There is no way round it.
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
-	for t in ["Game không thu thập dữ liệu cá nhân và không cần tài khoản.",
-			"Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn."]:
+	for t in ["Game không cần tài khoản và không lưu dữ liệu cá nhân của bạn.",
+			"Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn.",
+			"Khi đấu với bạn qua mạng, người cùng phòng thấy tên bạn đặt."]:
 		v.add_child(UiKit.label(t, 22))
 	v.add_child(_gap(6))
 	for p in [["privacy", "Chính sách quyền riêng tư"], ["terms", "Điều khoản sử dụng"]]:

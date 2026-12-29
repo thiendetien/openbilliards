@@ -80,7 +80,11 @@ func _draw_solo(mid: float) -> void:
 
 
 func _draw_seats(mid: float) -> void:
-	_centred(UiKit.BODY, Vector2(mid, H * 0.5), "đua %d" % flow.race, 16, UiKit.DIM)
+	if flow.clock >= 0:
+		_centred(UiKit.BODY, Vector2(mid, 12), "đua %d" % flow.race, 13, UiKit.DIM)
+		_centred(UiKit.TITLE, Vector2(mid, H * 0.5 + 7), str(flow.clock), 28, UiKit.RED if flow.clock <= 10 else UiKit.IVORY)
+	else:
+		_centred(UiKit.BODY, Vector2(mid, H * 0.5), "đua %d" % flow.race, 16, UiKit.DIM)
 	for s in 2:
 		var turn := flow.shooter() == s
 		var out := -1.0 if s == 0 else 1.0

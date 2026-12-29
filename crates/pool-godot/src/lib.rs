@@ -25,6 +25,7 @@ mod pocket_fall;
 mod rack;
 mod sound;
 mod turning;
+mod wire;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -102,6 +103,7 @@ pub struct PoolSim {
     shot_seed: u64,
     /// The last stroke as it was asked for.
     struck: ShotParams,
+    struck_with: cues::Cue,
     /// The next racks go up with the 9 on the spot, not the 1.
     high_rack: bool,
     thinking: Option<Thinking>,
@@ -205,6 +207,7 @@ impl IRefCounted for PoolSim {
             past: Vec::new(),
             shot_seed: 0,
             struck: ShotParams { v0: 0.0, phi: 0.0, theta: 0.0, a: 0.0, b: 0.0, seed: 0 },
+            struck_with: cues::Cue::Play,
             high_rack: false,
             thinking: None,
             base,
@@ -379,11 +382,54 @@ impl PoolSim {
         match self.cue.shoot(system, shot, &self.options) {
             Ok(record) => {
                 self.struck = shot;
+                self.struck_with = self.cue;
                 self.show(Some(record));
                 GString::new()
             }
             Err(e) => GString::from(e.to_string().as_str()),
         }
+    }
+
+    /// The last stroke as text for the other player (wire.rs).
+    #[func]
+    fn stroke(&self) -> GString {
+        GString::from(wire::stroke(self.struck_with, &self.struck).as_str())
+    }
+
+    /// `[v0, phi, theta, a, b]` of such a stroke; empty: it is none.
+    #[func]
+    fn read_stroke(&self, text: GString) -> PackedFloat64Array {
+        wire::read_stroke(&text.to_string()).map_or_else(PackedFloat64Array::new, |(_, s)| {
+            PackedFloat64Array::from([s.v0, s.phi, s.theta, s.a, s.b].as_slice())
+        })
+    }
+
+    /// Play it, with the other player's cue. Like `shoot`.
+    #[func]
+    fn play_stroke(&mut self, text: GString) -> GString {
+        let (Some(system), Some((cue, shot))) = (&self.system, wire::read_stroke(&text.to_string())) else {
+            return GString::from("no stroke");
+        };
+        match cue.shoot(system, shot, &self.options) {
+            Ok(record) => {
+                (self.struck, self.struck_with) = (shot, cue);
+                self.show(Some(record));
+                GString::new()
+            }
+            Err(e) => GString::from(e.to_string().as_str()),
+        }
+    }
+
+    /// Where the balls lie, as text for the other player.
+    #[func]
+    fn table_state(&self) -> GString {
+        GString::from(self.system.as_ref().map(wire::table).unwrap_or_default().as_str())
+    }
+
+    /// Lay them like that. false: that is no table of these balls.
+    #[func]
+    fn lay_table(&mut self, text: GString) -> bool {
+        self.system.as_mut().is_some_and(|s| wire::lay_table(s, &text.to_string()))
     }
 
     /// Duration of the last shot [s] (0 when none).

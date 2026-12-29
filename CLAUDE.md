@@ -108,6 +108,10 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
   cắt bi mục tiêu về lỗ (`game/scripts/aim_marks.gd`), tắt sẵn; có cả trong 9 bi một mình.
   Đấu máy, hai người và giải vẫn không có gì.
 
+- **Online trước cửa hàng** (2026-12-29): bước 1 là đấu với bạn bằng mã phòng, máy chủ miễn phí chỉ chuyển tin
+  (`relay/`, `game/scripts/online.gd`). Rank để sau, và cần máy chủ tự chạy lõi làm trọng tài.
+  Game tải miễn phí, bán đồ trong game.
+
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng
   module riêng + `machine.on(...)` hook. Mình được phép sửa (đây là fork), nhưng ưu

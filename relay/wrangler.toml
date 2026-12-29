@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+name = "bida-relay"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+# (the free plan only has rooms with SQLite storage)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

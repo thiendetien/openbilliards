@@ -13,6 +13,7 @@ game/
   scripts/table_builder.gd  dựng bàn từ đúng hình học Table của lõi
   scripts/match_flow.gd     trận đấu: ván, lượt, tỉ số; trọng tài là crates/pool-rules
   scripts/ai_player.gd      máy đánh (diễn cú đánh; phần tính ở crates/pool-godot/src/ai.rs)
+  scripts/online.gd         đấu với bạn qua mạng (net_link.gd: đường truyền; máy chủ ở relay/)
   scripts/game_menu.gd      menu chính, cài đặt trận, tạm dừng, cài đặt
   scripts/game_settings.gd  lưu lựa chọn (user://settings.cfg), mức đồ họa Thấp/Vừa/Cao
 crates/pool-godot/     cầu nối Rust ↔ Godot (không sửa pool-core)
@@ -289,6 +290,22 @@ Mọi bảng, nút, thanh trượt lấy kiểu từ `scripts/ui_kit.gd`, muốn
 Màu lấy từ bàn bida: đá phiến (nền), lơ xanh (đang chọn), ngà (chữ), vàng bi 9 (nút chính, lượt
 đánh, kỷ lục), đỏ (lỗi). Font Barlow và Barlow Condensed, giấy phép OFL trong `assets/fonts/`.
 Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).
+
+## Đấu với bạn qua mạng
+
+Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong `relay/` chỉ chuyển tin, không biết gì về bida:
+
+- Mạng chỉ chở cú đánh (`crates/pool-godot/src/wire.rs`, từng số đủ 64 bit). Cả hai máy tự chạy lõi từ cùng những con số đó.
+- **Ai đánh thì máy người đó làm trọng tài cú đó**, xong gửi luật, tỉ số và thế bi (`state`); máy kia lấy theo, nên
+  hai máy không lệch nhau được. Rớt mạng thì có 60 giây để vào lại, bên nào biết trạng thái mới hơn (`n`) thì theo bên đó.
+- Bạn bè tin nhau thì được. Đánh rank thì **phải** có máy chủ tự chạy lõi và làm trọng tài, đừng dùng cách này.
+- Hai máy phải cùng `Online.VERSION` và cùng phiên bản lõi. Đổi tin nhắn hay cách đánh thì tăng `VERSION`.
+
+Chạy thử trên máy tính (chỉ cần Node), rồi gõ địa chỉ nó in ra vào ô Máy chủ trong game:
+```bash
+node relay/local.mjs
+```
+Đưa lên Cloudflare (tài khoản miễn phí): xem `relay/README.md`. Có địa chỉ rồi thì điền vào `Online.RELAY`, ô Máy chủ sẽ biến mất.
 
 ## Giấy phép và chính sách
 
