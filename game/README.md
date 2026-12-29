@@ -193,6 +193,11 @@ mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay b�
 Xóa phông tắt ở mức đồ họa Thấp. Cú phá quay chậm là cú đánh thật của lõi.
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
+Cú phá trong phim mở đầu là một cú thật của lõi, luôn là cùng một cú (`FILM_RACK` … trong `main.gd`): phá từ góc sát băng
+dọc, hết lực, rơi 5 bi, bi 9 rơi sau 1,5 giây. Khung bi này được chọn từ hàng chục nghìn khung cho lõi phá thử; đổi góc hay chỗ
+đặt bi cái dù rất ít là ra cú khác. Đừng hãm chậm lúc bi chạm: nhìn thành khựng hình. Trước khi chiếu, mỗi cảnh được vẽ
+thử vài khung sau nền đen (`warming`) để máy nạp xong mọi thứ.
+
 **Hanoi** – `scripts/hanoi.gd` + `assets/hanoi/`: nhà thi đấu lớn, thảm đỏ trong vòng thành in chữ bo tròn, hai vách in lớn có
 cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. Hình in tự làm (`hanoi_scenes.py` dựng cảnh 3D, `hanoi_art.py` ghép chữ): không dùng tên giải,
 logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet Theatre:

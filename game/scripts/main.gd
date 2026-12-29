@@ -991,7 +991,8 @@ func _process(delta: float) -> void:
 
 	elif state == State.REPLAY:
 		replay.advance(delta)
-	_watch_speed(delta)
+	if not intro.playing():        # loading is not slowness
+		_watch_speed(delta)
 	_mirror_balls()
 	_pose_cue(delta)
 	var ends := cue.ends()
@@ -1089,10 +1090,10 @@ func _pace() -> void:
 	if _tested:
 		return
 	var most := int(GameSettings.read("video/max_fps"))   # 0: as fast as the screen
-	if not _looked_at():
+	if not _looked_at() and not intro.playing():
 		most = 15
-	elif state == State.MENU or menu.is_open():
-		most = 60 if most == 0 else mini(most, 60)
+	elif (state == State.MENU or menu.is_open()) and (GameSettings.mobile() or not intro.rolling()):
+		most = 60 if most == 0 else mini(most, 60)     # (60 on a screen of 120 or 144 is uneven: a moving camera shows it)
 	if Engine.max_fps != most:
 		Engine.max_fps = most
 
@@ -2006,7 +2007,7 @@ func _open() -> void:
 	state = State.WAIT
 	hud_layer.visible = false
 	help_label.visible = false
-	_fresh_rack()
+	_film_rack()
 	_after_film = go_home
 	intro.play("opening", HALL_DEPTH[_hall_id])
 
@@ -2032,18 +2033,46 @@ func _film_frame() -> void:
 	else:
 		cam.attributes = null
 	var clock := intro.break_clock()
-	if clock < 0.0:
-		_film_break = false
+	_apply_samples(sim.sample(clock) if clock > 0.0 else sim.rest_samples())
+	var back := intro.pull()
+	cue.visible = back != INF
+	if cue.visible:
+		cue.take("break")
+		var from := Vector3(FILM_CUE_BALL[0], FILM_CUE_BALL[1], ball_r)
+		var up := deg_to_rad(FILM_ELEV)
+		cue.pose(from, ball_r, _film_phi, up, 0.0, 0.0, maxf(back, -CueStick.room_ahead(from, ball_r, _film_phi, up, 0.0, 0.0, table_half)))
+	var ends := cue.ends()
+	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
+	if intro.warming():
 		return
-	if not _film_break:
+	if clock == -INF:
+		_film_break = false
+	elif not _film_break:
 		_film_break = true
-		sim.take_cue("break")
-		var c := _cue_pos()
-		var one := ball_nodes[ball_ids.find(1)].position
-		sim.shoot(8.0, atan2(one.y - c.y, one.x - c.x), 0.03, 0.0, 0.0)
 		sound.begin(sim.sound_cues())
-	_apply_samples(sim.sample(clock))
-	sound.advance(clock, 0.0)
+	if _film_break:
+		sound.advance(clock, 0.0)
+
+
+# The break of the opening film, always the same one: from beside the long rail, as players
+# do, at full power. Five balls go down, the 9 the last of them after a second and a half.
+const FILM_RACK := 209221
+const FILM_CUE_BALL := [0.40, -0.70]
+const FILM_ELEV := 2.45            # the butt just clears the rail [deg]
+var _film_phi := 0.0
+
+
+func _film_rack() -> void:
+	_fresh_rack(FILM_RACK)
+	sim.rack_high(false)
+	sim.new_rack_on(TABLE_ID, FILM_RACK)
+	sim.place_cue_ball(FILM_CUE_BALL[0], FILM_CUE_BALL[1])
+	var s := sim.rest_samples()      # (a Vector2 or a position is rounded: enough to send every ball elsewhere)
+	_apply_samples(s)
+	var one := ball_ids.find(1) * 8
+	_film_phi = atan2(s[one + 1] - s[1], s[one] - s[0])
+	sim.take_cue("break")
+	sim.shoot(StrokePad.V_MAX, _film_phi, deg_to_rad(FILM_ELEV), 0.0, 0.0)
 
 
 func go_home() -> void:

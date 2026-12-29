@@ -15,23 +15,31 @@ const BARS := 0.085               # height of the black bars, of the picture's
 # `lens` fov at both ends; `focus` how far away it is sharp at both ends, none: all over;
 # `far` the z of the eye is a share of how deep the hall is there; `side` how far the
 # camera steps to the left, to leave the left of the picture to the menu [m];
-# `slow` the break is struck, and runs at this share of its speed.
+# `break` where the clock of the break stands when the take begins (0: the tip meets the
+# ball) and how fast it runs; `cue` the cue is seen; `cut` no blink of black
+# where it ends; `shake` the camera feels the hit.
+const STRIKE := 2.02              # into the stroke [s]
 const TAKES := {
-	"stands": {"t": 4.6, "far": true, "lens": [40.0, 43.0, 46.0, 44.0, 42.0],
+	"stands": {"t": 4.6, "far": true, "lens": [46.0, 41.0],
 		"eye": [Vector3(4.3, 1.95, 1.0), Vector3(3.3, 1.45, 0.66), Vector3(1.9, 0.98, 0.41), Vector3(0.55, 0.66, 0.30), Vector3(0.0, 0.52, 0.262)],
 		"look": [Vector3(-0.9, 1.05, -1.2), Vector3(-0.6, 0.70, -0.9), Vector3(-0.35, 0.28, -0.4), Vector3(-0.1, 0.05, -0.2), Vector3(0.0, 0.0, -0.1)]},
 	"crane": {"t": 2.8, "lens": [50.0, 40.0],
 		"eye": [Vector3(2.7, 0.62, 2.3), Vector3(2.0, 0.44, 2.7), Vector3(1.1, 0.36, 2.9)],
 		"look": [Vector3(-0.7, 0.55, -0.9), Vector3(-0.2, 0.18, -0.4), Vector3(0.0, 0.0, -0.3)]},
-	"cue ball": {"t": 2.6, "lens": [27.0, 23.0], "focus": [0.42, 1.72],
-		"eye": [Vector3(0.17, 0.078, 1.05), Vector3(0.05, 0.085, 1.03)],
-		"look": [Vector3(0.02, 0.032, 0.40), Vector3(0.0, 0.030, -0.40)]},
-	"rack": {"t": 2.4, "lens": [30.0, 26.0], "focus": [0.62, 0.56],
+	"rack": {"t": 2.3, "lens": [30.0, 26.0], "focus": [0.62, 0.56],
 		"eye": [Vector3(-0.50, 0.10, -0.24), Vector3(-0.10, 0.085, -0.08), Vector3(0.30, 0.095, -0.16)],
 		"look": [Vector3(0.0, 0.028, -0.70), Vector3(0.0, 0.028, -0.68)]},
-	"break": {"t": 3.6, "lens": [36.0, 44.0], "slow": 0.20,
-		"eye": [Vector3(0.36, 0.17, -1.10), Vector3(0.24, 0.24, -1.16), Vector3(0.12, 0.38, -1.22)],
-		"look": [Vector3(0.0, 0.03, -0.45), Vector3(0.0, 0.0, -0.40)]},
+	# the break, from beside the long rail: the stroke, the hit, the 9 on its way down. All of
+	# the hit at its real speed: held back for even a moment it looks as if the picture stuck
+	"strike": {"t": STRIKE + 0.060, "lens": [34.0, 29.0], "break": [-STRIKE, 1.0], "cue": true, "cut": true, "focus": [0.52, 0.52],
+		"eye": [Vector3(0.15, 0.16, 1.18), Vector3(0.20, 0.115, 1.15)],
+		"look": [Vector3(0.38, 0.03, 0.50), Vector3(0.35, 0.03, 0.20)]},
+	"burst": {"t": 1.25, "lens": [44.0, 52.0], "break": [0.055, 1.0], "shake": true,
+		"eye": [Vector3(-0.33, 0.105, -0.97), Vector3(-0.47, 0.22, -1.14)],
+		"look": [Vector3(0.04, 0.03, -0.60), Vector3(0.06, 0.0, -0.30)]},
+	"nine": {"t": 1.6, "lens": [38.0, 34.0], "break": [1.12, 0.6],
+		"eye": [Vector3(-1.02, 0.34, 1.50), Vector3(-0.95, 0.26, 1.54)],
+		"look": [Vector3(-0.47, 0.0, 1.00), Vector3(-0.59, 0.0, 1.21)]},
 	# behind the menu
 	"slow crane": {"t": 13.0, "lens": [42.0, 42.0], "side": 0.85,
 		"eye": [Vector3(2.7, 0.95, 3.0), Vector3(0.9, 0.80, 3.8), Vector3(-1.0, 0.70, 3.7)], "look": [Vector3(0.0, 0.10, -0.2), Vector3(0.0, 0.10, -0.2)]},
@@ -47,7 +55,7 @@ const TAKES := {
 		"look": [Vector3(0.0, 0.05, 0.0), Vector3(0.0, 0.05, 0.0)]},
 }
 const REELS := {
-	"opening": ["stands", "cue ball", "rack", "break"],
+	"opening": ["stands", "rack", "strike", "burst", "nine"],
 	"match": ["rack", "crane", "stands"],
 	"home": ["slow crane", "slow rack", "slow side", "slow cue ball"],
 	"table": ["round"],
@@ -64,6 +72,11 @@ var _plate: PanelContainer
 var _small: Label
 var _big: Label
 var _bars: Array[ColorRect] = []
+var _warm: Array = []             # takes to draw once behind the black: what a picture needs is loaded when first drawn
+var _calm := 0                    # pictures in a row that came in time since
+var _waited := 0.0
+var _lengths := PackedFloat32Array()   # way of the eye up to each of STEPS places along a take
+const STEPS := 96
 
 
 func _ready() -> void:
@@ -72,6 +85,7 @@ func _ready() -> void:
 	_black.modulate.a = 0.0
 	for i in 2:
 		_bars.append(_cover())
+		_bars[i].anchor_right = 0.0       # _lay_out gives them their size
 	_plate = PanelContainer.new()
 	_plate.theme = UiKit.theme()
 	_plate.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.PANEL, 0.86), 3, Color.TRANSPARENT, 18))
@@ -99,6 +113,11 @@ func _cover() -> ColorRect:
 ## A reel from start to end, with bars, over everything; then `over`.
 func play(reel: String, far: float, small := "", big := "") -> void:
 	_start(reel, false, far)
+	for take in REELS[reel].size():
+		for share in [0.0, 0.5, 0.95]:
+			_warm.append([take, share * TAKES[REELS[reel][take]]["t"]])
+	_calm = 0
+	_waited = 0.0
 	layer = 12
 	_small.text = small
 	_big.text = big
@@ -121,6 +140,8 @@ func _start(reel: String, loops: bool, far: float) -> void:
 	_take = 0
 	_at = 0.0
 	_pressed = false
+	_warm.clear()
+	_measure()
 	_black.modulate.a = 1.0
 	_lay_out()
 
@@ -134,8 +155,14 @@ func rolling() -> bool:
 	return _reel != ""
 
 
+## Behind the black, nothing heard yet.
+func warming() -> bool:
+	return playing() and (not _warm.is_empty() or _calm < 8)
+
+
 func stop() -> void:
 	_reel = ""
+	_warm.clear()
 	_loops = false
 	set_process_input(false)
 	_lay_out()
@@ -147,16 +174,35 @@ func _process(delta: float) -> void:
 
 
 func advance(delta: float) -> void:
+	if warming():
+		_waited += delta
+		if not _warm.is_empty():
+			var w: Array = _warm.pop_front()
+			_go_to(w[0], w[1])
+		else:
+			_calm = _calm + 1 if delta < 0.022 else 0
+			if _waited > 1.5:             # a slow machine: this is as smooth as it gets
+				_calm = 8
+			_go_to(0, 0.0)
+		_black.modulate.a = 1.0
+		return
 	_at += minf(delta, 0.05)       # a hitch while things load must not jump the camera
 	if _at >= _now()["t"]:
-		_at = 0.0
-		_take += 1
-		if _take >= REELS[_reel].size():
-			_take = 0
+		var next := _take + 1
+		if next >= REELS[_reel].size():
+			next = 0
 			if not _loops:
 				_finish()
 				return
+		_go_to(next, minf(_at - _now()["t"], 0.05))
 	_lay_out()
+
+
+func _go_to(take: int, at: float) -> void:
+	_at = at
+	if take != _take:
+		_take = take
+		_measure()
 
 
 func _finish() -> void:
@@ -183,7 +229,10 @@ func _lay_out() -> void:
 	var single: bool = REELS[_reel].size() == 1
 	var dip := 0.45 if _loops else 0.10
 	var dark := 1.0 - smoothstep(0.0, 0.6 if first and not _loops else dip, _at)
-	dark = maxf(dark, smoothstep(long - (0.35 if last and not _loops else dip), long, _at))
+	if _take > 0 and TAKES[REELS[_reel][_take - 1]].has("cut"):
+		dark = 0.0
+	if not _now().has("cut"):
+		dark = maxf(dark, smoothstep(long - (0.35 if last and not _loops else dip), long, _at))
 	_black.modulate.a = minf(_black.modulate.a, dark) if single else dark
 	if not film:
 		return
@@ -205,17 +254,18 @@ func _lay_out() -> void:
 
 # ---- the camera ------------------------------------------------------------------
 func view() -> Transform3D:
-	var eye := _along(_now()["eye"])
-	if _now().has("far"):
-		eye.z *= _far
-	return Transform3D.IDENTITY.translated(eye).looking_at(_along(_now()["look"]), Vector3.UP)
+	var u := _share()
+	var eye := _eye(u)
+	var look := _along(_now()["look"], u)
+	if _now().has("shake"):
+		var hit := 0.0045 * exp(-_at * 7.0) * smoothstep(0.03, 0.05, _at)
+		look += Vector3(sin(_at * 97.0), sin(_at * 121.0 + 1.0), 0.0) * hit
+	return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
 
 
 func lens() -> float:
 	var l: Array = _now()["lens"]
-	var u := _way() * (l.size() - 1)
-	var i := mini(int(u), l.size() - 2)
-	return lerpf(l[i], l[i + 1], u - i)
+	return lerpf(l[0], l[1], _way())
 
 
 ## How far off the picture is sharp [m]; 0: everywhere. It is pulled from one thing to the other.
@@ -230,25 +280,72 @@ func side() -> float:
 	return _now().get("side", 0.0)
 
 
-## Where the slowed-down break has got to [s]; -1: this take shows none.
+## Where the break has got to [s], before 0 the cue is still on its way; -INF: this take
+## shows none.
 func break_clock() -> float:
-	return _at * _now()["slow"] if _now().has("slow") else -1.0
+	if not _now().has("break"):
+		return -INF
+	return _now()["break"][0] + _now()["break"][1] * _at
 
 
+## How far the tip is from the ball [m], below 0 it follows through; INF: no cue to see.
+func pull() -> float:
+	if not _now().has("cue"):
+		return INF
+	const BACK := 0.30
+	const SWING := 0.085          # the way forward [s]
+	var left := STRIKE - _at
+	if left <= 0.0:
+		return -0.16 * (1.0 - exp(left * 26.0))
+	if left < SWING:                        # from rest, and at the ball as fast as it leaves
+		var u := 1.0 - left / SWING
+		return BACK * (1.0 - u * u)
+	var feel := 0.09 * sin(PI * clampf((_at - 0.10) / 0.75, 0.0, 1.0)) ** 2.0         # once to and fro
+	return 0.015 + feel + (BACK - 0.015) * smoothstep(0.95, STRIKE - SWING - 0.12, _at)
+
+
+## How much of the way is behind it. A film moves a little slower at both ends of a take but
+## never comes to a stop: a camera that halts at every cut looks as if the picture stuck.
 func _way() -> float:
 	var x := clampf(_at / _now()["t"], 0.0, 1.0)
-	if _loops:
-		return x
-	return lerpf(x, x * x * (3.0 - 2.0 * x), 0.8 if _now().has("far") else 0.35)   # eases in and out
+	return x if _loops else lerpf(x, x * x * (3.0 - 2.0 * x), 0.35)
 
 
-func _along(points: Array) -> Vector3:
+## `u` runs from 0 to 1 past points that lie unevenly far apart; this gives the one at which
+## the eye has gone that share of its way, so that it moves evenly.
+func _share() -> float:
+	var all := _lengths[STEPS]
+	var want := _way() * all
+	if all < 0.001:
+		return _way()
+	var i := clampi(_lengths.bsearch(want) - 1, 0, STEPS - 1)
+	return (i + clampf((want - _lengths[i]) / maxf(_lengths[i + 1] - _lengths[i], 0.00001), 0.0, 1.0)) / STEPS
+
+
+func _measure() -> void:
+	_lengths.resize(STEPS + 1)
+	_lengths[0] = 0.0
+	var before := _eye(0.0)
+	for i in STEPS:
+		var at := _eye((i + 1.0) / STEPS)
+		_lengths[i + 1] = _lengths[i] + before.distance_to(at)
+		before = at
+
+
+func _eye(u: float) -> Vector3:
+	var eye := _along(_now()["eye"], u)
+	if _now().has("far"):
+		eye.z *= _far
+	return eye
+
+
+func _along(points: Array, share: float) -> Vector3:
 	var last := points.size() - 1
-	var u := _way() * last
+	var u := share * last
 	var i := mini(int(u), last - 1)
 	var closed: bool = points[0] == points[last] and last > 1
-	var before: Vector3 = points[i - 1] if i > 0 else (points[last - 1] if closed else points[0])
-	var after: Vector3 = points[i + 2] if i + 2 <= last else (points[1] if closed else points[last])
+	var before: Vector3 = points[i - 1] if i > 0 else (points[last - 1] if closed else points[0] * 2.0 - points[1])
+	var after: Vector3 = points[i + 2] if i + 2 <= last else (points[1] if closed else points[last] * 2.0 - points[last - 1])
 	return (points[i] as Vector3).cubic_interpolate(points[i + 1], before, after, u - i)
 
 
