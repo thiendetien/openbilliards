@@ -52,7 +52,9 @@ static func read(key: String, missing: Variant = null) -> Variant:
 	if key == "control/style" and mobile():
 		d = "drag"   # on a touch screen letting go is the natural strike
 	if key == "video/aim_zoom" and mobile():
-		d = 1.6      # a ball on a tablet then looks as large as on a real table, at 1.0 not two thirds of it
+		# a ball on a tablet then looks as large as on a real table, at 1.0 not two thirds of it. A
+		# phone is less than half as high, and so wide that this still shows as much of the table.
+		d = 2.4 if UiKit.phone() else 1.6
 	return _file().get_value(k[0], k[1], d)
 
 

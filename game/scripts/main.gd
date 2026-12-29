@@ -1451,6 +1451,11 @@ func _standing() -> Transform3D:
 ## room to see where it goes, and the ball clear of the button below. Stepping back it eases off.
 func _lens() -> float:
 	var long := minf(aim_zoom, 1.2) if touch_ui and state == State.PLACE else aim_zoom
+	if UiKit.phone():
+		# as long as a phone needs it, it would lose the balls out of the top of the picture when
+		# looking down on them, and push the far ones under the scores when bent in close
+		long = lerpf(long, minf(long, 1.4), smoothstep(0.18, 0.5, view_pitch))
+		long *= lerpf(1.0, 0.9, clampf((EYE_BACK - aim_back) / (EYE_BACK - EYE_CLOSEST), 0.0, 1.0))
 	return lerpf(long, minf(long, 1.0), smoothstep(EYE_BACK, LENS_GONE, aim_back))
 
 
