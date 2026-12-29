@@ -27,6 +27,10 @@ const KNEE := 3.5               # up to here a stroke is worth what it always wa
 const DRAG_MIN := 0.15
 const DRAG_MAX := 8.0
 const DRAG_CURVE := 2.2
+# ...on the iPad mini, whose groove is ~6 cm long drawn back all the way. A shorter groove (a
+# phone: ~3.5 cm) eases harder, so that a short pull is still a soft shot there.
+const DRAG_TRACK_CM := 6.0
+const DRAG_CURVE_MAX := 2.0     # × DRAG_CURVE at most
 const WINDOW_S := 0.05          # fit window before the strike [s] (VP4 "accum time",
                                 # ShootersPool ~5x a 5-10 ms sample period)
 # input curve, cue speed = INPUT_M * hand speed + INPUT_C (ShootersPool exposes
@@ -168,7 +172,17 @@ func _px_to_m() -> float:
 ## "drag" style power: longer pull = harder, eased so soft shots are easy.
 func pull_speed(p: float) -> float:
 	var f: float = clamp((p - ADDRESS) / (PULL_MAX - ADDRESS), 0.0, 1.0)
-	return _held(lerpf(DRAG_MIN, DRAG_MAX, pow(f, DRAG_CURVE)) * clampf(sensitivity / 1.4, 0.5, 1.6), DRAG_MAX)
+	return _held(lerpf(DRAG_MIN, DRAG_MAX, pow(f, _drag_curve())) * clampf(sensitivity / 1.4, 0.5, 1.6), DRAG_MAX)
+
+
+## The ease of the pull for this groove: the iPad's own, or harder where the groove is shorter
+## under the finger.
+func _drag_curve() -> float:
+	var dpi := DisplayServer.screen_get_dpi()
+	if dpi <= 0 or not is_inside_tree():
+		return DRAG_CURVE
+	var cm := _track() * get_screen_transform().get_scale().y / dpi * 2.54
+	return DRAG_CURVE * clampf(DRAG_TRACK_CM / maxf(cm, 0.1), 1.0, DRAG_CURVE_MAX)
 
 
 ## Above the knee the strokes up to `top` share what is left to the hardest one, so that the
