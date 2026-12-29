@@ -115,13 +115,13 @@ func versus() -> void:
 func choose_table(cfg: Dictionary, from: Callable) -> void:
 	var v := _screen("Chọn bàn", from, 0.0, false)
 	scene.emit("table")
-	var cards := UiKit.hbox(10)
+	var cards := UiKit.hbox(8)
 	v.add_child(cards)
 	var group := ButtonGroup.new()
 	for id: String in ClothPicker.HALLS:
 		var b := UiKit.button("", func():
 			GameSettings.write("table/hall", id)
-			settings_changed.emit(), 183, 142)
+			settings_changed.emit(), 139, 118)
 		b.toggle_mode = true
 		b.button_group = group
 		b.set_pressed_no_signal(GameSettings.read("table/hall") == id)
@@ -132,11 +132,11 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		pic.position = Vector2(4, 4)
-		pic.size = Vector2(175, 98)
+		pic.size = Vector2(131, 74)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
-		var l := UiKit.label(ClothPicker.HALLS[id], 21, UiKit.IVORY, UiKit.HEAD)
-		l.position = Vector2(12, 107)
+		var l := UiKit.label(ClothPicker.HALLS[id], 19, UiKit.IVORY, UiKit.HEAD)
+		l.position = Vector2(9, 84)
 		b.add_child(l)
 		cards.add_child(b)
 	v.add_child(_gap(4))

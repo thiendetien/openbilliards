@@ -171,7 +171,7 @@ Sửa phòng nào thì chụp lại luôn cảnh mà bi soi: `godot --path . --s
 (ra `assets/halls/around_*.webp`). Dấu dùng trên nỉ và vết tay trên thành bàn vẽ bằng `python tools/wear.py`;
 đậm nhạt chỉnh ở `WORN` (`table_builder.gd`) và `cast` (`ball_shadow.gdshader`).
 
-**Trường quay** (mặc định) – `scripts/studio.gd` + `assets/studio/`: ánh sáng tính trước bằng Blender Cycles rồi in
+**The Studio** (mặc định) – `scripts/studio.gd` + `assets/studio/`: ánh sáng tính trước bằng Blender Cycles rồi in
 vào bề mặt, nên có bóng mềm và sáng dội mà máy chỉ việc hiện ảnh. Sàn, khán đài và rèm mỗi thứ một ảnh; giàn sắt,
 băng rôn, ghế lưu ánh sáng theo đỉnh. Muốn sửa phòng thì sửa `tools/blender/studio.py` rồi chạy trong `game/`:
 
@@ -192,11 +192,26 @@ mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay b�
 Xóa phông tắt ở mức đồ họa Thấp. Cú phá quay chậm là cú đánh thật của lõi.
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
-**Sàn đỏ** – `scripts/red_arena.gd` + `shaders/red_arena.gdshader`: sàn đỏ có vòng tám cạnh quanh bàn, rào đệm
-xanh có đèn chân, bảng điện, ghế bành, cúp, giàn đèn treo và khán đài dốc để trống. Mỗi loại bề mặt gộp thành một
-mesh nên ít lệnh vẽ hơn phòng kia. Giàn đèn tự ẩn khi camera lên cao để không che bàn.
+**Hanoi** – `scripts/hanoi.gd` + `assets/hanoi/`: nhà thi đấu lớn, thảm đỏ trong vòng thành in chữ bo tròn, hai vách in lớn có
+cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. Hình in tự làm (`hanoi_scenes.py` dựng cảnh 3D, `hanoi_art.py` ghép chữ): không dùng tên giải,
+logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet Theatre:
+`ball_skins.py <thư mục>` → `hanoi_scenes.py -- <thư mục>` (Blender) → `hanoi_art.py <thư mục>` → `hanoi.py` (Blender) → `studio_pack.py <thư mục> hanoi`.
+Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
 
-**Nhà thi đấu** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
+**Velvet Theatre** – `scripts/theatre.gd` + `assets/theatre/`: nhà hát nhung đỏ tám cạnh, thảm đỏ rượu viền vàng, thành gỗ óc chó
+có đèn dưới nẹp, lan can đồng, bảy hàng ghế nhung chìm trong tối, rèm có đèn hắt, vành đèn đồng treo cao. Làm như The Studio:
+dựng và nướng ánh sáng bằng Blender, chạy trong `game/`:
+
+```bash
+python tools/blender/theatre_art.py                                           # vân gỗ, chữ vàng, màn hình
+blender -b --python tools/blender/theatre.py -- look anh.png wide eye side    # xem nhanh
+BAKE_TMP=<thư mục> blender -b --python tools/blender/theatre.py -- bake
+python tools/blender/studio_pack.py <thư mục> theatre
+```
+
+Phần dùng chung của các phòng (vật liệu, gom khối, ghế, nướng) ở `tools/blender/hall_kit.py`.
+
+**Blue Arena** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
 đèn hắt, sinh bằng code. Không dùng đèn thật: ánh sáng hắt từ đèn bàn, bóng bàn trên thảm và
 đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
 Camera xa nhất 6 m vẫn nằm trong rào.

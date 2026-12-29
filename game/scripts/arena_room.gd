@@ -6,6 +6,7 @@
 class_name ArenaRoom
 extends Node3D
 
+const BACKDROP := Color(0.035, 0.032, 0.03)
 const PIT := Vector2(6.5, 7.3)     # half size of the open floor (x, z): the camera stays inside [m]
 const TIERS := 3
 const TIER_DEPTH := 0.85

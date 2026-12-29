@@ -19,7 +19,7 @@ const DEFAULTS := {
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",
-	"table/hall": "studio",        # studio: studio.gd | red: red_arena.gd | blue: arena_room.gd
+	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | red: theatre.gd | blue: arena_room.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/taught": false,          # has been through the tutorial
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball

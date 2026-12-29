@@ -6,6 +6,7 @@ extends SceneTree
 
 const SHOTS := {   # eye, what it looks at, fov
 	"studio": [Vector3(3.1, 0.62, 3.0), Vector3(-0.35, 0.36, -0.3), 46.0],
+	"hanoi": [Vector3(3.3, 0.95, 3.6), Vector3(-0.45, 0.62, -0.6), 52.0],
 	"red": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
 	"blue": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
 }
@@ -46,11 +47,11 @@ func shot() -> Image:
 func enter(id: String) -> void:
 	if hall:
 		hall.free()
-	hall = {"studio": Studio, "red": RedArena, "blue": ArenaRoom}[id].new()
+	hall = {"studio": Studio, "hanoi": Hanoi, "red": Theatre, "blue": ArenaRoom}[id].new()
 	hall.position.y = -TableBuilder.BED_HEIGHT
 	top.add_child(hall)
-	lamp.set_shell_visible(id != "studio")
-	env.background_color = Studio.BACKDROP if id == "studio" else Color(0.035, 0.032, 0.03)
+	lamp.set_shell_visible(not id in main.OWN_LAMP)
+	env.background_color = hall.BACKDROP
 	if hall.has_method("seen_from"):
 		hall.seen_from(0.0)
 	if model:

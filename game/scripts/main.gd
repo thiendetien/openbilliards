@@ -42,7 +42,7 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
-var hall: Node3D                # Studio | RedArena | ArenaRoom
+var hall: Node3D                # Studio | Hanoi | Theatre | ArenaRoom
 var intro := Intro.new()
 var _hall_id := ""
 var table_model: Node3D
@@ -298,7 +298,8 @@ func _ready() -> void:
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
-const TABLES := {"studio": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+const OWN_LAMP := ["studio", "hanoi"]   # halls that bring their own lamp: two rows of panels
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -474,10 +475,11 @@ func _set_hall() -> void:
 			table_model.queue_free()
 			table_model = _load_table_model()
 	match id:
-		"red": hall = RedArena.new()
+		"hanoi": hall = Hanoi.new()
+		"red": hall = Theatre.new()
 		"blue": hall = ArenaRoom.new()
 		_: hall = Studio.new()
-	env.background_color = Studio.BACKDROP if hall is Studio else Color(0.035, 0.032, 0.03)
+	env.background_color = hall.BACKDROP
 	hall.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
 	add_child(hall)
 	_mirror_hall(id)
@@ -485,13 +487,13 @@ func _set_hall() -> void:
 
 ## The balls show the hall they lie in, and its lamp.
 func _mirror_hall(id: String) -> void:
-	if not id in ["red", "blue"]:
+	if not id in ClothPicker.HALLS:
 		id = "studio"
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("hall", BallTextures.hall(id))
-		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "red": Vector2(7.5, 8.5), "blue": Vector2(6.5, 7.3)}[id])
-		m.set_shader_parameter("ring_lamp", id != "studio")
+		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}[id])
+		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
 
 
 func _build_balls(tex: Texture2DArray) -> void:
@@ -999,8 +1001,8 @@ func _process(delta: float) -> void:
 	var cam_up := kroot.to_local(cam.global_position).z
 	if intro.rolling():
 		cam_up = 0.0
-	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03 and not hall is Studio)   # the studio brings its own
-	if not hall is ArenaRoom:
+	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03 and not _hall_id in OWN_LAMP)
+	if hall is Studio:
 		hall.seen_from(cam_up + TableBuilder.BED_HEIGHT)
 	_carry_ball(delta)
 	_tilt_view(delta)
@@ -1987,7 +1989,7 @@ func _play(cfg: Dictionary) -> void:
 	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", đua %d ván" % flow.race), who)
 
 
-const HALL_DEPTH := {"studio": 9.4, "red": 7.4, "blue": 6.4}   # how far back a film may start [m]
+const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "red": 6.0, "blue": 6.4}   # how far back a film may start [m]
 var _after_film := Callable()
 var _film_break := false       # the break of the opening film has been struck
 
