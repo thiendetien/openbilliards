@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/room_sky.gdshader" id="1_8f7hd"]
+
+[resource]
+shader = ExtResource("1_8f7hd")

@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/room.gdshader" id="1_455sb"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_455sb")
+shader_parameter/kind = null
+shader_parameter/paint = null
+shader_parameter/floor_y = null
+shader_parameter/lamp_h = null
+shader_parameter/table_half = null

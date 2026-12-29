@@ -21,6 +21,7 @@ const DEFAULTS := {
 	"table/cue": "ebony",
 	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | red: theatre.gd | blue: arena_room.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
+	"game/prepared": false,        # has been started once: the shaders are compiled (curtain.gd)
 	"game/taught": false,          # has been through the tutorial
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball
 	"practice/laser": false,       # and the line that cuts it towards the pocket

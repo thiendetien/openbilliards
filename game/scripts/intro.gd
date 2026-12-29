@@ -160,6 +160,13 @@ func warming() -> bool:
 	return playing() and (not _warm.is_empty() or _calm < 8)
 
 
+## How far that is, 1 when the film runs.
+func warmed() -> float:
+	if not warming():
+		return 1.0
+	return 0.99 * (1.0 - _warm.size() / (REELS[_reel].size() * 3.0))
+
+
 func stop() -> void:
 	_reel = ""
 	_warm.clear()
@@ -229,6 +236,8 @@ func _lay_out() -> void:
 	var single: bool = REELS[_reel].size() == 1
 	var dip := 0.45 if _loops else 0.10
 	var dark := 1.0 - smoothstep(0.0, 0.6 if first and not _loops else dip, _at)
+	if _reel == "opening" and first:
+		dark = 0.0                        # the splash dissolves into it (curtain.gd)
 	if _take > 0 and TAKES[REELS[_reel][_take - 1]].has("cut"):
 		dark = 0.0
 	if not _now().has("cut"):
@@ -351,6 +360,8 @@ func _along(points: Array, share: float) -> Vector3:
 
 func _input(ev: InputEvent) -> void:
 	get_viewport().set_input_as_handled()     # nothing reaches the table meanwhile
+	if warming():
+		return
 	if ev is InputEventKey:
 		if ev.is_pressed() and not ev.is_echo():
 			_finish()

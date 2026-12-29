@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/rack_film.gdshader" id="1_qi3ld"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_qi3ld")
+shader_parameter/exposure = null
+shader_parameter/cue_tip = null
+shader_parameter/cue_butt = null

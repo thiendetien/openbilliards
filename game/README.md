@@ -330,3 +330,14 @@ rồi `python tools/splash.py <thư mục>` xóa phông, chỉnh sáng và viế
 iOS lấy màn chờ từ
 `storyboard/custom_image` trong `export_presets.cfg`; bỏ trống thì nó hiện logo Godot. iPhone và iPad nhớ màn chờ
 cũ: đổi ảnh xong mà chưa thấy thì xóa app rồi cài lại, chưa được nữa thì khởi động lại máy.
+
+Godot gỡ màn chờ của nó ngay khi vẽ khung hình đầu tiên, lúc đó bàn chưa dựng xong. `scripts/curtain.gd` giữ đúng ảnh đó
+thêm, có thanh tiến trình, tới khi mọi cảnh của phim mở đầu đã được vẽ thử, rồi hòa vào phim.
+
+Lần đầu mở app lâu vì máy phải biên dịch shader (những lần sau dùng lại). Preset iOS bật **Shader Baker** để biên dịch sẵn
+lúc Export:
+- Chỉ có tác dụng khi Export từ cửa sổ Godot trên Mac (bản Mobile), không có tác dụng với `--headless`.
+- Cần công cụ Metal của Xcode; thiếu thì chạy `xcodebuild -downloadComponent MetalToolchain`.
+- Chỉ dùng được trên chip A14/M1 trở lên; máy cũ hơn (XS Max là A12) bỏ qua và tự biên dịch.
+- Nó chỉ thấy vật liệu nằm trong file, mà game tạo vật liệu bằng code, nên `assets/bake/` chứa sẵn mỗi loại một cái. Thêm
+  shader mới thì chạy lại `godot --headless --path . --script res://tools/bake_materials.gd`.

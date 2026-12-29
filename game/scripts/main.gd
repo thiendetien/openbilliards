@@ -204,6 +204,16 @@ func _pretend(device: String) -> void:
 	get_window().move_to_center()
 
 
+var curtain: Curtain               # up while _ready is at work; frees itself
+
+
+## A step of _ready is done. The curtain gets a frame to show it: the engine takes its
+## splash down with the first frame drawn, so nothing may be drawn before the curtain is up.
+func _reach(share: float) -> void:
+	if curtain:
+		await curtain.reach(share)
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
@@ -215,6 +225,10 @@ func _ready() -> void:
 	elif GameSettings.pretend != "":
 		UiKit.fit_phone(get_window(), DEVICES[GameSettings.pretend][0])
 
+	if not (_tested or args.has("screenshot") or args.has("selftest") or args.has("autoshoot")):
+		curtain = Curtain.new()
+		add_child(curtain)
+	await _reach(0.05)
 	cam_yaw = float(args.get("yaw", str(cam_yaw)))
 	cam_pitch = float(args.get("pitch", str(cam_pitch)))
 	cam_dist = float(args.get("dist", str(cam_dist)))
@@ -232,12 +246,16 @@ func _ready() -> void:
 	table_half = Vector2(table["width"], table["length"]) * 0.5
 	_hall_id = _hall_wanted()
 	table_model = _load_table_model()
+	await _reach(0.15)
 	# --cloth=id (debug) wins over the remembered choice
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
 	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], table_model == null)
+	await _reach(0.3)
 	_build_env()
+	await _reach(0.45)
 	var tex: Texture2DArray = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
+	await _reach(0.55)
 	film.visible = false
 	kroot.add_child(film)
 	cue = CueStick.new()
@@ -292,6 +310,8 @@ func _ready() -> void:
 				"stats": menu.statistics()
 				"cups": menu.cups()
 				"bracket": menu.bracket()
+	if curtain:
+		curtain.follow(intro.warmed)
 	if args.has("screenshot"):
 		await get_tree().create_timer(float(args.get("shot_at", "0.3"))).timeout
 		_save_screenshot(args["screenshot"])
@@ -905,8 +925,13 @@ func _fresh_rack(seed := -1) -> void:
 	_new_shot = true
 	_reset_orientation()
 	_apply_samples(sim.rest_samples())
-	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
+	_lay_film()
 	phi = PI * 0.5
+
+
+## The template goes under the rack as it stands now.
+func _lay_film() -> void:
+	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
 
 
 func _fire(speed: float) -> void:
@@ -2070,6 +2095,7 @@ func _film_rack() -> void:
 	sim.place_cue_ball(FILM_CUE_BALL[0], FILM_CUE_BALL[1])
 	var s := sim.rest_samples()      # (a Vector2 or a position is rounded: enough to send every ball elsewhere)
 	_apply_samples(s)
+	_lay_film()                      # (_fresh_rack laid it where the player likes the rack: high or low)
 	var one := ball_ids.find(1) * 8
 	_film_phi = atan2(s[one + 1] - s[1], s[one] - s[0])
 	sim.take_cue("break")

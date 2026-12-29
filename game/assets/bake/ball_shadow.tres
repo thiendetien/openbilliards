@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/ball_shadow.gdshader" id="1_a3swy"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_a3swy")
+shader_parameter/radius = null
+shader_parameter/close = null
+shader_parameter/cast = null
