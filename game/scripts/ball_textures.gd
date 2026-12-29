@@ -154,11 +154,15 @@ class Numeral extends Control:
 const SHADOW := 4.5        # half the square its shadow is drawn on [ball radii]
 
 
-## The dark on the cloth round a ball: ball_shadow.gdshader.
+static var _shadow: ShaderMaterial
+
+
+## The dark on the cloth round a ball: ball_shadow.gdshader, the same for all of them.
 static func shadow() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/ball_shadow.gdshader")
-	return m
+	if _shadow == null:
+		_shadow = ShaderMaterial.new()
+		_shadow.shader = preload("res://shaders/ball_shadow.gdshader")
+	return _shadow
 
 
 ## The balls' paint, a layer for each of `ids`. Awaitable (needs one frame).

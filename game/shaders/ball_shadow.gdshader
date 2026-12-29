@@ -9,7 +9,7 @@ render_mode unshaded, depth_draw_never;
 
 uniform float radius = 0.028575;
 uniform float close = 1.12;           // how far the close one reaches [ball radii]
-uniform float cast = 0.30;            // how dark the lamp's shadow gets; the hall lights it too
+uniform float cast = 0.30;            // how dark the lamp's shadow gets; the hall lights it too. 0: none, for slow devices
 const vec2 LAMP = vec2(0.53, 1.12);   // the two rows of light (x), and the ends of them (z)
 const float LAMP_Y = 1.05;
 
@@ -29,8 +29,11 @@ void fragment() {
 	// ten pieces of the lamp: how much of each the ball hides from this place
 	vec3 to = ball - at;
 	float hidden = 0.0;
-	float all = 0.0;
-	for (int i = 0; i < 10; i++) {
+	float all = 1e-6;
+	// seen from above it would be a ring round the ball: none there
+	float down = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz).y;
+	float dark = cast * (1.0 - smoothstep(0.50, 0.85, down));
+	for (int i = 0; i < 10 && dark > 0.0; i++) {
 		vec3 way = vec3((float(i & 1) * 2.0 - 1.0) * LAMP.x, LAMP_Y, (float(i >> 1) - 2.0) * 0.5 * LAMP.y) - at;
 		float d2 = dot(way, way);
 		float light = 1.0 / (d2 * d2);
@@ -40,8 +43,6 @@ void fragment() {
 		hidden += light * step(0.0, along) * (1.0 - smoothstep(radius - soft, radius + soft, past));
 		all += light;
 	}
-	// seen from above it would be a ring round the ball: none there
-	float down = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz).y;
 	ALBEDO = vec3(0.0);
-	ALPHA = 1.0 - (1.0 - under) * (1.0 - cast * (1.0 - smoothstep(0.50, 0.85, down)) * hidden / all);
+	ALPHA = 1.0 - (1.0 - under) * (1.0 - dark * hidden / all);
 }
