@@ -18,6 +18,7 @@ const float CHALK = 0.06;           // how much of it is left on the cloth
 // What play has left on the bed (tools/wear.py), 0.5: clean. 0: the shader skips it.
 uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float worn = 0.0;
+uniform float pale = 1.0;             // of that, how much of what is rubbed pale shows
 
 varying vec3 at;
 
@@ -42,7 +43,7 @@ void fragment() {
 	if (worn > 0.0) {
 		float w = (texture(wear, UV / (2.0 * chalked) + 0.5).r - 0.5) * 2.0;
 		ALBEDO = mix(ALBEDO, ALBEDO * 0.62 + vec3(0.014, 0.036, 0.048), max(-w, 0.0) * worn);   // blue dust
-		ALBEDO = mix(ALBEDO, ALBEDO * 1.25 + vec3(0.035), max(w, 0.0) * worn);                   // rubbed pale
+		ALBEDO = mix(ALBEDO, ALBEDO * 1.25 + vec3(0.035), max(w, 0.0) * worn * pale);                   // rubbed pale
 	}
 	ALBEDO *= COLOR.r * cue_light(at);      // vertex colour: the shaded front of the cushions
 	ROUGHNESS = 1.0;

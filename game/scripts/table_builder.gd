@@ -111,6 +111,8 @@ static func set_cue(tip: Vector3, butt: Vector3) -> void:
 
 static func set_cloth_color(color: Color) -> void:
 	_cloth.set_shader_parameter("tint", color)
+	# the tracks of the break stand out more on a coloured or a dark cloth
+	_cloth.set_shader_parameter("pale", 0.5 if color.s > 0.2 or color.get_luminance() < 0.2 else 1.0)
 	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))
 
 
