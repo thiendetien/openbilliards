@@ -37,7 +37,7 @@ func _draw() -> void:
 	var ink := UiKit.INK if button_pressed and toggle_mode else UiKit.IVORY
 	if disabled:
 		ink = Color(UiKit.DIM, 0.4)
-	var small := size.x < BOX.x - 1.0        # in a cell on a phone
+	var small := size.x < 80.0        # in a cell on a phone
 	draw_string(UiKit.HEAD, Vector2(0, size.y - 10), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16 if small else 18, ink)
 	var c := Vector2.ZERO
 	draw_set_transform(Vector2(size.x * 0.5, 26 if small else 31), 0.0, Vector2.ONE * (0.84 if small else 1.0))

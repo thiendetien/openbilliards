@@ -171,8 +171,8 @@ var undo_btn: IconButton
 var skip_btn: IconButton
 var view_btn: IconButton
 var menu_btn: IconButton
-var left_tools: ToolBlock     # a phone: all of the left ones, and
-var right_tools: ToolBlock    # the right ones
+var left_tools: ToolBlock     # they lie in these two
+var right_tools: ToolBlock
 var elev_btn: IconButton
 var face_btn: IconButton
 var elev_sheet: Control
@@ -616,22 +616,13 @@ func _build_hud() -> void:
 	# For fingers only: on a PC the mouse is busy aiming and every button has a key
 	# (see _keys_now). Left thumb: the table. Right thumb: the shot. What is rarely
 	# wanted (stacking balls, a new rack) is in the menu.
-	var left := _tools(frame, false)
 	menu_btn = IconButton.new("menu", "Menu", _pause)
-	left.add_child(menu_btn)
 	replay_btn = IconButton.new("replay", "Xem lại", func(): replay.open())
-	left.add_child(replay_btn)
 	skip_btn = IconButton.new("skip", "Tua", skip)
-	left.add_child(skip_btn)
 	undo_btn = IconButton.new("undo", "Đánh lại", func(): undo())
-	left.add_child(undo_btn)
-	var right := _tools(frame, true)
 	cue_btn = IconButton.new("stick", "", _next_cue)
-	right.add_child(cue_btn)
 	elev_btn = IconButton.new("elev", "", func(): _open_sheet(elev_sheet))
-	right.add_child(elev_btn)
 	face_btn = IconButton.new("face", "Điểm đánh", func(): _open_sheet(spin_widget))
-	right.add_child(face_btn)
 
 	# bottom-left: cue-ball face + elevation
 	var spin_box := UiKit.hbox(14)
@@ -684,38 +675,25 @@ func _build_hud() -> void:
 		elev_slider.custom_minimum_size = Vector2(90, 265 if UiKit.phone() else 330)   # below the scoreboard
 		_open_sheet(null)
 
-	# above the left tools: the view, over the menu, and what the rules allow right now
-	var calls := UiKit.hbox(10)
-	calls.visible = touch_ui
-	calls.theme = UiKit.theme()
-	calls.anchor_top = 1.0
-	calls.anchor_bottom = 1.0
-	calls.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	calls.offset_left = 16
-	calls.offset_top = -114
-	calls.offset_bottom = -114
-	frame.add_child(calls)
 	view_btn = IconButton.new("table", "Toàn bàn", func(): _set_aim_view(not aim_view))
-	calls.add_child(view_btn)
 	hand_btn = IconButton.new("place", "Đặt bi", func(): _toggle_place())
-	calls.add_child(hand_btn)
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
-	calls.add_child(push_btn)
 	spot_btn = IconButton.new("spot", "Điểm chết", func(): marks.flip("spot"))
 	laser_btn = IconButton.new("laser", "Laser", func(): marks.flip("laser"))
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.toggle_mode = true
-		calls.add_child(b)
 	if UiKit.phone():
-		left_tools = ToolBlock.new(false)
-		right_tools = ToolBlock.new(true)
-		frame.add_child(left_tools)
-		frame.add_child(right_tools)
-		for b: IconButton in [menu_btn, view_btn, replay_btn, skip_btn, undo_btn, hand_btn, push_btn, spot_btn, laser_btn]:
-			left_tools.take(b)
-		for b: IconButton in [cue_btn, elev_btn, face_btn]:
-			right_tools.take(b)
+		ToolBlock.cell = Vector2(72, 68)
+	left_tools = ToolBlock.new(false)
+	right_tools = ToolBlock.new(true)
+	for block: ToolBlock in [left_tools, right_tools]:
+		block.visible = touch_ui
+		frame.add_child(block)
+	for b: IconButton in [menu_btn, view_btn, replay_btn, skip_btn, undo_btn, hand_btn, push_btn, spot_btn, laser_btn]:
+		left_tools.take(b)
+	for b: IconButton in [cue_btn, elev_btn, face_btn]:
+		right_tools.take(b)
 	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 200 if UiKit.phone() else 240)
 	placed_btn.theme = UiKit.theme()
 	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -733,7 +711,7 @@ func _build_hud() -> void:
 	stroke_pad.anchor_bottom = 1.0
 	stroke_pad.offset_left = -166
 	stroke_pad.offset_right = -16
-	stroke_pad.offset_bottom = -114.0 if not right_tools else -16.0 - ToolBlock.CELL.y - 16.0
+	stroke_pad.offset_bottom = -32.0 - ToolBlock.cell.y
 	var fit := func():   # as tall as there is room for, within a thumb's reach
 		stroke_pad.offset_top = stroke_pad.offset_bottom - clampf(frame.size.y + stroke_pad.offset_bottom - 24.0, 300.0, 700.0)
 	fit.call()
@@ -785,22 +763,6 @@ func _build_hud() -> void:
 	if not touch_ui:
 		spin_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		elev_slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-
-## A row of tools in a bottom corner.
-func _tools(frame: Control, at_right: bool) -> HBoxContainer:
-	var row := UiKit.hbox(10)
-	row.visible = touch_ui
-	row.theme = UiKit.theme()
-	row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if at_right else Control.PRESET_BOTTOM_LEFT)
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN if at_right else Control.GROW_DIRECTION_END
-	row.offset_left = -16 if at_right else 16
-	row.offset_right = row.offset_left
-	row.offset_top = -16
-	row.offset_bottom = -16
-	frame.add_child(row)
-	return row
 
 
 ## Touch: show one of the two sheets, or none; the open one again closes it.
@@ -1070,16 +1032,7 @@ func _process(delta: float) -> void:
 	var reading := practice.reviewing()     # none of these does anything then
 	var may_place := state == State.AIM and hand != Hand.NONE and not watching
 	var may_push := state == State.AIM and flow != null and flow.can_push()
-	if left_tools:
-		_lay_tools(reading, may_place, may_push)
-	else:
-		undo_btn.visible = marks.allowed()
-		for b: IconButton in [view_btn, replay_btn, skip_btn, cue_btn, elev_btn, face_btn]:
-			b.visible = not reading
-		hand_btn.visible = may_place
-		push_btn.visible = may_push
-		for b: IconButton in [spot_btn, laser_btn]:
-			b.visible = state == State.AIM and marks.allowed()
+	_lay_tools(reading, may_place, may_push)
 	spot_btn.set_pressed_no_signal(marks.spot_on)
 	laser_btn.set_pressed_no_signal(marks.laser_on)
 	placed_btn.visible = touch_ui and state == State.PLACE and not practice.placing()
@@ -1105,14 +1058,14 @@ func _process(delta: float) -> void:
 	])
 
 
-## A phone: two full rows, whatever is on. In a match four tools; the ball in hand and the
+## Two full rows, whatever is on. In a match four tools; the ball in hand and the
 ## push-out take the place of "Tua", which nobody needs while aiming.
 func _lay_tools(reading: bool, may_place: bool, may_push: bool) -> void:
 	hand_btn.disabled = not may_place
 	push_btn.disabled = not may_push
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.disabled = state != State.AIM
-	right_tools.visible = not reading
+	right_tools.visible = touch_ui and not reading
 	right_tools.lay([[cue_btn], [elev_btn], [face_btn]])
 	if reading:
 		left_tools.lay([[menu_btn]])
