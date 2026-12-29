@@ -8,7 +8,7 @@ extends MeshInstance3D
 const SIZE := Vector2(0.24, 0.27)  # of the sheet it is drawn on (rack_film.gdshader) [m]
 const MIDDLE := 0.099              # from the front ball to the middle of that sheet [m]
 const ABOVE := 0.0003              # the cloth; the shadows of the balls lie at 0.6 mm
-const PRINT := "BIDA 9 BI"
+const PRINT := "POOL CHAMPIONSHIP"
 # the printed words: where, and which way they run (from the front ball, towards the back)
 const WORDS := [
 	[Vector2(0.0143, 0.0248), -60.0], [Vector2(0.0715, 0.1238), -60.0], [Vector2(0.0572, 0.1485), 0.0],
@@ -33,7 +33,7 @@ func _init() -> void:
 			l.text = PRINT
 			l.font = UiKit.TITLE
 			l.font_size = 48
-			l.pixel_size = 0.0055 / 48.0
+			l.pixel_size = 0.0042 / 48.0
 			l.modulate = Color(0.50, 0.50, 0.50)
 			l.outline_size = 0
 			l.render_priority = -2

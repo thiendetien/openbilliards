@@ -7,11 +7,19 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "..", "assets", "studio", "art.webp")
+OUT = os.path.join(HERE, "..", "..", "assets", "%s", "art.webp")
 FONT = os.path.join(HERE, "..", "..", "assets", "fonts", "BarlowCondensed-Bold.ttf")
 S = 2                                                   # drawn this much larger, then shrunk
 BALLS = ["f2b90f", "1c4fa8", "c8202a", "5b2a86", "e8671b", "0d6b45", "7a1f1e", "17171a", "f2b90f"]
 WHITE, GOLD = (238, 240, 244), (226, 176, 74)
+
+
+def save(atlas, hall):
+    """`ART_TO`: a folder to put it in instead, for a look at it first."""
+    path = os.path.join(os.environ["ART_TO"], hall + ".webp") if "ART_TO" in os.environ else OUT % hall
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    atlas.save(path, quality=92, method=6)
+    print(path, os.path.getsize(path))
 
 
 def rgb(h):
@@ -105,18 +113,18 @@ def banner(kind):
     w, h = 1024, 480
     im = night(w, h, 3 + kind)
     if kind == 0:
-        slanted(im, "BIDA 9 BI", w / 2, 210, 190, WHITE)
+        slanted(im, "POOL CHAMPIONSHIP", w / 2, 210, 190, WHITE, width=900)
         d = ImageDraw.Draw(im)
         for e in (-1, 1):
             d.rectangle([(w / 2 + e * 250 - 100) * S, 366 * S, (w / 2 + e * 250 + 100) * S, 369 * S], fill=GOLD)
-        slanted(im, "TRƯỜNG QUAY", w / 2, 368, 46, GOLD, 0.0)
+        slanted(im, "THE STUDIO", w / 2, 368, 46, GOLD, 0.0)
     elif kind == 1:
         for i in range(9):
             round_ball(im, 104 + i * 102, 240, 41, i + 1)
     elif kind == 2:
         round_ball(im, 250, 240, 158, 9)
-        slanted(im, "GIẢI ĐẤU", 660, 178, 118, WHITE)
-        slanted(im, "CHÍN BI", 660, 304, 118, GOLD)
+        slanted(im, "POOL", 690, 166, 150, WHITE)
+        slanted(im, "CHAMPIONSHIP", 690, 312, 118, GOLD, width=520)
     else:
         d = ImageDraw.Draw(im)
         for i in range(9):
@@ -135,11 +143,11 @@ def screen():
     ImageDraw.Draw(glow).ellipse([40 * S, 60 * S, 700 * S, 700 * S], fill=150)
     im = ImageChops.add(im, Image.composite(Image.new("RGB", im.size, (40, 104, 232)), Image.new("RGB", im.size), glow.filter(ImageFilter.GaussianBlur(110 * S))))
     round_ball(im, 360, 372, 228, 9)
-    slanted(im, "BIDA", 900, 236, 210, WHITE)
-    slanted(im, "9 BI", 900, 428, 236, GOLD)
+    slanted(im, "POOL", 900, 246, 230, WHITE)
+    slanted(im, "CHAMPIONSHIP", 900, 446, 150, GOLD, width=540)
     d = ImageDraw.Draw(im)
     d.rectangle([720 * S, 556 * S, 1080 * S, 560 * S], fill=GOLD)
-    slanted(im, "TRƯỜNG QUAY", 900, 606, 58, WHITE, 0.0)
+    slanted(im, "THE STUDIO", 900, 606, 58, WHITE, 0.0)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -149,19 +157,18 @@ def flag(blue):
     d.rectangle([18 * S, 18 * S, (w - 18) * S, (h - 18) * S], outline=GOLD, width=4 * S)
     round_ball(im, w / 2, 200, 118, 9)
     side = Image.new("L", (640 * S, w * S))
-    ImageDraw.Draw(side).text((320 * S, w * S // 2), "BIDA 9 BI", font=font(178), fill=255, anchor="mm")
+    ImageDraw.Draw(side).text((320 * S, w * S // 2), "POOL CHAMPIONSHIP", font=font(88), fill=255, anchor="mm")
     side = side.rotate(90, expand=True)
     im.paste(WHITE, (0, 372 * S), side)
     return im.resize((w, h), Image.LANCZOS)
 
 
-atlas = Image.new("RGB", (2048, 2048), (12, 14, 20))
-for k in range(4):
-    atlas.paste(banner(k), ((k % 2) * 1024, (k // 2) * 480))
-atlas.paste(screen(), (0, 964))
-atlas.paste(flag(False), (1284, 964))
-atlas.paste(flag(True), (1668, 964))
-atlas.paste((255, 255, 255), (0, 1840, 160, 2048))        # studio.py WHITE_UV
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-atlas.save(OUT, quality=92, method=6)
-print(OUT, os.path.getsize(OUT))
+if __name__ == "__main__":
+    atlas = Image.new("RGB", (2048, 2048), (12, 14, 20))
+    for k in range(4):
+        atlas.paste(banner(k), ((k % 2) * 1024, (k // 2) * 480))
+    atlas.paste(screen(), (0, 964))
+    atlas.paste(flag(False), (1284, 964))
+    atlas.paste(flag(True), (1668, 964))
+    atlas.paste((255, 255, 255), (0, 1840, 160, 2048))        # studio.py WHITE_UV
+    save(atlas, "studio")
