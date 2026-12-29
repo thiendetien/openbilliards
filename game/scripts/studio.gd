@@ -3,7 +3,7 @@
 # studio.gd — the first hall: a dark television studio. Everything in it, light
 # included, is made by tools/blender/studio.py; here it only gets its materials.
 class_name Studio
-extends Node3D
+extends Hall
 
 const HIDE_RIG := 1.79                     # the underside of its lamp above the floor: from higher up it hides the table
 const EXPOSURE := 1.5                      # over the light as it was baked (studio_pack.py stores it lifted)
@@ -11,12 +11,9 @@ const STANDS := 0.40                       # the rows of seats stay in the dark 
 const PRINTS := "res://assets/studio/%s.webp"
 const BACKDROP := Color(0.0045, 0.0060, 0.0115)
 
-var _rig: Array[Node3D] = []
-
 
 func _ready() -> void:   # origin: the floor under the middle of the table
 	var set_scene: Node3D = (load("res://assets/studio/studio.glb") as PackedScene).instantiate()
-	add_child(set_scene)
 	var art := shown(PRINTS % "art", true, EXPOSURE)
 	var stage := shown(PRINTS % "floor", false, EXPOSURE / 6.0)
 	stage.set_shader_parameter("grain", ArenaRoom.weave())
@@ -27,18 +24,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 		"rigging": art, "furniture": art, "rig": art, "seats": shown(PRINTS % "art", true, EXPOSURE * STANDS),
 		"panels": lit(Color(1.75, 1.70, 1.62)), "lenses": lit(Color(3.2, 2.7, 1.9)), "beams": beam(),
 	}
-	for id: String in dress:
-		var mi := set_scene.find_child(id, true, false) as MeshInstance3D
-		mi.material_override = dress[id]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if id in ["rig", "panels"]:
-			_rig.append(mi)
-
-
-## From above, the lamp and the screens would hide the table. `height` above the floor.
-func seen_from(height: float) -> void:
-	for n in _rig:
-		n.visible = height < HIDE_RIG
+	wear(set_scene, dress, {"rig": HIDE_RIG, "panels": HIDE_RIG, "rigging": OPEN, "lenses": OPEN, "beams": OPEN})
 
 
 static func shown(picture: String, per_vertex: bool, gain: float) -> ShaderMaterial:

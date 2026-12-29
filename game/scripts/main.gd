@@ -1003,7 +1003,7 @@ func _process(delta: float) -> void:
 	if intro.rolling():
 		cam_up = 0.0
 	lamp.set_shell_visible(cam_up < ArenaLamp.HEIGHT - 0.03 and not _hall_id in OWN_LAMP)
-	if hall is Studio:
+	if hall is Hall:
 		hall.seen_from(cam_up + TableBuilder.BED_HEIGHT)
 	_carry_ball(delta)
 	_tilt_view(delta)

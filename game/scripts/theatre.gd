@@ -4,7 +4,7 @@
 # Everything in it, light included, is made by tools/blender/theatre.py; here it only
 # gets its materials, as in studio.gd.
 class_name Theatre
-extends Node3D
+extends Hall
 
 const EXPOSURE := 1.5
 const STANDS := 0.55                       # the rows of seats stay in the dark behind the table
@@ -14,7 +14,6 @@ const BACKDROP := Color(0.0060, 0.0030, 0.0024)
 
 func _ready() -> void:   # origin: the floor under the middle of the table
 	var set_scene: Node3D = (load("res://assets/theatre/theatre.glb") as PackedScene).instantiate()
-	add_child(set_scene)
 	var art := _shown("art", true, EXPOSURE)
 	var carpet := _shown("floor", false, EXPOSURE * 0.8 / 6.0)
 	carpet.set_shader_parameter("grain", ArenaRoom.weave())
@@ -24,10 +23,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 		"panels": art, "rigging": art, "seats": _shown("art", true, EXPOSURE * STANDS),
 		"lenses": Studio.lit(Color(2.6, 2.0, 1.2)), "beams": Studio.beam(),
 	}
-	for id: String in dress:
-		var mi := set_scene.find_child(id, true, false) as MeshInstance3D
-		mi.material_override = dress[id]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wear(set_scene, dress, {"rigging": OPEN, "lenses": OPEN, "beams": OPEN})
 
 
 func _shown(picture: String, per_vertex: bool, gain: float) -> ShaderMaterial:
