@@ -21,11 +21,6 @@ uniform samplerCube hall : source_color, filter_linear_mipmap;   // from the mid
 uniform vec2 hall_half = vec2(4.7, 5.5);        // about how far off its walls are
 uniform bool ring_lamp = false;                 // ArenaLamp's frame, or the studio's two rows of panels
 
-uniform int chalk_count = 0;                    // what the tip has left on the cue ball
-uniform vec4 chalk[8];                          // where, in the ball's own frame; w: how much
-
-varying vec3 own;                               // direction from its middle, in its own frame
-
 #include "tonemap.gdshaderinc"
 #include "pocket.gdshaderinc"
 
@@ -78,50 +73,12 @@ vec3 mirrored(vec3 w, vec3 r, vec3 c0, float spread) {
 	return mix(cloth * 0.5, around, smoothstep(0.04 - px, 0.04 + px, y));
 }
 
-float hash(vec3 p) {
-	p = fract(p * 0.3183 + vec3(0.71, 0.113, 0.419));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-float noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = p - i;
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(
-		mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-
-// How much chalk lies here: a dab some 4 mm across, ragged, with a little dust round it.
-float chalked(vec3 d) {
-	float most = 0.0;
-	float mm = radius * 1000.0;
-	for (int i = 0; i < chalk_count; i++) {
-		float off = distance(d, chalk[i].xyz) * mm;
-		if (off < 4.5) {
-			vec3 q = d * mm + chalk[i].yzx * 40.0;
-			float grit = 0.6 * noise(q * 1.3) + 0.4 * noise(q * 3.7);
-			float dab = 1.0 - smoothstep(1.5, 2.5, off + (grit - 0.5) * 2.6);
-			float dust = 0.45 * (1.0 - smoothstep(1.5, 4.5, off)) * smoothstep(0.35, 0.75, grit);
-			most = max(most, max(dab * (0.62 + 0.38 * grit), dust) * chalk[i].w);
-		}
-	}
-	return most;
-}
-
-void vertex() {
-	own = VERTEX;
-}
-
 void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 c0 = NODE_POSITION_WORLD;
 	vec3 base = texture(paints, vec3(UV, float(layer))).rgb;
-	float dull = chalk_count > 0 ? chalked(normalize(own)) : 0.0;
-	base = mix(base, vec3(0.030, 0.170, 0.360), min(1.1 * dull, 0.94));
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 
 	// lamp above, light thrown back by the cloth below
@@ -140,7 +97,7 @@ void fragment() {
 
 	// clear polished coat
 	vec3 r = reflect(-v, n);
-	float fres = (0.07 + 0.55 * pow(1.0 - ndv, 3.5)) * (1.0 - 0.8 * dull);
+	float fres = (0.07 + 0.55 * pow(1.0 - ndv, 3.5));
 	vec3 turn = fwidth(r);
 	col = col * (1.0 - fres) + mirrored(w, r, c0, max(turn.x, max(turn.y, turn.z))) * fres;
 	if (r.y > 0.05) {
@@ -155,7 +112,7 @@ void fragment() {
 			bar = a.x;
 		}
 		float soft = clamp(fwidth(max(a.x, a.y)), 0.006, 0.3);
-		col = mix(col, vec3(1.0), 0.93 * (1.0 - 0.75 * dull) * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, vec3(1.0), 0.93 * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.05) * exp(-max(max(a.x, a.y), 0.0) * 6.0);   // haze round them
 		// and the little spots under the ceiling
 		vec2 up = w.xz + r.xz * (4.5 - w.y) / r.y;
