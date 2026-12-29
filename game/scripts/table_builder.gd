@@ -26,6 +26,7 @@ const FACING_END := CUSHION_DEPTH - 0.0005       # facings stop at the casting: 
 const FACING_STEPS := 8         # pieces along a pocket facing
 const TOP_STEPS := 5            # pieces across the top of a cushion
 const WORN := 0.28              # how used the cloth looks, 0: new
+const TRACKS := 0.2             # of that, how much shows of the pale tracks of the break
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
 const CLOTH_DROP := 0.022       # the cloth goes this far down the slate in a pocket [m]
 const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
@@ -111,8 +112,6 @@ static func set_cue(tip: Vector3, butt: Vector3) -> void:
 
 static func set_cloth_color(color: Color) -> void:
 	_cloth.set_shader_parameter("tint", color)
-	# the tracks of the break stand out more on a coloured or a dark cloth
-	_cloth.set_shader_parameter("pale", 0.5 if color.s > 0.2 or color.get_luminance() < 0.2 else 1.0)
 	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))
 
 
@@ -283,6 +282,7 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	_cloth.set_shader_parameter("chalked", Vector2(w, l) * 0.5)
 	_cloth.set_shader_parameter("wear", preload("res://assets/table/wear.png"))
 	_cloth.set_shader_parameter("worn", WORN)
+	_cloth.set_shader_parameter("pale", TRACKS)
 	set_cloth_color(cloth_color)
 	var wood := wood_material()
 
