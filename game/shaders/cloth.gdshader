@@ -15,6 +15,10 @@ uniform vec2 chalked = vec2(0.0);   // half width and half length of the table [
 const float CHALK_WIDE = 0.002;     // [m]
 const float CHALK = 0.06;           // how much of it is left on the cloth
 
+// What play has left on the bed (tools/wear.py), 0.5: clean. 0: the shader skips it.
+uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float worn = 0.0;
+
 varying vec3 at;
 
 void vertex() {
@@ -35,6 +39,11 @@ void fragment() {
 		chalk(abs(UV.x) - chalked.x / 3.0, max(from_string, -from_string - (chalked.y * 0.5 - 0.06)), px.x));
 	line *= 0.8 + 0.2 * sin(UV.x * 41.0 + UV.y * 23.0) * sin(UV.x * 17.0 - UV.y * 31.0 + 1.0);   // worn
 	ALBEDO = mix(tint, vec3(0.55), line * CHALK) * texture(weave, UV / repeat_m).r;
+	if (worn > 0.0) {
+		float w = (texture(wear, UV / (2.0 * chalked) + 0.5).r - 0.5) * 2.0;
+		ALBEDO = mix(ALBEDO, ALBEDO * 0.62 + vec3(0.014, 0.036, 0.048), max(-w, 0.0) * worn);   // blue dust
+		ALBEDO = mix(ALBEDO, ALBEDO * 1.25 + vec3(0.035), max(w, 0.0) * worn);                   // rubbed pale
+	}
 	ALBEDO *= COLOR.r * cue_light(at);      // vertex colour: the shaded front of the cushions
 	ROUGHNESS = 1.0;
 	// The engine's area light breaks down where a face looks straight at the eye and

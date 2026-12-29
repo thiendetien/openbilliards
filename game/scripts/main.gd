@@ -49,6 +49,7 @@ var table_model: Node3D
 var cloth_index := 0           # into ClothPicker.COLORS
 var env: Environment
 var ball_nodes: Array[Node3D] = []
+var chalk: BallChalk                   # what the tip leaves on the cue ball
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
 var film := RackFilm.new()     # under a fresh rack until the break is over
@@ -499,6 +500,8 @@ func _build_balls(tex: Dictionary) -> void:
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
+		if id == 0:
+			chalk = BallChalk.new(m)
 	# contact shadow: a soft dark disc on the cloth under each ball. The renderer
 	# has no ambient occlusion on mobile, and without this a ball reads as
 	# floating however exact its height is.
@@ -907,9 +910,10 @@ func _fire(speed: float) -> void:
 		return
 	if marks.allowed():
 		_past.append({"base": ball_base.duplicate(), "phi": fphi, "a": fa, "b": spin_b, "elev": elev_deg, "cue": cue_id, "racked": _racked,
-			"hand": hand, "score": flow.keep() if flow else practice.keep()})
+			"hand": hand, "chalk": chalk.keep(), "score": flow.keep() if flow else practice.keep()})
 	shot_base.assign(ball_base)
 	_shot_center = ball_nodes[0].position
+	chalk.strike(CueStick.contact_point(Vector3.ZERO, ball_r, fphi, theta, fa, fb), ball_base[0], speed)
 	_shot_theta = theta
 	_shot_cue = cue_id
 	_racked = false
@@ -961,6 +965,7 @@ func _process(delta: float) -> void:
 			t = 0.0   # one picture with the tip on the ball
 		t += delta * _rush
 		var s: PackedFloat64Array = sim.sample(maxf(t, 0.0))
+		chalk.show(t >= 0.0)
 		_apply_samples(s)
 		sound.advance(t, _rolling_speed(s, delta))
 		_last_samples = s
@@ -1248,6 +1253,7 @@ func _reset_orientation() -> void:
 			ball_base.append(CUE_DOTS)
 		else:       # the others lie as they fell, any way up
 			ball_base.append(_any_way_up())
+	chalk.wipe()    # racked again: the balls have been cleaned
 
 
 ## Every orientation equally likely.
@@ -2365,6 +2371,7 @@ func undo() -> void:
 		return
 	var was: Dictionary = _past.pop_back()
 	ball_base.assign(was["base"])
+	chalk.put_back(was["chalk"])
 	_apply_samples(sim.rest_samples())
 	phi = was["phi"]
 	_racked = was["racked"]

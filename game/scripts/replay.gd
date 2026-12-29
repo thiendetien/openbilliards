@@ -112,6 +112,7 @@ func close() -> void:
 	main.state = _was_state
 	main.hud_layer.visible = true
 	main.ui.visible = true
+	main.chalk.show()
 	main._apply_samples(main.sim.rest_samples())
 	if _then.is_valid():
 		_then.call()
@@ -172,6 +173,7 @@ func advance(delta: float) -> void:
 
 func _show() -> void:
 	_bar.set_value_no_signal(_t)
+	main.chalk.show(_t >= 0.0)
 	main._apply_samples(main.sim.sample(maxf(_t, 0.0)))
 
 

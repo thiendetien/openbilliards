@@ -25,6 +25,7 @@ const FRONT_SHADE := 0.55       # the rail front, turned to the floor, against t
 const FACING_END := CUSHION_DEPTH - 0.0005       # facings stop at the casting: past it they show in the hole
 const FACING_STEPS := 8         # pieces along a pocket facing
 const TOP_STEPS := 5            # pieces across the top of a cushion
+const WORN := 0.28              # how used the cloth looks, 0: new
 const TWILL_SIZE := 0.024       # one repeat of the weave [m]
 const CLOTH_DROP := 0.022       # the cloth goes this far down the slate in a pocket [m]
 const POCKET_LIP := 0.006       # the slate rounds off this far before the hole (pocket_fall.rs LIP) [m]
@@ -277,6 +278,8 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	_cloth = cloth_material()
 	_cushion_cloth = _cloth.duplicate()   # shares the weave
 	_cloth.set_shader_parameter("chalked", Vector2(w, l) * 0.5)
+	_cloth.set_shader_parameter("wear", preload("res://assets/table/wear.png"))
+	_cloth.set_shader_parameter("worn", WORN)
 	set_cloth_color(cloth_color)
 	var wood := wood_material()
 
