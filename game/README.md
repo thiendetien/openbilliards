@@ -315,3 +315,10 @@ python tools/cues.py            # vẽ lại tất cả, hoặc: python tools/cu
 
 Thêm cây mới: viết một hàm trong `cues.py`, thêm vào `CUES`, rồi thêm một dòng có `true` ở cuối
 vào `DESIGNS` của `scripts/cue_stick.gd`.
+
+## Icon và màn hình chờ
+
+`assets/icon.png` và `assets/splash.png` chụp từ chính bi, nỉ và ánh sáng của game bằng `tools/app_icon.gd`
+(`godot --path . --script res://tools/app_icon.gd`), không vẽ thêm gì ngoài tối góc. iOS lấy màn chờ từ
+`storyboard/custom_image` trong `export_presets.cfg`; bỏ trống thì nó hiện logo Godot. iPhone và iPad nhớ màn chờ
+cũ: đổi ảnh xong mà chưa thấy thì xóa app rồi cài lại, chưa được nữa thì khởi động lại máy.
