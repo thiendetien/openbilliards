@@ -170,6 +170,9 @@ var cam_at := Vector2.ZERO   # overhead: what the camera looks at (kernel frame)
 var undo_btn: IconButton
 var skip_btn: IconButton
 var view_btn: IconButton
+var menu_btn: IconButton
+var left_tools: ToolBlock     # a phone: all of the left ones, and
+var right_tools: ToolBlock    # the right ones
 var elev_btn: IconButton
 var face_btn: IconButton
 var elev_sheet: Control
@@ -614,7 +617,8 @@ func _build_hud() -> void:
 	# (see _keys_now). Left thumb: the table. Right thumb: the shot. What is rarely
 	# wanted (stacking balls, a new rack) is in the menu.
 	var left := _tools(frame, false)
-	left.add_child(IconButton.new("menu", "Menu", _pause))
+	menu_btn = IconButton.new("menu", "Menu", _pause)
+	left.add_child(menu_btn)
 	replay_btn = IconButton.new("replay", "Xem lại", func(): replay.open())
 	left.add_child(replay_btn)
 	skip_btn = IconButton.new("skip", "Tua", skip)
@@ -703,6 +707,15 @@ func _build_hud() -> void:
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.toggle_mode = true
 		calls.add_child(b)
+	if UiKit.phone():
+		left_tools = ToolBlock.new(false)
+		right_tools = ToolBlock.new(true)
+		frame.add_child(left_tools)
+		frame.add_child(right_tools)
+		for b: IconButton in [menu_btn, view_btn, replay_btn, skip_btn, undo_btn, hand_btn, push_btn, spot_btn, laser_btn]:
+			left_tools.take(b)
+		for b: IconButton in [cue_btn, elev_btn, face_btn]:
+			right_tools.take(b)
 	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 200 if UiKit.phone() else 240)
 	placed_btn.theme = UiKit.theme()
 	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -720,9 +733,9 @@ func _build_hud() -> void:
 	stroke_pad.anchor_bottom = 1.0
 	stroke_pad.offset_left = -166
 	stroke_pad.offset_right = -16
-	stroke_pad.offset_bottom = -114
+	stroke_pad.offset_bottom = -114.0 if not right_tools else -16.0 - ToolBlock.CELL.y - 16.0
 	var fit := func():   # as tall as there is room for, within a thumb's reach
-		stroke_pad.offset_top = stroke_pad.offset_bottom - clampf(frame.size.y - 138.0, 300.0, 700.0)
+		stroke_pad.offset_top = stroke_pad.offset_bottom - clampf(frame.size.y + stroke_pad.offset_bottom - 24.0, 300.0, 700.0)
 	fit.call()
 	frame.resized.connect(fit)
 	stroke_pad.taken.connect(func():
@@ -1050,32 +1063,35 @@ func _process(delta: float) -> void:
 	marks.advance(delta)
 
 	# greyed rather than gone, so the tools never change places under the thumb
-	undo_btn.visible = marks.allowed()
 	undo_btn.disabled = not can_undo()
 	skip_btn.disabled = not can_skip()
 	replay_btn.disabled = not can_replay()
 	view_btn.disabled = state == State.EDIT
 	var reading := practice.reviewing()     # none of these does anything then
-	view_btn.visible = not reading
-	replay_btn.visible = not reading
-	skip_btn.visible = not reading
-	hand_btn.visible = state == State.AIM and hand != Hand.NONE and not watching
-	for b: IconButton in [spot_btn, laser_btn]:
-		b.visible = state == State.AIM and marks.allowed()
+	var may_place := state == State.AIM and hand != Hand.NONE and not watching
+	var may_push := state == State.AIM and flow != null and flow.can_push()
+	if left_tools:
+		_lay_tools(reading, may_place, may_push)
+	else:
+		undo_btn.visible = marks.allowed()
+		for b: IconButton in [view_btn, replay_btn, skip_btn, cue_btn, elev_btn, face_btn]:
+			b.visible = not reading
+		hand_btn.visible = may_place
+		push_btn.visible = may_push
+		for b: IconButton in [spot_btn, laser_btn]:
+			b.visible = state == State.AIM and marks.allowed()
 	spot_btn.set_pressed_no_signal(marks.spot_on)
 	laser_btn.set_pressed_no_signal(marks.laser_on)
 	placed_btn.visible = touch_ui and state == State.PLACE and not practice.placing()
 	var mine := not watching and state in [State.AIM, State.PLACE]
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		b.disabled = not mine
-		b.visible = not reading
 	cue_btn.caption = CUE_NAMES[cue_id]
 	elev_btn.caption = "Nâng %.0f°" % _theta_deg()
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
 	stroke_pad.ready_for = mine and shoot_style != "slider"
 	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching and not practice.reviewing() and not practice.placing()   # (it would hide balls)
-	push_btn.visible = state == State.AIM and flow != null and flow.can_push()
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
 		_say(("" if touch_ui or not can_skip() else "Phím cách: tua") if state == State.PLAYBACK else _mode_hint())
@@ -1087,6 +1103,25 @@ func _process(delta: float) -> void:
 		("" if shoot_style != "slider" else "\nLực %.1f m/s" % power),
 		"Bi đang chạy" if state == State.PLAYBACK else _mode_hint(),
 	])
+
+
+## A phone: two full rows, whatever is on. In a match four tools; the ball in hand and the
+## push-out take the place of "Tua", which nobody needs while aiming.
+func _lay_tools(reading: bool, may_place: bool, may_push: bool) -> void:
+	hand_btn.disabled = not may_place
+	push_btn.disabled = not may_push
+	for b: IconButton in [spot_btn, laser_btn]:
+		b.disabled = state != State.AIM
+	right_tools.visible = not reading
+	right_tools.lay([[cue_btn], [elev_btn], [face_btn]])
+	if reading:
+		left_tools.lay([[menu_btn]])
+	elif marks.allowed():
+		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
+	elif may_place and may_push:
+		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, push_btn]])
+	else:
+		left_tools.lay([[view_btn, menu_btn], [replay_btn, hand_btn if may_place else (push_btn if may_push else skip_btn)]])
 
 
 ## The status plate: as small as its text, away when there is none.

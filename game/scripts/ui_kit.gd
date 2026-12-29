@@ -136,6 +136,11 @@ static func theme() -> Theme:
 	_button(t, "Tool", box(Color(PANEL, 0.80), 10), box(Color(PANEL, 0.80), 10), box(CHALK, 10), IVORY, IVORY, INK)
 	t.set_stylebox("disabled", "Tool", box(Color(PANEL, 0.45), 10))
 
+	# the same in a cell of a block (tool_block.gd), which has the plate
+	_kind(t, "Cell", 16)
+	_button(t, "Cell", box(Color.TRANSPARENT, 10), box(Color.TRANSPARENT, 10), box(CHALK, 10), IVORY, IVORY, INK)
+	t.set_stylebox("disabled", "Cell", box(Color.TRANSPARENT, 10))
+
 	# one line of a list
 	_kind(t, "Row", 22)
 	var line := box(Color.TRANSPARENT, 0)
