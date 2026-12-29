@@ -58,6 +58,7 @@ func enter(id: String) -> void:
 	model = load(main.TABLES.get(id, main.TABLE_MODEL)).instantiate()
 	top.add_child(model)
 	main._restyle(model)
+	main._mirror_hall(id)
 	dress("light_grey" if id == "studio" else "tournament_blue")
 
 
@@ -118,10 +119,14 @@ func build() -> void:
 ## What each ball shows of the others.
 func mirror(cloth: Color) -> void:
 	var at := PackedVector4Array()
+	var lies := PackedVector4Array()
 	for n: Node3D in main.ball_nodes:
 		at.append(Vector4(n.global_position.x, n.global_position.y, n.global_position.z, 1))
+		var q: Quaternion = main.kroot.quaternion * n.quaternion
+		lies.append(Vector4(q.x, q.y, q.z, q.w))
 	for n: Node3D in main.ball_nodes:
 		var m: ShaderMaterial = n.material_override
 		m.set_shader_parameter("balls", at)
+		m.set_shader_parameter("lies", lies)
 		m.set_shader_parameter("count", at.size())
 		m.set_shader_parameter("cloth_tint", cloth)

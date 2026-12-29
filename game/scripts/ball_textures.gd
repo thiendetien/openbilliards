@@ -23,14 +23,23 @@ const W := 1024
 const H := 512
 
 
-## The colour each ball shows in the mirror of another, linear.
-static func paints(ids: PackedInt32Array) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for id in ids:
-		var c: Color = CREAM if id == 0 else COLORS[id if id < 9 else id - 8]
-		c = c.srgb_to_linear()
-		out.append(Vector3(c.r, c.g, c.b))
-	return out
+static var _halls := {}
+
+
+## What the balls mirror of a hall (tools/hall_mirrors.gd).
+static func hall(id: String) -> Cubemap:
+	if not _halls.has(id):
+		var strip: Image = (load("res://assets/halls/around_%s.webp" % id) as Texture2D).get_image()
+		var n := strip.get_height()
+		var faces: Array[Image] = []
+		for i in 6:
+			var f := strip.get_region(Rect2i(i * n, 0, n, n))
+			f.generate_mipmaps()
+			faces.append(f)
+		var c := Cubemap.new()
+		c.create_from_images(faces)
+		_halls[id] = c
+	return _halls[id]
 
 
 static func _circle(r: float, color: Color) -> Panel:
@@ -169,8 +178,8 @@ static func shadow() -> StandardMaterial3D:
 	return m
 
 
-## Returns { id: ImageTexture } for every id. Awaitable (needs one frame).
-static func make(host: Node, ids: PackedInt32Array) -> Dictionary:
+## The balls' paint, a layer for each of `ids`. Awaitable (needs one frame).
+static func make(host: Node, ids: PackedInt32Array) -> Texture2DArray:
 	var vps := {}
 	for id in ids:
 		var vp := SubViewport.new()
@@ -185,10 +194,12 @@ static func make(host: Node, ids: PackedInt32Array) -> Dictionary:
 		host.add_child(vp)
 		vps[id] = vp
 	await RenderingServer.frame_post_draw
-	var out := {}
-	for id in vps:
+	var layers: Array[Image] = []
+	for id in ids:
 		var img: Image = vps[id].get_texture().get_image()
 		img.generate_mipmaps()
-		out[id] = ImageTexture.create_from_image(img)
+		layers.append(img)
 		vps[id].queue_free()
+	var out := Texture2DArray.new()
+	out.create_from_images(layers)
 	return out

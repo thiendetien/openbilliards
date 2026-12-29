@@ -236,7 +236,7 @@ func _ready() -> void:
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
 	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], table_model == null)
 	_build_env()
-	var tex: Dictionary = await BallTextures.make(self, ball_ids)
+	var tex: Texture2DArray = await BallTextures.make(self, ball_ids)
 	_build_balls(tex)
 	film.visible = false
 	kroot.add_child(film)
@@ -480,9 +480,21 @@ func _set_hall() -> void:
 	env.background_color = Studio.BACKDROP if hall is Studio else Color(0.035, 0.032, 0.03)
 	hall.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
 	add_child(hall)
+	_mirror_hall(id)
 
 
-func _build_balls(tex: Dictionary) -> void:
+## The balls show the hall they lie in, and its lamp.
+func _mirror_hall(id: String) -> void:
+	if not id in ["red", "blue"]:
+		id = "studio"
+	for n in ball_nodes:
+		var m := n.material_override as ShaderMaterial
+		m.set_shader_parameter("hall", BallTextures.hall(id))
+		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "red": Vector2(7.5, 8.5), "blue": Vector2(6.5, 7.3)}[id])
+		m.set_shader_parameter("ring_lamp", id != "studio")
+
+
+func _build_balls(tex: Texture2DArray) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = ball_r
 	mesh.height = ball_r * 2.0
@@ -493,10 +505,10 @@ func _build_balls(tex: Dictionary) -> void:
 		n.mesh = mesh
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/ball.gdshader")
-		m.set_shader_parameter("paint", tex[id])
+		m.set_shader_parameter("paints", tex)
+		m.set_shader_parameter("layer", ball_nodes.size())
 		m.set_shader_parameter("lamp_y", kroot.to_global(lamp.position).y)
 		m.set_shader_parameter("radius", ball_r)
-		m.set_shader_parameter("paints", BallTextures.paints(ball_ids))
 		n.material_override = m
 		kroot.add_child(n)
 		ball_nodes.append(n)
@@ -516,6 +528,7 @@ func _build_balls(tex: Dictionary) -> void:
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		kroot.add_child(sh)
 		ball_shadows.append(sh)
+	_mirror_hall(_hall_id)
 
 
 # ---- HUD ------------------------------------------------------------------
@@ -1153,6 +1166,7 @@ var _shot_center := Vector3.ZERO
 var _mirrored := PackedVector4Array()
 var _tested := OS.get_cmdline_args().has("--script")   # tests run flat out
 var _mirrored_cloth := Color.BLACK
+var _lying := PackedVector4Array()
 
 # Behind the cue a long lens from well back. Coming closer, the eye itself moves in, as
 # a player bends down over the cue: the cue ball grows, the stands stay where they are.
@@ -1192,19 +1206,25 @@ func _save_screenshot(path: String) -> void:
 ## Tell every ball where the others are: they mirror each other.
 func _mirror_balls() -> void:
 	var at := PackedVector4Array()
+	var lies := PackedVector4Array()
+	var turn := kroot.quaternion
 	for n in ball_nodes:
 		var p := n.global_position
 		at.append(Vector4(p.x, p.y, p.z, 1.0 if n.visible else 0.0))
+		var q := turn * n.quaternion
+		lies.append(Vector4(q.x, q.y, q.z, q.w))
 	var tint: Color = ClothPicker.COLORS[cloth_index][2]
-	if at == _mirrored and tint == _mirrored_cloth:
+	if at == _mirrored and lies == _lying and tint == _mirrored_cloth:
 		return
 	_mirrored = at
+	_lying = lies
 	_mirrored_cloth = tint
 	cue.set_cloth(tint)
 	TableBuilder.set_liner_balls(at)
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("balls", at)
+		m.set_shader_parameter("lies", lies)
 		m.set_shader_parameter("count", at.size())
 		m.set_shader_parameter("cloth_tint", tint)
 
