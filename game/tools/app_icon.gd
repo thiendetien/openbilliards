@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# app_icon.gd — the app's icon and the picture shown while it loads: the game's own 9 ball
-# on its own cloth, with the corners taken into the dark. Nothing painted, no outside picture:
-#   godot --path . --script res://tools/app_icon.gd      -> assets/icon.png, assets/splash.png
+# app_icon.gd — the app's icon: the game's own 9 ball on its own cloth, with the corners
+# taken into the dark. Nothing painted, no outside picture:
+#   godot --path . --script res://tools/app_icon.gd      -> assets/icon.png
 extends "res://tools/hall_pictures.gd"
 
 const EYE := Vector3(0.045, 0.135, 0.29)
@@ -19,8 +19,6 @@ func _init() -> void:
 	dress("tournament_blue")
 	await _nine()
 	await _take("res://assets/icon.png", 13.2, Vector3(0, 0.0265, 0), Vector2i(1024, 1024), 0.34, 0.74, 0.72)
-	root.size = Vector2i(2048, 1536)
-	await _take("res://assets/splash.png", 27.0, Vector3(0, 0.0262, 0), Vector2i(2048, 1536), 0.17, 0.42, 1.0)
 	main.free()
 	quit()
 
@@ -32,38 +30,12 @@ func _nine() -> void:
 		main.ball_shadows[i].visible = false
 	var n: MeshInstance3D = main.ball_nodes[main.ball_ids.find(9)]
 	n.position = Vector3(0, 0, main.ball_r)
-	var x := (EYE + Vector3(-0.045, -0.045, 0) - n.global_position).normalized()
-	var z := x.cross(Vector3.UP).normalized()
-	n.global_basis = Basis(x, deg_to_rad(-12)) * Basis(x, z.cross(x), z)
+	_face(9, EYE + Vector3(-0.045, -0.045, 0), -12)
 	var sh: Node3D = main.ball_shadows[main.ball_ids.find(9)]
 	sh.position = Vector3(0, 0, 0.0004)
 	sh.visible = true
-	var mesh := SphereMesh.new()
-	mesh.radius = main.ball_r
-	mesh.height = main.ball_r * 2.0
-	mesh.radial_segments = 192
-	mesh.rings = 96
-	n.mesh = mesh
-
-	var vp := SubViewport.new()
-	vp.size = Vector2i(BallTextures.W, BallTextures.H) * FINE
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	vp.msaa_2d = Viewport.MSAA_4X
-	var c := Control.new()
-	c.scale = Vector2.ONE * FINE
-	vp.add_child(c)
-	BallTextures._paint(c, 9)
-	top.add_child(vp)
-	for i in 2:
-		await RenderingServer.frame_post_draw
-	var paint := vp.get_texture().get_image()
-	paint.generate_mipmaps()
-	vp.queue_free()
-	var paints := Texture2DArray.new()
-	paints.create_from_images([paint])
+	await _fine()
 	var m: ShaderMaterial = n.material_override
-	m.set_shader_parameter("paints", paints)
-	m.set_shader_parameter("layer", 0)
 	m.set_shader_parameter("count", 0)
 
 	# the hall in it only as colour and light: no words the wrong way round in the number
@@ -98,3 +70,42 @@ func _take(path: String, fov: float, at: Vector3, size: Vector2i, from: float, t
 				img.set_pixel(x, y, img.get_pixel(x, y) * (1.0 - much * smoothstep(from, to, d)))
 	img.save_png(path)
 	print(path, " ", img.get_size())
+
+
+## Rounder balls with sharper paint than in play, for a close look.
+func _fine() -> void:
+	var layers: Array[Image] = []
+	for id in main.ball_ids:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(BallTextures.W, BallTextures.H) * FINE
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		vp.msaa_2d = Viewport.MSAA_4X
+		var c := Control.new()
+		c.scale = Vector2.ONE * FINE
+		vp.add_child(c)
+		BallTextures._paint(c, id)
+		top.add_child(vp)
+		for i in 2:
+			await RenderingServer.frame_post_draw
+		var paint := vp.get_texture().get_image()
+		paint.generate_mipmaps()
+		layers.append(paint)
+		vp.queue_free()
+	var paints := Texture2DArray.new()
+	paints.create_from_images(layers)
+	var mesh := SphereMesh.new()
+	mesh.radius = main.ball_r
+	mesh.height = main.ball_r * 2.0
+	mesh.radial_segments = 192
+	mesh.rings = 96
+	for n in main.ball_nodes:
+		n.mesh = mesh
+		(n.material_override as ShaderMaterial).set_shader_parameter("paints", paints)
+
+
+## The number of a ball towards a place, turned by `tilt` degrees about that line.
+func _face(id: int, to: Vector3, tilt: float) -> void:
+	var n: Node3D = main.ball_nodes[main.ball_ids.find(id)]
+	var x := (to - n.global_position).normalized()
+	var z := x.cross(Vector3.UP).normalized()
+	n.global_basis = Basis(x, deg_to_rad(tilt)) * Basis(x, z.cross(x), z)
