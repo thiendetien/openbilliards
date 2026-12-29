@@ -19,6 +19,7 @@ var in_match := false
 var _tab := "play"                # the settings page last looked at
 var _root: Control
 var _back := Callable()             # what Esc / "Quay lại" does on this screen
+var _pressed := Vector2.INF         # where the finger came down beside the sheet
 
 
 func _init() -> void:
@@ -38,6 +39,17 @@ func close() -> void:
 func back() -> void:
 	if _back.is_valid():
 		_back.call()
+
+
+## A tap beside the sheet puts it away: in a game back to the table, else one screen back.
+func _beside(ev: InputEvent) -> void:
+	if not ev is InputEventMouseButton or ev.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if ev.pressed:
+		_pressed = ev.position
+	elif ev.position.distance_to(_pressed) < 24.0 and _back.is_valid():
+		# (deferred: the touch behind this click must not reach the table)
+		(func(): resume.emit() if in_match else back()).call_deferred()
 
 
 # ---- screens ------------------------------------------------------------------
@@ -523,6 +535,7 @@ func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back
 	shade.color = Color(0, 0, 0, dim)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.theme = UiKit.theme()
+	shade.gui_input.connect(_beside)
 	add_child(shade)
 	_root = shade
 	var row := UiKit.hbox(0)
