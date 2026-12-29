@@ -9,6 +9,7 @@ render_mode unshaded;
 #include "cue_shadow.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;   // x across, y along
+uniform sampler2D touch : repeat_enable, filter_linear_mipmap_anisotropic;   // hands and scratches (tools/wear.py)
 uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished strip, 3 lacquered body, 4 foot, 5 black wood, 6 chrome
 uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
@@ -92,6 +93,9 @@ void fragment() {
 		blur = 0.08;
 	}
 	float shade = cue_light(at);
+	// Hands have been on it: only where it mirrors something does that show.
+	vec2 hands = what == 4 || what == 3 ? vec2(0.0) : texture(touch, p / 0.62).rg * smoothstep(0.5, 0.9, n.y);
+	blur += 0.05 * hands.r;
 	if (what == 1) {                      // satin: light falls off away from the lamp
 		vec2 out_by = max(abs(at.xz) - vec2(0.62, 1.25), vec2(0.0));
 		base *= mix(1.25, 0.55, smoothstep(0.0, 0.20, length(out_by)));
@@ -126,14 +130,17 @@ void fragment() {
 	} else if (what == 6) {
 		hall = studio(at, r);
 	}
-	col = mix(col, hall, fres);
+	col = mix(col, hall, fres * (1.0 - 0.30 * hands.r));
 	if (r.y > 0.05) {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
 		float bar = max(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
-		col = mix(col, vec3(1.0), min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
+		// round the lamp's image the grease lights up in a haze, a scratch flashes
+		float round_it = exp(-max(bar, 0.0) * 5.0) * shade;
+		col += (vec3(0.055) * hands.r + vec3(0.09) * hands.g) * round_it * (what == 6 ? 0.8 : 1.0);
+		col = mix(col, vec3(1.0), (1.0 - 0.28 * hands.r) * min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }

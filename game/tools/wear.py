@@ -139,7 +139,7 @@ def touch():
     d = ImageDraw.Draw(big)
     for _ in range(260):
         a = rng.normal(np.pi / 2, 0.5) if rng.random() < 0.6 else rng.uniform(0, np.pi)
-        cx, cy, r = *rng.uniform(0, n * 2, 2), rng.exponential(60) + 12
+        cx, cy, r = *rng.uniform(0, n * 2, 2), rng.exponential(22) + 6
         s = int(rng.uniform(40, 255))
         for ox in (-2 * n, 0, 2 * n):
             for oy in (-2 * n, 0, 2 * n):

@@ -97,6 +97,7 @@ static func shell(what: int) -> ShaderMaterial:
 		m.shader = preload("res://shaders/table.gdshader")
 		m.set_shader_parameter("what", what)
 		m.set_shader_parameter("grain", CueStick.grain())
+		m.set_shader_parameter("touch", preload("res://assets/table/touch.png"))
 		_shell[what] = m
 	return _shell[what]
 
