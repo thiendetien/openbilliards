@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::f64::consts::{PI, SQRT_2, TAU};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use pool_core::{simulate, EventKind, MotionState, ShotParams, ShotRecord, SimOptions, SystemState};
+use pool_core::{EventKind, MotionState, ShotParams, ShotRecord, SimOptions, SystemState};
 
 use crate::cues::Cue;
 use crate::{layout, rest_state};
@@ -359,7 +359,7 @@ impl Thinker<'_> {
         if self.stop.load(Ordering::Relaxed) {
             return None;
         }
-        simulate(sys, &self.cue().stroke(self.held(sys, *s)), &self.cue().options(&self.task.options)).ok()
+        self.cue().shoot(sys, self.held(sys, *s), &self.task.options).ok()
     }
 
     fn table(&self, place: Option<P>) -> SystemState {

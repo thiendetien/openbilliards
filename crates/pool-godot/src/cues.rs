@@ -3,7 +3,10 @@
 //! The three cues a player brings to the table, what the playing cue is put together from,
 //! and where the hand puts the tip.
 
-use pool_core::{shot_min_elevation_deg, CueGeometry, CueParams, EquipmentCatalog, ShotParams, SimOptions, SystemState};
+use pool_core::{
+    shot_min_elevation_deg, simulate, CueGeometry, CueParams, EquipmentCatalog, ShotParams, ShotRecord, SimError, SimOptions,
+    SystemState,
+};
 
 /// The game's playing cue has an ideal tip. Leather gives back 0.73, so a hand
 /// speed is worth this much more with a cue whose tip is entered as measured.
@@ -21,6 +24,12 @@ const FASTEST_BREAK: f64 = 9.0 * 2.0 / 1.85;
 const FLAT: f64 = 5.0;
 /// The highest a tip goes, just inside the miscue ring [R].
 const TOP: f64 = 0.6;
+/// A full-length cue is twice as heavy as a jump cue: it runs on after the hit and holds the
+/// ball down, the more so the steeper it stands. Up to the first angle [deg] the ball comes off
+/// the bed freely, from the second on only this share of its bounce is left. (The kernel
+/// strikes in an instant and knows nothing of it: there the heavier cue hopped higher.)
+/// Estimated from play, where a full cue gets over a ball only when flat and hard, from afar.
+const HELD: (f64, f64, f64) = (20.0, 45.0, 0.3);
 
 /// What the parts of a playing cue change about a shot. The default is `Cue::Play` itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,7 +73,7 @@ pub enum Cue {
     Made(Fit),
     /// Hard tip: 7 % more speed from the same stroke, and more squirt.
     Break,
-    /// Short, less than half the weight: over a ball with an easier touch.
+    /// Short, less than half the weight: the one that gets out of the way of a jumping ball.
     Jump,
 }
 
@@ -100,6 +109,30 @@ impl Cue {
             Self::Jump => s.v0 * HAND,
         };
         ShotParams { v0, ..s }
+    }
+
+    /// How much of its bounce off the bed the cue ball keeps with the cue raised by `theta` [rad].
+    fn bounce(self, theta: f64) -> f64 {
+        if self == Self::Jump {
+            return 1.0;
+        }
+        let (free, held, left) = HELD;
+        let x = ((theta.to_degrees() - free) / (held - free)).clamp(0.0, 1.0);
+        1.0 - (1.0 - left) * x * x * (3.0 - 2.0 * x)
+    }
+
+    /// The shot, struck with this cue by a hand moving at `s.v0`.
+    pub fn shoot(self, sys: &SystemState, s: ShotParams, table: &SimOptions) -> Result<ShotRecord, SimError> {
+        let (stroke, options) = (self.stroke(s), self.options(table));
+        let kept = self.bounce(s.theta);
+        let Some(k) = sys.balls.iter().position(|b| b.id.0 == 0).filter(|_| kept < 1.0) else {
+            return simulate(sys, &stroke, &options);
+        };
+        let mut held = sys.clone();
+        held.balls[k].params.e_t *= kept;
+        let mut record = simulate(&held, &stroke, &options)?;
+        record.initial.balls[k].params = sys.balls[k].params;   // for this shot only
+        Ok(record)
     }
 
     /// The rod against the rails as the game draws them; it may lie on a rail. A

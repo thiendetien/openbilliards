@@ -242,11 +242,15 @@ bay khỏi bàn (cơ bị nâng tới 39° mà vẫn đánh giữa tâm), giờ 
 |---|---|---|
 | Cơ đánh | mặc định | |
 | Cơ phá | tự lấy ra ở cú phá | cùng lực tay, bi đi nhanh hơn 7 % (tối đa vẫn 31 dặm/giờ), đánh lệch tâm thì bi lệch hướng gấp đôi |
-| Cơ nhảy | phím 3 hoặc nút | dài 1,02 m, nặng 260 g, tự nâng sẵn 40°; bi đi chậm hơn 16 % nên dễ canh cú nhảy qua bi |
+| Cơ nhảy | phím 3 hoặc nút | dài 1,02 m, nặng 260 g, tự nâng sẵn 40°; bi đi chậm hơn 16 %; cây duy nhất nhảy được khi nâng cao |
 
 Phím 1/2/3 lấy cây nào cũng được ở mọi cú, đánh xong thì tự về cơ thường. Ba mẫu cơ trong
 `scripts/cue_stick.gd` là mẫu tạm, dựng bằng code. Thông số lấy từ danh mục của lõi (`break_phenolic`, `jump_phenolic`),
-`cues.rs` quy đổi lực tay. Nhảy qua bi cách 30 cm ở 40°: lực tay 3–4,5 m/s; mạnh hơn dễ bay khỏi bàn.
+`cues.rs` quy đổi lực tay. Cơ nhảy qua bi cách 30 cm ở 40°: lực tay từ 3 m/s; quá mạnh dễ bay khỏi bàn.
+
+Cơ dài (cơ đánh, cơ phá) nặng gấp đôi cơ nhảy, chạm xong còn chạy tới nên đè bi lại: nâng quá 20° là độ nảy
+giảm dần, từ 45° chỉ còn 30 % (`HELD` trong `cues.rs`, ước lượng). Nâng 25–35° và đánh mạnh thì vẫn qua được bi
+cách 30–50 cm. Nâng cơ cũng hết chỗ vung tay: từ 15° lực tối đa giảm dần, 45° trở lên còn 4,5 m/s (`ARM` trong `main.gd`).
 
 ## Test
 

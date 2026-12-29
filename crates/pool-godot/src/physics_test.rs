@@ -556,7 +556,7 @@ fn only_a_raised_cue_reaches_low_on_the_ball_near_a_rail() {
 fn the_break_cue_hits_harder_and_squirts_more() {
     let (sys, table_options) = table(&[(0, 0.0, -0.635)]);
     let leave = |cue: Cue, v0: f64, a: f64| {
-        let rec = simulate(&sys, &cue.stroke(shot(v0, FRAC_PI_2, a, 0.0)), &cue.options(&table_options)).unwrap();
+        let rec = cue.shoot(&sys, shot(v0, FRAC_PI_2, a, 0.0), &table_options).unwrap();
         let v = post(&rec.events[0], 0).unwrap().vel;
         (speed(v), heading(v).abs())
     };
@@ -573,12 +573,30 @@ fn the_break_cue_hits_harder_and_squirts_more() {
 }
 
 #[test]
+fn a_full_cue_jumps_worse_than_the_jump_cue() {
+    let (sys, options) = table(&[(0, 0.0, -0.9)]);
+    let height = |cue: Cue, v0: f64, raised: f64| {
+        let s = ShotParams { theta: raised.to_radians(), ..shot(v0, FRAC_PI_2, 0.0, 0.0) };
+        let rec = cue.shoot(&sys, s, &options).unwrap();
+        assert_eq!(rec.initial.balls[0].params.e_t, sys.balls[0].params.e_t);   // held for that shot only
+        (0..400).map(|i| position(&rec, 0, f64::from(i) * 0.001).z).fold(0.0, f64::max) - R
+    };
+    for raised in [35.0, 40.0, 50.0, 60.0] {
+        for cue in [Cue::Play, Cue::Break] {
+            assert!(height(cue, 3.5, raised) < 0.6 * height(Cue::Jump, 3.5, raised), "{cue:?} at {raised} deg");
+        }
+    }
+    assert!(height(Cue::Play, 5.0, 40.0) < 2.0 * R);   // not over a ball
+    assert!(height(Cue::Play, 5.0, 30.0) > 2.0 * R);   // flat and hard it still goes
+}
+
+#[test]
 fn the_jump_cue_clears_a_ball_in_the_way() {
     let (sys, options) = table(&[(0, 0.0, -0.9), (5, 0.0, -0.6)]);
     let cue = Cue::Jump;
     for v0 in [3.0, 3.5, 4.0, 4.5] {
         let s = addressed(cue, &sys, shot(v0, FRAC_PI_2, 0.0, 0.0), 40.0);
-        let rec = simulate(&sys, &cue.stroke(s), &cue.options(&options)).unwrap();
+        let rec = cue.shoot(&sys, s, &options).unwrap();
         let past = position(&rec, 5, 0.45) == position(&rec, 5, 0.0) && position(&rec, 0, 0.45).y > -0.5;
         assert!(past && !flies(&rec), "{v0} m/s");
     }

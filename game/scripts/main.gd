@@ -34,6 +34,9 @@ enum Hand { NONE, ANYWHERE, KITCHEN }
 const V_MIN := 0.5
 const CUE_NAMES := {"play": "Cơ đánh", "break": "Cơ phá", "jump": "Cơ nhảy"}
 const JUMP_ELEV := 40.0
+# With the butt up there is no room for a full swing: from the first angle [deg] on the hardest
+# stroke gets softer, down to the last number [m/s] at the second angle.
+const ARM := [15.0, 45.0, 4.5]
 const V_MAX := 9.0
 const PLAY_MAX := 6.0          # the playing cue: a hard shot; beyond it is for the break cue
 const ELEV_MAX := 80.0
@@ -830,7 +833,8 @@ func _take_cue(id: String) -> void:
 
 
 func _hardest() -> float:
-	return PLAY_MAX if cue_id == "play" else StrokePad.V_MAX
+	var raised := clampf(inverse_lerp(ARM[0], ARM[1], _theta_deg()), 0.0, 1.0)
+	return minf(PLAY_MAX if cue_id == "play" else StrokePad.V_MAX, lerpf(StrokePad.V_MAX, ARM[2], raised))
 
 
 ## Any cue for any shot.
@@ -871,6 +875,7 @@ func _aim_changed() -> void:
 	var low := -sqrt(maxf(SpinWidget.MISCUE_R ** 2 - spin_a ** 2, 0.0))
 	at = sim.address(phi, spin_a, low, ELEV_MAX)
 	spin_widget.show_tip(tip_b, at[0] if at[0] > low else -1.0)
+	stroke_pad.hardest = _hardest()
 
 
 ## The player has said where the tip goes (a double tap on the ball takes that back).

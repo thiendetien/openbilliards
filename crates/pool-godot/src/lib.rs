@@ -376,7 +376,7 @@ impl PoolSim {
         };
         self.shot_seed = self.shot_seed.wrapping_add(1);
         let shot = ShotParams { v0, phi, theta, a, b, seed: self.shot_seed };
-        match simulate(system, &self.cue.stroke(shot), &self.cue.options(&self.options)) {
+        match self.cue.shoot(system, shot, &self.options) {
             Ok(record) => {
                 self.struck = shot;
                 self.show(Some(record));

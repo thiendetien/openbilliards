@@ -3,7 +3,7 @@
 //! The dead spot: where a ball has to be hit to drop. No rules of thumb: the kernel plays a
 //! stroke at the ball, turned a little at a time, until it goes where it is meant to.
 
-use pool_core::{simulate, EventKind, ShotParams, ShotRecord, SimOptions, SystemState};
+use pool_core::{EventKind, ShotParams, ShotRecord, SimOptions, SystemState};
 
 use crate::ai::{along, angle, balls, cue_of, ease, len, sub, wrap, P};
 use crate::cues::Cue;
@@ -78,7 +78,7 @@ fn fate(rec: &ShotRecord, ball: u8) -> (Option<usize>, usize) {
 
 impl Table<'_> {
     fn play(&self, s: &ShotParams) -> Option<ShotRecord> {
-        simulate(self.before, &self.cue.stroke(*s), &self.cue.options(self.options)).ok()
+        self.cue.shoot(self.before, *s, self.options).ok()
     }
 
     /// Does this stroke put the ball in pocket `k`, off no more than the jaws?
