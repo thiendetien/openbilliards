@@ -23,6 +23,7 @@ const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 
 static var _theme: Theme
 static var touch := false        # fingers: nothing to press is under 56 high (45 pt on an iPad)
+const PHONE := 1.15
 static var zoom := 1.0          # a phone: everything this much bigger than on a tablet or a PC
 static var fake_inset := Vector2.ZERO   # to look at a notch on a PC
 
@@ -90,11 +91,21 @@ static func safe_inset() -> Vector2:
 
 
 ## A phone is half as high as a tablet and held as far away: draw everything bigger on it,
-## as long as the tools still fit side by side.
+## but no more than it takes to read and to hit: whatever is drawn hides table.
 static func fit_phone(window: Window, screen: Vector2) -> void:
 	var shape := maxf(screen.x, screen.y) / maxf(minf(screen.x, screen.y), 1.0)
-	zoom = clampf(720.0 * shape / 1150.0, 1.0, 1.35) if shape > 1.7 else 1.0
+	zoom = clampf(720.0 * shape / 1150.0, 1.0, PHONE) if shape > 1.7 else 1.0
 	window.content_scale_factor = zoom
+
+
+static func phone() -> bool:
+	return zoom > 1.0
+
+
+## × the way of a finger that aims: the feel on a phone was set when everything there was
+## drawn 1.35 times as large, and stays that whatever the scale.
+static func finger() -> float:
+	return zoom / 1.35 if phone() else 1.0
 
 
 static func theme() -> Theme:

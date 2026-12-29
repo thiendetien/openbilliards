@@ -25,8 +25,11 @@ func _init() -> void:
 	_banner_box.offset_top = 112
 	_banner_box.modulate.a = 0.0
 	var v := UiKit.vbox(-2)
-	_banner = UiKit.label("", 38, UiKit.IVORY, UiKit.TITLE)
-	_banner_sub = UiKit.label("", 19)
+	var small := UiKit.phone()
+	_banner = UiKit.label("", 25 if small else 38, UiKit.IVORY, UiKit.TITLE)
+	_banner_sub = UiKit.label("", 16 if small else 19)
+	if small:
+		v.add_theme_constant_override("separation", -2)
 	for l: Label in [_banner, _banner_sub]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
@@ -42,6 +45,13 @@ func announce(text: String, sub := "", bad := false, secs := 2.6) -> void:
 	_banner_sub.text = sub
 	_banner_sub.visible = sub != ""
 	var back := UiKit.plate(26)
+	if UiKit.phone():      # no room beside the balls: it takes the place of the scores for as long as it is up
+		back = UiKit.plate(18)
+		back.content_margin_top = 2
+		back.content_margin_bottom = 4
+		_banner_box.offset_top = 6 if board.visible else 72
+		_banner_box.custom_minimum_size.x = Scoreboard.W * Scoreboard.SMALL if board.visible else 0.0
+		board.modulate.a = 0.0
 	if bad:
 		back.bg_color = Color(UiKit.RED, 0.96)
 	_banner_box.add_theme_stylebox_override("panel", back)
@@ -52,12 +62,14 @@ func announce(text: String, sub := "", bad := false, secs := 2.6) -> void:
 	_tween = create_tween()
 	_tween.tween_interval(secs)
 	_tween.tween_property(_banner_box, "modulate:a", 0.0, 0.5)
+	_tween.parallel().tween_property(board, "modulate:a", 1.0, 0.5)
 
 
 func hush() -> void:
 	if _tween:
 		_tween.kill()
 	_banner_box.modulate.a = 0.0
+	board.modulate.a = 1.0
 
 
 ## A modal question. `choices` = [[text, callable], ...]; the first is the main one.

@@ -657,7 +657,7 @@ func _build_hud() -> void:
 		spin_box.offset_top = -118
 		spin_box.offset_bottom = -118
 		spin_widget.custom_minimum_size = Vector2(300, 300)
-		elev_slider.custom_minimum_size = Vector2(90, 330 if UiKit.zoom < 1.2 else 265)   # below the scoreboard
+		elev_slider.custom_minimum_size = Vector2(90, 265 if UiKit.phone() else 330)   # below the scoreboard
 		_open_sheet(null)
 
 	# above the left tools: the view, over the menu, and what the rules allow right now
@@ -683,7 +683,7 @@ func _build_hud() -> void:
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.toggle_mode = true
 		calls.add_child(b)
-	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 240 if UiKit.zoom < 1.2 else 200)
+	placed_btn = UiKit.primary("Đặt xong", func(): _toggle_place(), 200 if UiKit.phone() else 240)
 	placed_btn.theme = UiKit.theme()
 	placed_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	placed_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -1068,7 +1068,7 @@ func _process(delta: float) -> void:
 func _say(text: String) -> void:
 	if practice.reviewing() or practice.placing() or (touch_ui and tutorial.speaking()):   # it says the same, in the same place
 		text = ""
-	hud.offset_top = 78.0 if UiKit.zoom > 1.2 and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
+	hud.offset_top = 78.0 if UiKit.phone() and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
 	hud.reset_size()   # every frame: a wrapped label knows its height one frame late
 	if text == hud.text:
@@ -1624,6 +1624,7 @@ func _finger_drag(index: int, at: Vector2) -> void:
 func _one_finger(at: Vector2, by: Vector2) -> void:
 	if not _swiped:
 		_swiped = at.distance_to(_finger_from) > TAP_PX
+	by *= UiKit.finger()
 	if not _at_the_cue():
 		if not _swiped:
 			return

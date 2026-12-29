@@ -8,6 +8,7 @@ extends Control
 const W := 640.0
 const H := 54.0
 const PLATE := Vector2(56, 44)     # a score
+const SMALL := 0.82               # × on a phone
 
 var flow: MatchFlow
 var _on := UiKit.NineBall.new()    # whose turn it is
@@ -22,6 +23,11 @@ func _init() -> void:
 	offset_right = W * 0.5
 	offset_top = 12
 	offset_bottom = 12 + H + 40
+	if UiKit.phone():                # the far end of the table is right under it
+		offset_top = 6
+		offset_bottom = 6 + H + 40
+		pivot_offset = Vector2(W * 0.5, 0)
+		scale = Vector2.ONE * SMALL
 
 
 func show_flow(f: MatchFlow) -> void:
