@@ -2,11 +2,13 @@
 #
 # aim_marks.gd — what practice may show and a match never does: the dead spot, a small
 # sticker where the ball has to be hit to drop, and a laser line that cuts the same ball
-# in two, straight at the pocket. The spot comes from the kernel (coach.rs, dead_spot).
+# in two, straight at the pocket. The spot comes from the kernel
+# (dead_spot.rs). Yellow instead of red: another ball is in the way, but there it is.
 class_name AimMarks
 extends Node3D
 
 const RED := Color(1.0, 0.07, 0.05)
+const BLOCKED := Color(1.0, 0.62, 0.05)
 const SPOT := 0.0021           # radius of the sticker with its rim [m]
 const SPOT_SEEN := 0.0028      # but never less than this share of the picture's height
 const LASER := 0.00035         # half the width of the line [m]
@@ -26,7 +28,7 @@ var _table := 0
 var _asked := 0
 var _since := 0.0
 var _known := true
-var _found := PackedFloat64Array()     # from the ball to the cue ball as they touch, and the pocket
+var _found := PackedFloat64Array()     # from the ball to the cue ball as they touch, the pocket, 1: something in the way
 
 
 func _init(p_main: Node3D) -> void:
@@ -70,9 +72,9 @@ func _hoop(r: float) -> ArrayMesh:
 	return st.commit()
 
 
-## Whatever is under "Luyện tập" in the menu, 9 ball alone too; not the lessons, never a match.
+## Whatever is under "Luyện tập" in the menu, 9 ball alone too; never a match.
 func allowed() -> bool:
-	return main.practice == main.drills and (main.flow == null or main.flow.solo)
+	return main.flow == null or main.flow.solo
 
 
 func flip(what: String) -> void:
@@ -106,7 +108,9 @@ func why() -> String:
 	if _ball < 0:
 		return "Chĩa cơ về phía một viên bi"
 	if _known and _found.is_empty():
-		return "Bi %d không có đường thẳng vào lỗ%s" % [main.ball_ids[_ball], " đó, chạm lỗ khác" if _pocket >= 0 else ", chĩa sang bi khác"]
+		return "Bi %d cắt quá mỏng, không vào lỗ%s được" % [main.ball_ids[_ball], " đó" if _pocket >= 0 else " nào"]
+	if _known and _found.size() > 3 and _found[3] > 0.0:
+		return "Màu vàng: có bi khác cản đường của bi %d" % main.ball_ids[_ball]
 	return ""
 
 
@@ -169,6 +173,9 @@ func advance(delta: float) -> void:
 		_found = main.sim.dead_spot(main.ball_ids[_ball], _pocket, main.spin_a, main.tip_b if main.tip_set() else main.spin_b, main._theta_deg() if main.tip_set() else main.elev_deg)
 	if _found.is_empty():
 		return
+	var color := BLOCKED if _found.size() > 3 and _found[3] > 0.0 else RED
+	for m: MeshInstance3D in [_line, _dot, _ring]:
+		m.material_override.set_shader_parameter("red", color)
 	var p: Dictionary = _pockets[int(_found[2])]
 	var ball: Vector3 = main.ball_nodes[_ball].position
 	_line.visible = laser_on

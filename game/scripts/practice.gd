@@ -122,31 +122,6 @@ func put_back(was: Dictionary) -> void:
 	_show_score()
 
 
-## The game waits while the player reads what is said about the shot.
-func reviewing() -> bool:
-	return false
-
-
-## The player puts the cue ball where the lesson wants it.
-func placing() -> bool:
-	return false
-
-
-## The cue ball has been put down; true: the lesson sees to what comes next.
-func placed() -> bool:
-	return false
-
-
-## How the rack stands, "low" or "high"; "": as in the settings.
-func rack() -> String:
-	return ""
-
-
-## Where to see that from, [eye, target] in kernel metres and perhaps the lens [deg]; empty: as always.
-func camera() -> Array:
-	return []
-
-
 func scoring() -> bool:
 	return _panel != null and _panel.visible
 

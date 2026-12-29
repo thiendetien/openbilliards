@@ -87,19 +87,12 @@ func home() -> void:
 	first.custom_minimum_size.y = 70
 	v.add_child(first)
 	v.add_child(_gap(6))
-	var items := [["Học với Thầy AI", learn],
-		["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
+	var items := [["Giải đấu", cups], ["Hai người chơi", hotseat], ["Luyện tập", practice],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
-	var basics := ["Hướng dẫn", func(): play.emit({"mode": "practice", "drill": Tutorial.LESSON["id"]})]
-	var taught: bool = GameSettings.read("game/taught")
-	items.insert(4 if taught else 0, basics)
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
 	for i in items:
-		var b := UiKit.button(i[0], i[1], 0, 52, "Big")
-		if i == basics and not taught:   # new here: this one first
-			b.add_theme_color_override("font_color", UiKit.GOLD)
-		v.add_child(b)
+		v.add_child(UiKit.button(i[0], i[1], 0, 52, "Big"))
 	for c: Control in v.get_children():
 		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		if c is Button:
@@ -218,21 +211,6 @@ func practice() -> void:
 		var rec := Practice.best(d["id"])
 		grid.add_child(_line(d["name"], d["about"], "%d / %d" % [rec, Practice.top_score(d)],
 			UiKit.GOLD if rec > 0 else UiKit.DIM, func(): play.emit({"mode": "practice", "drill": d["id"]}), 480, 92))
-
-
-## The lessons of Thầy AI.
-func learn() -> void:
-	var v := _screen("Học với Thầy AI", home, 0.35, false)
-	v.add_child(UiKit.label("Mỗi bài dạy một chỗ để chĩa cơ vào. Thuộc chỗ là biết ngắm.", 19, UiKit.DIM))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 32)
-	grid.add_theme_constant_override("v_separation", 0)
-	v.add_child(grid)
-	for l in Coach.LESSONS:
-		var over := Coach.done(l["id"])
-		grid.add_child(_line(l["name"], l["about"], "Xong" if over else "Học", UiKit.GOLD if over else UiKit.DIM,
-			func(): play.emit({"mode": "practice", "drill": "coach:" + l["id"]}), 480, 92))
 
 
 ## The cups, or straight to the one under way.

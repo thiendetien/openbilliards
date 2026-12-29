@@ -21,7 +21,7 @@ void fragment() {
 	if (what == 0) {
 		float x = abs(UV.x) * GLOW;
 		float core = 1.0 - smoothstep(0.7, 1.3, x);
-		ALBEDO = mix(red, vec3(0.95, 0.008, 0.006), core);
+		ALBEDO = red;
 		ALPHA = max(core, 0.30 * pow(max(1.0 - x / GLOW, 0.0), 2.0));
 	} else {
 		float d = length(UV * 2.0 - 1.0);

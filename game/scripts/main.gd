@@ -143,9 +143,6 @@ var elev_slider: VSlider
 var elev_label: Label
 var stroke_pad: StrokePad
 var slider_box: PanelContainer
-var drills: Practice
-var tutorial: Tutorial
-var coach: Coach
 var _finger_at := 0.0
 var _finger_speed := 0.0     # how fast the aiming finger moves, smoothed [px/s]
 var _tilt_px := 0.0           # how far it has moved up and down and the view not yet [px]
@@ -340,8 +337,7 @@ const TABLE_ID := "pool_pro_9ft"
 
 
 func _new_rack(seed: int) -> void:
-	var stands: String = practice.rack() if practice else ""
-	sim.rack_high((stands if stands != "" else GameSettings.read("match/rack")) == "high")
+	sim.rack_high(GameSettings.read("match/rack") == "high")
 	if not _use_ref():
 		var e: String = sim.new_rack_on(TABLE_ID, seed)
 		if e == "":
@@ -586,13 +582,8 @@ func _build_hud() -> void:
 	menu.command.connect(func(cb: String):
 		_resume()
 		call(cb))
-	drills = Practice.new(self)
-	add_child(drills)
-	tutorial = Tutorial.new(self)
-	add_child(tutorial)
-	coach = Coach.new(self)
-	add_child(coach)
-	practice = drills
+	practice = Practice.new(self)
+	add_child(practice)
 	marks = AimMarks.new(self)
 	kroot.add_child(marks)
 	editor = LayoutEditor.new(self)
@@ -1011,10 +1002,7 @@ func _process(delta: float) -> void:
 		return
 	cam.attributes = null
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
-	var seen := practice.camera()
 	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
-	if seen.size() > 2 and not _from_top():
-		lens = seen[2]
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, 0.0, 1.0 - exp(-10.0 * delta))
 	marks.advance(delta)
@@ -1024,13 +1012,12 @@ func _process(delta: float) -> void:
 	skip_btn.disabled = not can_skip()
 	replay_btn.disabled = not can_replay()
 	view_btn.disabled = state == State.EDIT
-	var reading := practice.reviewing()     # none of these does anything then
 	var may_place := state == State.AIM and hand != Hand.NONE and not watching
 	var may_push := state == State.AIM and flow != null and flow.can_push()
-	_lay_tools(reading, may_place, may_push)
+	_lay_tools(may_place, may_push)
 	spot_btn.set_pressed_no_signal(marks.spot_on)
 	laser_btn.set_pressed_no_signal(marks.laser_on)
-	placed_btn.visible = touch_ui and state == State.PLACE and not practice.placing()
+	placed_btn.visible = touch_ui and state == State.PLACE
 	var mine := not watching and state in [State.AIM, State.PLACE]
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		b.disabled = not mine
@@ -1039,7 +1026,7 @@ func _process(delta: float) -> void:
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
 	stroke_pad.ready_for = mine and shoot_style != "slider"
-	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching and not practice.reviewing() and not practice.placing()   # (it would hide balls)
+	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
 		_say(("" if touch_ui or not can_skip() else "Phím cách: tua") if state == State.PLAYBACK else _mode_hint())
@@ -1055,16 +1042,14 @@ func _process(delta: float) -> void:
 
 ## Two full rows, whatever is on. In a match four tools; the ball in hand and the
 ## push-out take the place of "Tua", which nobody needs while aiming.
-func _lay_tools(reading: bool, may_place: bool, may_push: bool) -> void:
+func _lay_tools(may_place: bool, may_push: bool) -> void:
 	hand_btn.disabled = not may_place
 	push_btn.disabled = not may_push
 	for b: IconButton in [spot_btn, laser_btn]:
 		b.disabled = state != State.AIM
-	right_tools.visible = touch_ui and not reading
+	right_tools.visible = touch_ui
 	right_tools.lay([[cue_btn], [elev_btn], [face_btn]])
-	if reading:
-		left_tools.lay([[menu_btn]])
-	elif marks.allowed():
+	if marks.allowed():
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
 	elif may_place and may_push:
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, push_btn]])
@@ -1074,8 +1059,6 @@ func _lay_tools(reading: bool, may_place: bool, may_push: bool) -> void:
 
 ## The status plate: as small as its text, away when there is none.
 func _say(text: String) -> void:
-	if practice.reviewing() or practice.placing() or (touch_ui and tutorial.speaking()):   # it says the same, in the same place
-		text = ""
 	hud.offset_top = 78.0 if UiKit.phone() and (ui.board.visible or practice.scoring()) else 12.0   # a phone: under the scores
 	hud.visible = text != ""
 	hud.reset_size()   # every frame: a wrapped label knows its height one frame late
@@ -1363,7 +1346,7 @@ func _narrow() -> float:
 
 ## Seen from behind the cue ball (not from above, from the menu or in a replay).
 func _at_the_cue() -> bool:
-	return aim_view and (not watching or flow == null) and not practice.reviewing() and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
+	return aim_view and (not watching or flow == null) and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
 ## Tab is held: the table straight from above, only for as long as that.
@@ -1450,9 +1433,6 @@ func _cam_goal() -> Transform3D:
 		var v := replay.camera()
 		if not v.is_empty():
 			return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
-	var seen := practice.camera()
-	if not seen.is_empty() and not _from_top():
-		return Transform3D.IDENTITY.translated(kroot.to_global(seen[0])).looking_at(kroot.to_global(seen[1]), Vector3.UP)
 	if _at_the_cue():
 		# first person: the eye sits behind the cue ball along the aim line at
 		# `view_pitch` above the cloth; V-look adds a temporary orbit. While the balls
@@ -1977,7 +1957,6 @@ func _play(cfg: Dictionary) -> void:
 		_capture_mouse()
 		state = State.AIM
 		if cfg.get("drill", "") != "":
-			practice = {Tutorial.LESSON["id"]: tutorial, Coach.LESSON["id"]: coach}.get(String(cfg["drill"]).get_slice(":", 0), drills)
 			practice.start(cfg["drill"])
 		else:
 			_rerack()
@@ -2397,25 +2376,20 @@ func _aim_at_ball(id: int) -> void:
 
 
 func _capture_mouse() -> void:
-	if not touch_ui and not args.has("screenshot") and not practice.reviewing():
+	if not touch_ui and not args.has("screenshot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 # ---- practice -------------------------------------------------------------------
 func _leave_practice() -> void:
 	practice.stop()
-	practice = drills
 	editor.visible = false
 	watching = false
 
 
 func pick_drill() -> void:
-	var lesson := practice == coach
 	go_home()
-	if lesson:
-		menu.learn()
-	else:
-		menu.practice()
+	menu.practice()
 
 
 func can_undo() -> bool:
@@ -2479,8 +2453,6 @@ func _begin_place() -> void:
 
 
 func _toggle_place() -> void:
-	if practice and practice.placed():
-		return
 	if state == State.PLACE:
 		if flow:
 			_aim_at_ball(flow.on_ball())

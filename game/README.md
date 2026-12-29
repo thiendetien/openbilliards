@@ -122,11 +122,6 @@ của cấp đó, rồi chọn cú có kết quả trung bình tốt nhất. C�
 bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
 `cargo test --release --manifest-path crates/pool-godot/Cargo.toml ladder -- --ignored --nocapture`.
 
-## Hướng dẫn
-
-`scripts/tutorial.gd`: bốn bài ngắn (ngắm, đánh, kéo bi cái lùi, đặt bi cái) rồi tóm tắt luật. Nó thay chỗ
-`main.practice` khi đang chạy. Test: `godot --path game --script res://tests/tutorial_test.gd`.
-
 ## Luyện tập
 
 9 bi một mình (`--mode=solo`): đủ luật, một người đánh cả ván; trượt hay lỗi thì thêm một lượt, giữ kỷ
@@ -140,8 +135,9 @@ Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài ki�
 `practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
 
 **Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do, bài tập tính điểm và 9 bi một mình, tắt sẵn): *điểm chết* là chấm
-nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`dead_spot` trong `coach.rs`) với
-áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. *Laser* là vạch đỏ cắt dọc
+nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`crates/pool-godot/src/dead_spot.rs`) với
+áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. Đường vào
+lỗ có bi khác cản thì chấm vẫn hiện, màu vàng: đó là chỗ phải chạm nếu bi kia không nằm đấy. *Laser* là vạch đỏ cắt dọc
 chính viên bi đó, chĩa thẳng về lỗ. PC: phím D, G. Hiện một trong hai thì bài tập hay ván đó không tính kỷ lục.
 
 ## Thống kê
@@ -295,19 +291,6 @@ Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).
 Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Trên iPhone/iPad phải bấm đồng ý
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
-
-## Thầy AI (AI dạy đánh bida)
-
-Mỗi bài là một chỗ để chĩa cơ vào, thứ nhìn thấy được trên bàn (giữa bi, mép bi, bi kề bi 1). Bốn bước **Xem, Đoán, Đánh, So**
-(`scripts/coach.gd`). Vào 3 lần cùng một thế thì đổi sang thế khác, vào thêm 3 lần là xong bài.
-`crates/pool-godot/src/coach.rs` tìm cú đúng và lỗi: đánh lại đúng cú đó bằng lõi, xoay ngắm từng
-chút để biết từ đâu tới đâu thì bi vào lỗ. Chấm ngắm và đường bi chỉ hiện trước và sau cú đánh, chỉ trong
-bài học; lúc ngắm không vẽ gì (game không có trợ giúp ngắm).
-
-Hai bài phá bi 9 (xếp thấp, xếp cao): cho bi 1 vào lỗ giữa bên kia. Có thêm bước **Đặt** ở đầu:
-tự đặt bi cái ngay sau vạch bếp. Xếp thấp: giữa bàn, nhích sang một bên
-nửa bi. Xếp cao: trong khung phá, cách vạch khung 1 bi. Cả hai ngắm thẳng bi kề bi 1 (phía mình đứng), phá hết lực. `teach_break` thử 33 độ dày mỏng
-trên đúng bàn bi đó; bàn nào không có cách ăn bi 1 thì bài học đổi bàn khác.
 
 ## Cơ có hoa văn
 

@@ -27,7 +27,6 @@ func _init() -> void:
 		"open": OPEN,                                  # pocket collars, the shell of the lamp
 		"glow": FLAT.merged(OPEN),                     # lamps (arena_lamp.gd, studio.gd)
 		"ink": FLAT.merged(OPEN).merged(INK),          # shadow under the rails, the ring of practice
-		"dot": FLAT.merged({"no_depth_test": true}),   # coach.gd
 	}
 	for k: String in kinds:
 		var m := StandardMaterial3D.new()

@@ -15,8 +15,8 @@
 mod ai;
 #[cfg(test)]
 mod ai_test;
-mod coach;
 mod cues;
+mod dead_spot;
 mod layout;
 #[cfg(test)]
 mod physics_test;
@@ -207,17 +207,6 @@ impl IRefCounted for PoolSim {
             thinking: None,
             base,
         }
-    }
-}
-
-impl PoolSim {
-    /// What the teacher works with, and the pocket nearest to (x, y).
-    fn lesson(&self, x: f64, y: f64) -> Option<(coach::Table<'_>, usize)> {
-        let system = self.system.as_ref()?;
-        let away = |p: &pool_core::table::Pocket| (p.center.x - x).hypot(p.center.y - y);
-        let pockets = &system.table.pockets;
-        let want = (0..pockets.len()).min_by(|&a, &b| away(&pockets[a]).total_cmp(&away(&pockets[b])))?;
-        Some((coach::Table { before: system, options: &self.options, cue: self.cue }, want))
     }
 }
 
@@ -485,38 +474,18 @@ impl PoolSim {
             .map_or(-1, |b| i64::from(b.0))
     }
 
-    /// What was right and wrong about the last shot (before commit_shot) at `ball`, meant for
-    /// the pocket nearest to (x, y): JSON, see coach.rs.
-    #[func]
-    fn coach(&self, ball: i64, x: f64, y: f64) -> GString {
-        let (Some(rec), Some((table, want))) = (&self.record, self.lesson(x, y)) else { return GString::from("{}") };
-        GString::from(coach::teach(&table, &self.struck, rec, ball as u8, want).to_string().as_str())
-    }
-
-    /// The right shot for the table as it lies, before anything is played.
-    #[func]
-    fn coach_plan(&self, ball: i64, x: f64, y: f64) -> GString {
-        let Some((table, want)) = self.lesson(x, y) else { return GString::from("{}") };
-        GString::from(coach::plan(&table, ball as u8, want).to_string().as_str())
-    }
-
-    /// Where `ball` has to be hit for pocket `pocket` (-1: the easiest), coach.rs: `[x, y, pocket]`,
-    /// x and y from its middle to the cue ball's as they touch. Empty: it does not go in.
+    /// Where `ball` has to be hit for pocket `pocket` (-1: the easiest), dead_spot.rs:
+    /// `[x, y, pocket, blocked]`, x and y from its middle to the cue ball's as they touch.
+    /// Empty: too thin a cut for any stroke.
     #[func]
     fn dead_spot(&self, ball: i64, pocket: i64, a: f64, b: f64, raised: f64) -> PackedFloat64Array {
-        let spot = self.lesson(0.0, 0.0).and_then(|(table, _)| {
-            coach::dead_spot(&table, ball as u8, usize::try_from(pocket).ok(), a, b, raised)
+        let spot = self.system.as_ref().and_then(|before| {
+            let table = dead_spot::Table { before, options: &self.options, cue: self.cue };
+            dead_spot::dead_spot(&table, ball as u8, usize::try_from(pocket).ok(), a, b, raised)
         });
-        spot.map_or_else(PackedFloat64Array::new, |((x, y), k)| PackedFloat64Array::from([x, y, k as f64].as_slice()))
-    }
-
-    /// The same for a break that sends `ball` into the side pocket at (x, y), about `cut`
-    /// radians off full. `played`: judge the last shot (before commit_shot).
-    #[func]
-    fn coach_break(&self, ball: i64, x: f64, y: f64, cut: f64, played: bool) -> GString {
-        let Some((table, want)) = self.lesson(x, y) else { return GString::from("{}") };
-        let shot = self.record.as_ref().filter(|_| played).map(|rec| (&self.struck, rec));
-        GString::from(coach::teach_break(&table, shot, ball as u8, want, cut).to_string().as_str())
+        spot.map_or_else(PackedFloat64Array::new, |s| {
+            PackedFloat64Array::from([s.side.0, s.side.1, s.pocket as f64, f64::from(u8::from(s.blocked))].as_slice())
+        })
     }
 
     /// The cue in the player's hands: "play", "break" or "jump" (cues.rs).
