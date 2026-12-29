@@ -796,7 +796,7 @@ func _apply_settings() -> void:
 	shoot_style = GameSettings.read("control/style")
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
-	cue.dress(GameSettings.read("table/cue"))
+	cue.dress(CueStick.chosen())
 	_set_hall()
 	slider_box.visible = shoot_style == "slider"
 
@@ -2103,7 +2103,7 @@ func _begin_turn(h: Hand) -> void:
 	_capture_mouse()
 	var was := watching
 	watching = flow.ai[flow.shooter()] > 0
-	cue.dress("ebony" if watching else GameSettings.read("table/cue"))
+	cue.dress("ebony" if watching else CueStick.chosen())
 	if watching:
 		state = State.AI
 		_take_cue(_usual_cue())

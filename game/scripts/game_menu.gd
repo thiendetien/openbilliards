@@ -481,7 +481,7 @@ func _gear(v: Container) -> void:
 			settings_changed.emit(), 346, 62)
 		b.toggle_mode = true
 		b.button_group = group
-		b.set_pressed_no_signal(GameSettings.read("table/cue") == d[0])
+		b.set_pressed_no_signal(CueStick.chosen() == d[0])
 		for st in ["pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE, 4, UiKit.IVORY))
 		b.disabled = not Cup.owned("cue", d[0])
@@ -502,7 +502,7 @@ func _draw_cue(b: Button, d: Array, side: Texture2D) -> void:
 	var w := b.size.x - 32.0
 	var x := 0.0
 	if side:                       # the butt is what there is to choose: the whole width for it
-		b.draw_texture_rect(side, Rect2(16.0, 34.0, w, 26.0), false)
+		b.draw_texture_rect(side, Rect2(16.0, 34.0, w, 26.0), false, Color(1, 1, 1, 1.0 if own else 0.45))
 		return
 	for p in [[0.01, Color("2f6fb0")], [0.02, UiKit.IVORY], [0.45, d[2]], [0.02, d[5]], [0.22, d[3]], [0.01, d[5]],
 			[0.17, d[4]], [0.01, d[5]], [0.09, d[3]]]:

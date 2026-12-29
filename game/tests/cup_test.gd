@@ -15,7 +15,7 @@ func _init() -> void:
 	Cup.path = "user://cups_test.cfg"
 	Cup._file().clear()
 	check("only the first cup is open", Cup.open(0) and not Cup.open(1))
-	check("prizes are locked, the rest is not", not Cup.owned("cue", "mahogany") and Cup.owned("cue", "ebony") and Cup.owned("cloth", "green"))
+	check("prizes are locked, the rest is not", not Cup.owned("cue", "mahogany") and not Cup.owned("cue", "royal") and not Cup.owned("cue", "dragon") and Cup.owned("cue", "ebony") and Cup.owned("cloth", "green"))
 	var fair := true
 	var sound := true
 	for i in Cup.CUPS.size():
@@ -30,7 +30,7 @@ func _init() -> void:
 					sound = sound and maxi(m[2], m[3]) == race and mini(m[2], m[3]) in range(race)
 	check("each round is as hard as the cup says", fair)
 	check("every match has one winner, the title comes in the final", sound)
-	check("winning opens the next cup and the prizes", Cup.open(4) and Cup.owned("cue", "gold") and Cup.owned("cloth", "teal"))
+	check("winning opens the next cup and the prizes", Cup.open(4) and Cup.owned("cue", "gold") and Cup.owned("cue", "royal") and Cup.owned("cue", "dragon") and Cup.owned("cloth", "teal"))
 	var before := Cup.wins(0)
 	Cup.enter(0)
 	Cup.report(1, 3)
@@ -41,7 +41,8 @@ func _init() -> void:
 	Cup._cfg = null
 	check("the draw survives a restart", Cup.current() == was and Cup.current()["round"] == 1)
 	for c in Cup.CUPS:
-		check("prize exists: " + c["cue"], CueStick.DESIGNS.any(func(d): return d[0] == c["cue"]))
+		for id in c["cues"]:
+			check("prize exists: " + id, CueStick.DESIGNS.any(func(d): return d[0] == id))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cup.path))
 	print("cup_test: ", "all ok" if bad == 0 else "%d FAILED" % bad)
 	quit(bad)

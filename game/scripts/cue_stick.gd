@@ -192,6 +192,12 @@ static func name_of(id: String) -> String:
 	return DESIGNS[_index_of(id)][1]
 
 
+## The one picked in the settings; the plain one if that has become a prize not won yet.
+static func chosen() -> String:
+	var id: String = GameSettings.read("table/cue")
+	return id if Cup.owned("cue", id) else "ebony"
+
+
 ## The playing cue in one of the DESIGNS.
 func dress(id: String) -> void:
 	if id == _design:

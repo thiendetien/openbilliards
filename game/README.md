@@ -153,7 +153,8 @@ phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lư
 
 `scripts/cup.gd`: năm giải loại trực tiếp 8 người (3 vòng), giải sau khó hơn và chỉ mở khi đã
 vô địch giải trước. Vô địch thì được cơ (`DESIGNS` trong `cue_stick.gd`) và nỉ (`cloth_picker.gd`),
-chỉ khác màu sắc, không đổi lực hay độ chính xác. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
+chỉ khác hình thức, không đổi lực hay độ chính xác. Hoàng gia là thưởng của Giải toàn quốc, Rồng lửa của
+Giải vô địch; các cây có hoa văn còn lại chọn được ngay. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
 giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
 
 ## Xếp bi

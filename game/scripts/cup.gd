@@ -7,13 +7,13 @@ class_name Cup
 extends RefCounted
 
 # levels: how good the opponent is in each round (AiPlayer.NAMES, from 1).
-# cue / cloth: the prizes, by id (CueStick.DESIGNS, ClothPicker.COLORS).
+# cues / cloths: the prizes, by id (CueStick.DESIGNS, ClothPicker.COLORS).
 const CUPS := [
-	{"name": "Giải quán", "race": 3, "levels": [1, 1, 2], "cue": "mahogany"},
-	{"name": "Giải quận", "race": 3, "levels": [1, 2, 3], "cue": "night"},
-	{"name": "Giải thành phố", "race": 5, "levels": [2, 3, 3], "cue": "ash", "cloth": "purple"},
-	{"name": "Giải toàn quốc", "race": 5, "levels": [3, 4, 4], "cue": "jade"},
-	{"name": "Giải vô địch", "race": 7, "levels": [4, 5, 5], "cue": "gold", "cloth": "teal"},
+	{"name": "Giải quán", "race": 3, "levels": [1, 1, 2], "cues": ["mahogany"]},
+	{"name": "Giải quận", "race": 3, "levels": [1, 2, 3], "cues": ["night"]},
+	{"name": "Giải thành phố", "race": 5, "levels": [2, 3, 3], "cues": ["ash"], "cloths": ["purple"]},
+	{"name": "Giải toàn quốc", "race": 5, "levels": [3, 4, 4], "cues": ["jade", "royal"]},
+	{"name": "Giải vô địch", "race": 7, "levels": [4, 5, 5], "cues": ["gold", "dragon"], "cloths": ["teal"]},
 ]
 const ROUNDS := ["Tứ kết", "Bán kết", "Chung kết"]
 const PEOPLE := [
@@ -43,7 +43,7 @@ static func open(cup: int) -> bool:
 ## The cup that gives this prize, -1 when it is free from the start.
 static func giving(kind: String, id: String) -> int:
 	for i in CUPS.size():
-		if CUPS[i].get(kind, "") == id:
+		if id in CUPS[i].get(kind + "s", []):
 			return i
 	return -1
 
@@ -55,10 +55,10 @@ static func owned(kind: String, id: String) -> bool:
 
 static func prizes(cup: int) -> String:
 	var c: Dictionary = CUPS[cup]
-	var out := "cơ " + CueStick.name_of(c["cue"])
-	if c.has("cloth"):
-		out += ", nỉ " + ClothPicker.COLORS[ClothPicker.index_of(c["cloth"])][1]
-	return out
+	var out: Array = c["cues"].map(func(id): return "cơ " + CueStick.name_of(id))
+	for id in c.get("cloths", []):
+		out.append("nỉ " + ClothPicker.COLORS[ClothPicker.index_of(id)][1])
+	return ", ".join(out)
 
 
 ## The cup under way ({} for none): {cup, round, people: [[name, level] × 8],
