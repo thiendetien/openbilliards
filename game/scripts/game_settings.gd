@@ -38,7 +38,6 @@ const DEFAULTS := {
 	"match/points": 20,            # den_369.gd: how far a match goes, what the 9 is worth, the 9 on a foul
 	"match/nine": 3,
 	"match/strict": false,
-	"match/rack": "low",           # low: the 1 on the foot spot | high: the 9
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",

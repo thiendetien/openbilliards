@@ -348,7 +348,6 @@ const TABLE_ID := "pool_pro_9ft"
 
 
 func _new_rack(seed: int) -> void:
-	sim.rack_high(GameSettings.read("match/rack") == "high")
 	sim.rack_balls(flow.balls() if flow else 9)
 	if not _use_ref():
 		var e: String = sim.new_rack_on(TABLE_ID, seed)
@@ -2134,12 +2133,11 @@ var _film_phi := 0.0
 
 func _film_rack() -> void:
 	_fresh_rack(FILM_RACK)
-	sim.rack_high(false)
 	sim.new_rack_on(TABLE_ID, FILM_RACK)
 	sim.place_cue_ball(FILM_CUE_BALL[0], FILM_CUE_BALL[1])
 	var s := sim.rest_samples()      # (a Vector2 or a position is rounded: enough to send every ball elsewhere)
 	_apply_samples(s)
-	_lay_film()                      # (_fresh_rack laid it where the player likes the rack: high or low)
+	_lay_film()
 	var one := ball_ids.find(1) * 8
 	_film_phi = atan2(s[one + 1] - s[1], s[one] - s[0])
 	sim.take_cue("break")

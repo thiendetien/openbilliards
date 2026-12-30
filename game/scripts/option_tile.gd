@@ -12,7 +12,10 @@ var _options: Array               # [[value, text], ...]
 var _value: Button
 var _dots: Control
 var _picture: Texture2D
-var _tall := false                # room for the picture over the words, not beside them
+var _tall := false                # room for the balls over the words, not beside them
+var balls := Rect2(0.3, 0.3, 0.4, 0.4)    # where they are in the picture, in shares of it: they stay clear of the words
+const WORDS := 172.0              # how high the words are when the picture is over them
+const BESIDE := 0.57              # where the picture begins when it is beside them, in shares of the width
 var _paints := []                 # a colour for each option: the field is that
 
 
@@ -41,7 +44,7 @@ func _init(title: String, key: String, options: Array, about := "", picture := "
 		hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(hold)
 		resized.connect(func():
-			_tall = size.y > 330.0
+			_tall = _picture_at(true).size.y * balls.size.y < size.y - WORDS
 			hold.visible = not _tall
 			col.alignment = BoxContainer.ALIGNMENT_END if _tall else BoxContainer.ALIGNMENT_CENTER
 			queue_redraw())
@@ -145,21 +148,41 @@ func _draw_dots() -> void:
 		_dots.draw_circle(Vector2(i * 13 + 6, 5), 4.0 if on else 3.0, Slant.BRIGHT if on else Color(UiKit.IVORY, 0.30), true, -1, true)
 
 
+## Where the picture goes, `over` the words or beside them: no smaller than its part of the
+## tile, and the balls in the middle of what the words leave free.
+func _picture_at(over: bool) -> Rect2:
+	var lean := size.y * Slant.LEAN * 0.5
+	var from := -lean if over else size.x * BESIDE - lean
+	var to := size.x + lean
+	var t := _picture.get_size()
+	var k := maxf((to - from) / t.x, 0.0 if over else size.y / t.y)
+	if not over:                                  # few balls: closer
+		k = maxf(k, minf(size.x * (1.0 - BESIDE) * 0.70 / (balls.size.x * t.x), size.y * 0.5 / (balls.size.y * t.y)))
+	var s := t * k
+	var free := Vector2(size.x * 0.5, (size.y - WORDS) * 0.5) if over else Vector2(size.x * (BESIDE + 1.05) * 0.5, size.y * 0.5)
+	var p := free - balls.get_center() * s
+	return Rect2(clampf(p.x, to - s.x, from), clampf(p.y, minf(size.y - s.y, 0.0), 0.0) if not over else minf(p.y, 0.0), s.x, s.y)
+
+
 func _draw() -> void:
 	var ci := get_canvas_item()
 	var r := Rect2(Vector2.ZERO, size)
 	var dark := Color("10222d")
 	draw_style_box(Slant.Box.new(Color("234354"), dark, Slant.BLUE, 0.0).even(), r)
 	if _picture:
-		var at := 0.0 if _tall else size.x * 0.57
+		var at := 0.0 if _tall else size.x * BESIDE
 		var p := Slant.shape(Rect2(Vector2(at, 0), Vector2(size.x - at, size.y)))
-		MenuTile.cover(self, _picture, p, Vector2(0.5, 0.42) if _tall else Vector2(0.56, 0.52))
+		var pic := _picture_at(_tall)
+		var uv := PackedVector2Array()
+		for q in p:
+			uv.append((q - pic.position) / pic.size)
+		draw_colored_polygon(p, Color.WHITE, uv, _picture)
 		if _tall:                                 # dark under the words, which are at the bottom
-			Slant.band(ci, r, size.y - 270.0, size.y - 165.0, Color(dark, 0.0), Color(dark, 0.94))
-			Slant.band(ci, r, size.y - 165.0, size.y, Color(dark, 0.94), dark)
+			Slant.band(ci, r, size.y - WORDS - 18.0, size.y - WORDS + 34.0, Color(dark, 0.0), dark)
+			Slant.band(ci, r, size.y - WORDS + 34.0, size.y, dark, dark)
 		else:                                     # it comes out of the dark beside them
 			var d := size.y * Slant.LEAN * 0.5
-			var x := at + size.x * 0.16
+			var x := at + size.x * 0.08
 			draw_polygon(PackedVector2Array([Vector2(at + d, 0), Vector2(x + d, 0), Vector2(x - d, size.y), Vector2(at - d, size.y)]),
 				PackedColorArray([Color("234354"), Color("23435400"), Color(dark, 0.0), dark]))
 	Slant.edges(ci, r, Slant.BLUE, 0.62 if _picture else 0.30)

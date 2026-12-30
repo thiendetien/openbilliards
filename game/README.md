@@ -189,8 +189,7 @@ Tiếng nút tắt được ở Cài đặt, "Tiếng menu". Tiếng lấy từ 
 
 ## Xếp bi
 
-Chọn ở màn Đấu với máy và Hai người chơi (`match/rack`): thấp là bi 1 trên chấm, cao là bi 9 trên chấm.
-10 bi chỉ có xếp thấp: bi 1 trên chấm, bi 10 ở giữa, bi 2 và bi 3 ở hai góc sau. 8 bi không dùng phin.
+Luôn là bi 1 trên chấm, không có gì để chọn. 10 bi: bi 10 ở giữa, bi 2 và bi 3 ở hai góc sau. 8 bi không dùng phin.
 `crates/pool-godot/src/rack.rs` xếp bi, `scripts/rack_film.gd` vẽ tấm phin đen dưới khung bi, 9 bi và 10 bi chung một tấm. Phin chỉ để
 nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 

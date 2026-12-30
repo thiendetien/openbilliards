@@ -113,6 +113,15 @@ func versus() -> void:
 		}.merged(chosen_game())))
 
 
+## Where the balls are in the picture of each game (tools/menu_pictures.gd), in shares of it.
+const BALLS := {
+	"nine": Rect2(0.31, 0.20, 0.45, 0.48),
+	"den": Rect2(0.32, 0.39, 0.36, 0.19),
+	"ten": Rect2(0.30, 0.22, 0.54, 0.46),
+	"eight": Rect2(0.31, 0.23, 0.55, 0.46),
+}
+
+
 ## The page before a match: which game and how, `more` what else there is to set, and beside
 ## it the table itself, in the hall and the cloth of the moment. `again` draws it anew: each
 ## game has its own settings.
@@ -131,6 +140,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 		"ten": "Bi 10 vào cuối cùng là thắng. Đánh băng hay bi đẩy bi thì bấm Gọi lỗ trước.",
 		"eight": "Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8.",
 	}[game], "res://assets/menu/%s.webp" % game)
+	kind.balls = BALLS[game]
 	kind.chosen.connect(again, CONNECT_DEFERRED)       # (it is thrown away by this)
 	left.add_child(kind)
 	var tiles := []
@@ -142,8 +152,6 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	if game == "den":
 		tiles.append(OptionTile.new("Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n])))
 		tiles.append(OptionTile.new("Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván"]]))
-	if game in ["nine", "den"]:
-		tiles.append(_rack_tile())
 	for i in range(0, tiles.size(), 2):
 		var row := UiKit.hbox(10)
 		row.custom_minimum_size.y = 104
@@ -165,10 +173,6 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	cloth.chosen.connect(func(): cloth_picked.emit(ClothPicker.load_choice()))
 	where.add_child(cloth)
 	right.add_child(UiKit.primary(go, act))
-
-
-func _rack_tile() -> OptionTile:
-	return OptionTile.new("Xếp bi", "match/rack", [["low", "Bi 1 trên chấm"], ["high", "Bi 9 trên chấm"]])
 
 
 ## A hole in the page: behind it is the real table (window()).
@@ -308,10 +312,11 @@ func friends(error := "") -> void:
 	var who := _name_tile("Tên của bạn", "match/name1")
 	who.size_flags_vertical = Control.SIZE_FILL
 	left.add_child(who)
-	var open := MenuTile.new("Tạo phòng", "Chọn thể thức và thời gian,\nrồi đưa mã phòng cho bạn.", "res://assets/menu/online.webp", new_room)
+	var open := MenuTile.new("Mời bạn chơi", "Tạo phòng, rồi đưa mã 5 số cho bạn.", "res://assets/menu/online.webp", new_room)
 	open.big = 46
 	open.focus = Vector2(0.5, 1.0)
 	left.add_child(open)
+	left.add_child(UiKit.primary("Tạo phòng", new_room))
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("234354"), Color("10222d"), Slant.BLUE, 0.62, 26).even())
@@ -321,37 +326,32 @@ func friends(error := "") -> void:
 	right.add_child(UiKit.label("Nhập mã phòng", 34, UiKit.IVORY, UiKit.TITLE))
 	var code := CodeSlots.new()
 	right.add_child(code)
-	var go := UiKit.primary("Vào phòng", func(): online.emit("join", code.text))
+	var join := func():
+		if code.full():
+			online.emit("join", code.text)
+	var go := UiKit.primary("Vào", join)
 	var press := func(key: String):
-		code.text = code.text.left(-1) if key == "⌫" else (code.text + key).left(5)
-		go.disabled = code.text.length() < 5
-	for keys in ["12345", "67890"]:    # (a phone's own keyboard would cover half the screen)
+		if key == "ok":
+			join.call()
+			return
+		code.type(key)
+		go.disabled = not code.full()
+	for keys: Array in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["⌫", "0", "ok"]]:    # (a phone's own keyboard would cover half the screen)
 		var pad := UiKit.hbox(8)
 		pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		right.add_child(pad)
 		for key: String in keys:
-			var k := UiKit.button(key, press.bind(key), 60, 52, "Key")
+			var k := go if key == "ok" else UiKit.button("Xóa" if key == "⌫" else key, press.bind(key), 0, 52, "Key")
+			k.custom_minimum_size = Vector2(60, 52)
 			k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			k.size_flags_vertical = Control.SIZE_FILL
+			if key.is_valid_int():
+				k.add_theme_font_size_override("font_size", 36)
 			pad.add_child(k)
-	right.add_child(UiKit.button("Xóa số cuối", press.bind("⌫"), 0, 46, "Key"))
-	right.add_child(go)
 	press.call("")
-	code.custom_minimum_size.y = 66
 	_root.set_meta("digits", press)
 
 
-func new_room() -> void:
-	GameSettings.write("online/secs", Online.wanted_secs())
-	_setup("Tạo phòng", friends, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
-		new_room, "Mở phòng", func(): online.emit("host", ""))
-
-
-## A text field bound to a setting; empty is the default again.
-func _typed(key: String, most: int) -> LineEdit:
-	var e := LineEdit.new()
-	e.text = GameSettings.read(key)
-	e.max_length = most
 ## The code of a room as it is typed: a place for each digit, the next one lit.
 class CodeSlots extends Control:
 	const MOST := 5
@@ -376,6 +376,17 @@ class CodeSlots extends Control:
 				draw_string(UiKit.TITLE, Vector2(r.position.x, size.y * 0.5 + 17.0), text[i], HORIZONTAL_ALIGNMENT_CENTER, w, 46, UiKit.GOLD)
 
 
+func new_room() -> void:
+	GameSettings.write("online/secs", Online.wanted_secs())
+	_setup("Tạo phòng", friends, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
+		new_room, "Mở phòng", func(): online.emit("host", ""))
+
+
+## A text field bound to a setting; empty is the default again.
+func _typed(key: String, most: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = GameSettings.read(key)
+	e.max_length = most
 	e.custom_minimum_size = Vector2(360, 50)
 	e.text_changed.connect(func(t: String):
 		t = t.strip_edges()
@@ -390,6 +401,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	var c := char(ev.unicode)
 	if ev.keycode == KEY_BACKSPACE:
 		_root.get_meta("digits").call("⌫")
+	elif ev.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_root.get_meta("digits").call("ok")
 	elif c.is_valid_int():
 		_root.get_meta("digits").call(c)
 
@@ -401,8 +414,6 @@ func dialling() -> void:
 
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
 func room(code: String, guest := false) -> void:
-	elif ev.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		_root.get_meta("digits").call("ok")
 	if guest:
 		var w := _room_screen("Phòng %s" % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
@@ -443,7 +454,7 @@ func practice() -> void:
 		top.add_child(b)
 	var set_ := UiKit.hbox(14)        # (the two aids: aim_marks.gd)
 	v.add_child(set_)
-	for o: OptionTile in [_rack_tile(), OptionTile.new("Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]]),
+	for o: OptionTile in [OptionTile.new("Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]]),
 			OptionTile.new("Laser về lỗ", "practice/laser", [[false, "Tắt"], [true, "Bật"]])]:
 		o.chosen.connect(settings_changed.emit)
 		set_.add_child(o)
