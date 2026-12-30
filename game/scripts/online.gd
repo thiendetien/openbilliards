@@ -55,6 +55,7 @@ var _said := 0.0               # since I last said something [s]
 var _redial := 0.0
 var _owe := false              # back on the line: say where I am
 var _aim := {}
+var _seen := false             # the friend's cue, in this turn
 var _aim_sent := {}
 var _aim_at := 0.0
 
@@ -284,6 +285,7 @@ func my_turn() -> bool:
 ## A turn begins at this table, mine or the friend's.
 func turn() -> void:
 	_aim = {}
+	_seen = false
 	_aim_sent = {}
 	_left = _secs + (HAND_EXTRA if main.hand != main.Hand.NONE else 0.0)
 
@@ -368,8 +370,9 @@ func status() -> String:
 
 
 # ---- the friend's cue ------------------------------------------------------------
+## Not before they have said how they hold it: a guess would lie through the rail.
 func has_cue() -> bool:
-	return _aim.get("h") != true
+	return _seen and _aim.get("h") != true
 
 
 func _show_aim(delta: float) -> void:
@@ -396,7 +399,8 @@ func _follow_aim(delta: float) -> void:
 		if main.CUE_NAMES.has(id):
 			main._take_cue(id)
 		main.show_ai_aim(PackedFloat64Array([0, 0, 0, 0, 0, deg_to_rad(clampf(_num(_aim, "e"), 0.0, 85.0)), _num(_aim, "a"), _num(_aim, "b")]))
-	main.phi = lerp_angle(main.phi, _num(_aim, "p"), f)
+	main.phi = lerp_angle(main.phi, _num(_aim, "p"), f if _seen else 1.0)
+	_seen = true
 	main.pull = lerpf(main.pull, clampf(_num(_aim, "u"), 0.0, 0.4), f)
 	if main.hand != main.Hand.NONE:
 		var p: Vector2 = main._cue_pos().lerp(Vector2(_num(_aim, "x"), _num(_aim, "y")), f)
