@@ -18,6 +18,8 @@ func _init() -> void:
 	enter("hanoi")
 	dress("tournament_blue")
 	await _nine()
+	# no lamp on it: small on a home screen its white bars are all one sees
+	(main.ball_nodes[main.ball_ids.find(9)].material_override as ShaderMaterial).set_shader_parameter("lamps", 0.0)
 	await _take("res://assets/icon.png", 13.2, Vector3(0, 0.0265, 0), Vector2i(1024, 1024), 0.34, 0.74, 0.72)
 	main.free()
 	quit()
@@ -61,6 +63,10 @@ func _take(path: String, fov: float, at: Vector3, size: Vector2i, from: float, t
 	cam.look_at_from_position(EYE, at)
 	cam.fov = fov
 	var img := await shot()
+	# the window may not have become as large as asked: what is too wide or too high goes
+	var s := img.get_size()
+	var part := Vector2i(mini(s.x, s.y * size.x / size.y), mini(s.y, s.x * size.y / size.x))
+	img = img.get_region(Rect2i((s - part) / 2, part))
 	img.convert(Image.FORMAT_RGB8)             # the App Store takes no icon with transparency
 	img.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 	for y in size.y:
@@ -69,7 +75,7 @@ func _take(path: String, fov: float, at: Vector3, size: Vector2i, from: float, t
 			if d > from:
 				img.set_pixel(x, y, img.get_pixel(x, y) * (1.0 - much * smoothstep(from, to, d)))
 	img.save_png(path)
-	print(path, " ", img.get_size())
+	print(path, " ", img.get_size(), " from ", part)
 
 
 ## Rounder balls with sharper paint than in play, for a close look.
