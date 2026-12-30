@@ -40,7 +40,13 @@ func _init() -> void:
 	var was := Cup.current().duplicate(true)
 	Cup._cfg = null
 	check("the draw survives a restart", Cup.current() == was and Cup.current()["round"] == 1)
+	Cup.enter(2)
+	Cup.take(1)
+	check("two cups at once, each with its own draw", Cup.under_way(1) and Cup.under_way(2) and Cup.current() == was)
+	Cup.leave()
+	check("leaving one keeps the other", not Cup.under_way(1) and Cup.under_way(2) and Cup.current().is_empty())
 	for c in Cup.CUPS:
+		check("hall exists: " + c["hall"], ClothPicker.HALLS.has(c["hall"]))
 		for id in c["cues"]:
 			check("prize exists: " + id, CueParts.CUES.any(func(d): return d[0] == id))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Cup.path))

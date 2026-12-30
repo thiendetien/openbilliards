@@ -16,6 +16,8 @@ var narrow := 0.0                 # the words keep to this width, clear of what 
 var note := ""                    # the same as fact, beside the title
 var below := 0.0                  # the picture under the words, this much of the height; 0: all over
 var tint := Color.WHITE
+var trophy: Texture2D             # stands at the bottom of the tile, on a light
+var won := false                  # else it is only a black shape
 var chosen := false:              # one of a few: this one
 	set(v):
 		chosen = v
@@ -23,6 +25,7 @@ var chosen := false:              # one of a few: this one
 var _zoom := 1.0
 var _in := 1.0                    # how far it has come in
 var _tween: Tween
+var _frame := Transform2D.IDENTITY   # what all of it is drawn in
 
 
 func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -> void:
@@ -84,7 +87,8 @@ func _draw() -> void:
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 	var lit := not disabled and (down or (is_hovered() and not UiKit.touch))
 	var scale_ := 0.985 if down else 1.0
-	draw_set_transform(size * 0.5 * (1.0 - scale_) + Vector2(46.0 * (1.0 - _in), 0), 0.0, Vector2(scale_, scale_))
+	_frame = Transform2D(0.0, Vector2(scale_, scale_), 0.0, size * 0.5 * (1.0 - scale_) + Vector2(46.0 * (1.0 - _in), 0))
+	draw_set_transform_matrix(_frame)
 	var ci := get_canvas_item()
 	var r := Rect2(Vector2.ZERO, size)
 	var pad := 20.0
@@ -105,9 +109,11 @@ func _draw() -> void:
 		if fact != "":
 			Slant.band(ci, r, size.y - 84.0, size.y - 34.0, none, Color(deep, 0.72))
 			Slant.band(ci, r, size.y - 34.0, size.y, Color(deep, 0.72), Color(deep, 0.80))
+	if trophy:
+		_stand(ci, r)
 	if lit:
 		Slant.band(ci, r, 0.0, size.y, Color(Slant.BLUE, 0.16), Color(Slant.BLUE, 0.10))
-	if disabled:
+	if disabled and trophy == null:
 		Slant.band(ci, r, 0.0, size.y, Color(UiKit.PANEL, 0.66), Color(UiKit.PANEL, 0.66))
 	var room := (narrow if narrow > 0.0 else size.x) - pad * 2.0
 	var y := pad + big * 0.80
@@ -123,6 +129,21 @@ func _draw() -> void:
 	for i in [1, 3]:
 		draw_line(p[i], p[(i + 1) % 4], Color(Slant.BLUE, 0.7 if chosen else 0.22), 3.0 if chosen else 1.4, true)
 	Slant.edges(ci, r, Slant.BRIGHT if chosen else Slant.BLUE, 0.12 if disabled else 1.0 if lit or chosen else 0.62)
+
+
+func _stand(ci: RID, r: Rect2) -> void:
+	var top := size.y * (1.0 - below)
+	var foot := size.y - 58.0
+	var glow := Color("4b9ec2") if won else Color("3b7f9e")
+	Slant.band(ci, r, top - 30.0, foot - 20.0, Color(glow, 0.0), Color(glow, 0.62))
+	Slant.band(ci, r, foot - 20.0, size.y, Color(glow, 0.62), Color(glow, 0.10))
+	var t := trophy.get_size()
+	var k := minf((foot - top) / t.y, (size.x - 24.0) / (t.x * 0.76)) * lerpf(1.0, _zoom, 0.6)
+	var mid := size.x * 0.5 + _over(foot - t.y * k * 0.5)
+	draw_set_transform_matrix(_frame * Transform2D(0.0, Vector2(mid, foot + 6.0)).scaled_local(Vector2(t.x * k * 0.27, 9.0)))
+	draw_circle(Vector2.ZERO, 1.0, Color(0, 0, 0, 0.45), true, -1, true)
+	draw_set_transform_matrix(_frame)
+	draw_texture_rect(trophy, Rect2(mid - t.x * k * 0.5, foot + 12.0 - t.y * k, t.x * k, t.y * k), false, Color.WHITE if won else Color.BLACK)
 
 
 ## A picture filling a shape, cropped, never stretched. `zoom`: closer than it needs to be.

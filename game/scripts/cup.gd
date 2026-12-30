@@ -2,18 +2,19 @@
 #
 # cup.gd — offline knock-out tournaments: eight players, three rounds, each cup
 # harder than the last. Winning one opens the next and gives its prizes. The cup
-# being played survives closing the game; a match left half way starts over.
+# being played survives closing the game; a match left half way starts over. Each cup has its
+# own draw, so that two can be under way, and its own hall, which the player does not choose.
 class_name Cup
 extends RefCounted
 
 # levels: how good the opponent is in each round (AiPlayer.NAMES, from 1).
-# cues / cloths: the prizes, by id (CueParts.CUES, ClothPicker.COLORS).
+# hall: ClothPicker.HALLS. cues / cloths: the prizes, by id (CueParts.CUES, ClothPicker.COLORS).
 const CUPS := [
-	{"name": "Giải quán", "race": 3, "levels": [1, 1, 2], "cues": ["mahogany"]},
-	{"name": "Giải quận", "race": 3, "levels": [1, 2, 3], "cues": ["night"]},
-	{"name": "Giải thành phố", "race": 5, "levels": [2, 3, 3], "cues": ["ash"], "cloths": ["purple"]},
-	{"name": "Giải toàn quốc", "race": 5, "levels": [3, 4, 4], "cues": ["jade", "royal"]},
-	{"name": "Giải vô địch", "race": 7, "levels": [4, 5, 5], "cues": ["gold", "dragon"], "cloths": ["teal"]},
+	{"name": "Giải quán", "hall": "studio", "race": 3, "levels": [1, 1, 2], "cues": ["mahogany"]},
+	{"name": "Giải quận", "hall": "red", "race": 3, "levels": [1, 2, 3], "cues": ["night"]},
+	{"name": "Giải thành phố", "hall": "blue", "race": 5, "levels": [2, 3, 3], "cues": ["ash"], "cloths": ["purple"]},
+	{"name": "Giải toàn quốc", "hall": "emerald", "race": 5, "levels": [3, 4, 4], "cues": ["jade", "royal"]},
+	{"name": "Giải vô địch", "hall": "hanoi", "race": 7, "levels": [4, 5, 5], "cues": ["gold", "dragon"], "cloths": ["teal"]},
 ]
 const ROUNDS := ["Tứ kết", "Bán kết", "Chung kết"]
 const PEOPLE := [
@@ -29,6 +30,11 @@ static func _file() -> ConfigFile:
 	if _cfg == null:
 		_cfg = ConfigFile.new()
 		_cfg.load(path)
+		var old: Dictionary = _cfg.get_value("now", "run", {})      # from when there was one draw for all
+		if not old.is_empty():
+			_cfg.set_value("now", "cup", old["cup"])
+			_cfg.set_value("runs", str(old["cup"]), old)
+			_cfg.set_value("now", "run", {})
 	return _cfg
 
 
@@ -55,26 +61,51 @@ static func owned(kind: String, id: String) -> bool:
 
 static func prizes(cup: int) -> String:
 	var c: Dictionary = CUPS[cup]
-	var out: Array = c["cues"].map(func(id): return "cơ " + CueParts.name_of(id))
+	var out: Array = c["cues"].map(func(id): return "cơ %s %d\u00a0sao" % [CueParts.name_of(id), CueParts.stars_of(id)])
 	for id in c.get("cloths", []):
 		out.append("nỉ " + ClothPicker.COLORS[ClothPicker.index_of(id)][1])
 	return ", ".join(out)
 
 
-## The cup under way ({} for none): {cup, round, people: [[name, level] × 8],
+## The cup being looked at or played ({} for none): {cup, round, people: [[name, level] × 8],
 ## rounds: [[[a, b, score a, score b], ...], ...]}. Seat 0 is the player; scores
 ## are -1 until the match is played.
 static func current() -> Dictionary:
-	return _file().get_value("now", "run", {})
+	return run_of(_file().get_value("now", "cup", -1))
 
 
-static func _save(run: Dictionary) -> void:
-	_file().set_value("now", "run", run)
+## How far this cup has got; {}: not entered.
+static func run_of(cup: int) -> Dictionary:
+	return _file().get_value("runs", str(cup), {})
+
+
+## Entered, and neither won nor lost.
+static func under_way(cup: int) -> bool:
+	var run := run_of(cup)
+	return not run.is_empty() and not run.has("out")
+
+
+## Back to a cup that is under way.
+static func take(cup: int) -> void:
+	_file().set_value("now", "cup", cup)
 	_file().save(path)
 
 
+static func _save(run: Dictionary) -> void:
+	_file().set_value("runs", str(run["cup"]), run)
+	take(run["cup"])
+
+
 static func leave() -> void:
-	_save({})
+	var run := current()
+	if not run.is_empty():
+		_file().set_value("runs", str(run["cup"]), {})
+	take(-1)
+
+
+## The trophy itself, on nothing (tools/blender/trophy.py).
+static func picture(cup: int) -> Texture2D:
+	return load("res://assets/cups/%d.webp" % cup)
 
 
 static func enter(cup: int) -> void:

@@ -168,6 +168,16 @@ chỉ khác hình thức, không cho lợi thế. Hoàng gia là thưởng của
 Giải vô địch; các cây có hoa văn còn lại chọn được ngay. Giải đang đánh dở lưu ở `user://cups.cfg`; trận bỏ
 giữa chừng thì đánh lại từ đầu. Tên đối thủ là biệt danh tự đặt.
 
+Mỗi giải có sân riêng (`hall`), người chơi chỉ chọn màu nỉ, và nhánh đấu riêng: đang dở giải này vẫn vào được giải khác.
+Trang "Giải đấu" bày năm cúp, chưa thắng thì đen. Cúp dựng bằng Blender (`assets/cups/0..4.webp`):
+
+```
+python game/tools/blender/trophy_marks.py marks
+blender -b --python game/tools/blender/trophy.py -- marks out
+```
+
+Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Sao chỉ nói cây cơ đẹp và hiếm cỡ nào, không làm cú đánh mạnh hay chuẩn hơn.
+
 ## Xếp bi
 
 Chọn ở màn Đấu với máy và Hai người chơi (`match/rack`): thấp là bi 1 trên chấm, cao là bi 9 trên chấm.

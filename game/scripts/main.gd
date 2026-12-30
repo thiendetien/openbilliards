@@ -490,7 +490,7 @@ func _build_env() -> void:
 
 
 func _hall_wanted() -> String:
-	return args.get("hall", GameSettings.read("table/hall"))
+	return args.get("hall", menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall"))
 
 
 ## The hall round the table, as chosen for the game, and the table that belongs in it.
@@ -2021,6 +2021,7 @@ func _play(cfg: Dictionary) -> void:
 	intro.stop()
 	hud_layer.visible = true
 	ui.hush()
+	_set_hall()
 	cam_yaw = PI * 0.5
 	flow = null
 	_leave_practice()
@@ -2150,6 +2151,7 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	intro.stop()
 	hud_layer.visible = true
 	ui.hush()
+	_set_hall()
 	ui.close_dialog()
 	cam_yaw = PI * 0.5
 	flow = null
@@ -2520,7 +2522,7 @@ func _rack_over(r: Dictionary) -> void:
 		elif Cup.finished():
 			title = "Vô địch %s" % cup
 			if Cup.wins(run["cup"]) == 1:
-				line += "\nPhần thưởng: %s (chọn trong Cài đặt)" % Cup.prizes(run["cup"])
+				line += "\nPhần thưởng: %s. Cơ lắp ở Xưởng cơ%s" % [Cup.prizes(run["cup"]), ", nỉ chọn lúc vào bàn" if Cup.CUPS[run["cup"]].has("cloths") else ""]
 		ui.ask(title, line, [["Xem nhánh đấu", _to_bracket], again])
 	elif flow.match_winner() >= 0:
 		ui.ask("%s thắng trận" % w, line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])

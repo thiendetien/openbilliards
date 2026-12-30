@@ -17,6 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 const RACES := [3, 5, 7, 9]
 
 var in_match := false
+var hall := ""                     # the one that goes with this page and its match; "": the player's own choice
 var _tab := "play"                # the settings page last looked at
 var _root: Control
 var _pane: Control                  # the hole in the page the table shows through
@@ -37,8 +38,8 @@ func close() -> void:
 		_root.queue_free()
 		_root = null
 		_pane = null
-
 		get_viewport().disable_3d = false
+
 
 func back() -> void:
 	if _back.is_valid():
@@ -84,12 +85,12 @@ func home() -> void:
 	var won := 0
 	for i in Cup.CUPS.size():
 		won += int(Cup.wins(i) > 0)
-	var on := not Cup.current().is_empty() and not Cup.finished()
+	var on: Array = range(Cup.CUPS.size()).filter(Cup.under_way)
 	var cup := MenuTile.new("Giải đấu", "Tám người, thua một trận là dừng", "res://assets/menu/cup.webp", cups)
-	cup.focus = Vector2(0.52, 0.5)
+	cup.focus = Vector2(0.60, 0.5)
 	cup.narrow = 220.0
 	cup.big = 34
-	cup.fact = "%s: %s" % [Cup.CUPS[Cup.current()["cup"]]["name"], Cup.ROUNDS[Cup.current()["round"]].to_lower()] if on else "%d / %d cúp" % [won, Cup.CUPS.size()]
+	cup.fact = "%s: %s" % [Cup.CUPS[on[0]]["name"], Cup.ROUNDS[Cup.run_of(on[0])["round"]].to_lower()] if on.size() == 1 else "%d / %d cúp" % [won, Cup.CUPS.size()]
 	top.add_child(cup.arrive(0.05))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
 	var drill := MenuTile.new("Luyện tập", "Đánh tự do, 9 bi một mình, bài tập", "res://assets/menu/free.webp", practice)
@@ -118,6 +119,7 @@ func versus() -> void:
 func _setup(title: String, from: Callable, more: Array, again: Callable, go: String, act: Callable) -> void:
 	in_match = false
 	var v := _page(title, from, "", true)
+	settings_changed.emit()             # (a cup may have left the table in its own hall)
 	var cols := UiKit.hbox(20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
@@ -191,24 +193,33 @@ func window() -> Rect2:
 
 func _process(_delta: float) -> void:
 	var w := window()
-	if w.has_area():
-		var m := (_root as ColorRect).material as ShaderMaterial
 	# a page without a window hides all of the table: spare the GPU
 	get_viewport().disable_3d = _root != null and (not in_match or _root is Workshop) and not w.has_area()
+	if w.has_area():
+		var m := (_root as ColorRect).material as ShaderMaterial
 		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
 
 
-## The last step before a game that has nothing else to set: which hall, which cloth.
+## The last step before a game that has nothing else to set: which hall, which cloth. One
+## that comes with its hall (`cfg`) leaves only the cloth.
 func choose_table(cfg: Dictionary, from: Callable) -> void:
 	in_match = false
-	var v := _page("Chọn bàn", from, "", true)
+	var given: String = cfg.get("hall", "")
+	var v := _page("Chọn nỉ" if given != "" else "Chọn bàn", from, "", true)
+	hall = given
+	settings_changed.emit()
 	var cols := UiKit.hbox(20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	var left := _column(cols, 1.0)
 	var row: HBoxContainer
 	var halls := {}
-	for id: String in ClothPicker.HALLS:
+	if given != "":
+		var here := MenuTile.new(ClothPicker.HALLS[given], "Sân của giải này", "res://assets/halls/%s.webp" % given, Callable())
+		here.big = 34
+		here.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left.add_child(here)
+	for id: String in ClothPicker.HALLS if given == "" else {}:
 		var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
 			GameSettings.write("table/hall", id)
 			for k: String in halls:
@@ -412,28 +423,41 @@ func practice() -> void:
 		row.add_child(b)
 
 
-## The cups, or straight to the one under way.
+## The cups. One that has not been won is only a black shape.
 func cups() -> void:
 	in_match = false
-	if not Cup.current().is_empty() and not Cup.finished():
-		bracket()
-		return
 	var v := _page("Giải đấu", home)
-	v.add_child(UiKit.label("Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.", 19, UiKit.DIM))
+	var head := UiKit.hbox(14)
+	v.add_child(head)
+	var about := UiKit.label("Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.", 19, UiKit.DIM)
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about.clip_text = true
+	head.add_child(about)
+	head.add_child(UiKit.label("Tên bạn", 21, UiKit.IVORY, UiKit.HEAD))
+	var name_ := _typed("match/name1", 16)
+	name_.custom_minimum_size = Vector2(250, 50 if UiKit.touch else 44)
+	name_.add_theme_font_override("font", UiKit.HEAD)
+	name_.add_theme_font_size_override("font_size", 23)
+	head.add_child(name_)
 	var row := UiKit.hbox(12)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
 	for i in Cup.CUPS.size():
 		var c: Dictionary = Cup.CUPS[i]
-		var b := MenuTile.new(c["name"], "Đua %d ván\nChung kết: máy %s\nThưởng: %s" % [c["race"], AiPlayer.NAMES[c["levels"][2] - 1].to_lower(), Cup.prizes(i)],
-			"res://assets/menu/cup.webp", func():
-				Cup.enter(i)
+		var b := MenuTile.new(c["name"], "%s, %d ván\nChung kết: %s\nThưởng: %s" % [ClothPicker.HALLS[c["hall"]], c["race"], AiPlayer.NAMES[c["levels"][2] - 1].to_lower(), Cup.prizes(i)],
+			"", func():
+				if Cup.under_way(i):
+					Cup.take(i)
+				else:
+					Cup.enter(i)
 				bracket())
-		b.below = 0.56
-		b.focus = Vector2(0.68, 0.5)
-		b.tint = [Color(0.92, 0.62, 0.48), Color(0.78, 0.86, 0.98), Color(0.98, 0.94, 0.80), Color.WHITE, Color(1.12, 1.06, 0.90)][i]
-		b.fact = "Vô địch %d lần" % Cup.wins(i) if Cup.wins(i) > 0 else ("Tham gia" if Cup.open(i) else "Chưa mở")
+		b.below = 0.68
+		b.small = 17
+		b.trophy = Cup.picture(i)
+		b.won = Cup.wins(i) > 0
 		b.disabled = not Cup.open(i)
+		b.fact = "Đang đấu: %s" % Cup.ROUNDS[Cup.run_of(i)["round"]].to_lower() if Cup.under_way(i) \
+			else "Vô địch %d lần" % Cup.wins(i) if b.won else "Tham gia" if Cup.open(i) else "Chưa mở"
 		row.add_child(b)
 
 
@@ -445,7 +469,7 @@ func bracket() -> void:
 		return
 	in_match = false
 	var cup: Dictionary = Cup.CUPS[run["cup"]]
-	var v := _screen(cup["name"], home, 0.35, false)
+	var v := _screen("%s, %s" % [cup["name"], ClothPicker.HALLS[cup["hall"]]], cups, 0.35, false)
 	var cols := UiKit.hbox(28)
 	cols.custom_minimum_size = Vector2(960, 340)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -461,6 +485,13 @@ func bracket() -> void:
 			hold.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			hold.add_child(_match_box(run, m))
 			col.add_child(hold)
+	var prize := TextureRect.new()        # what it is all about
+	prize.texture = Cup.picture(run["cup"])
+	prize.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prize.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prize.custom_minimum_size.x = 210
+	prize.modulate = Color.WHITE if Cup.wins(run["cup"]) > 0 else Color.BLACK
+	cols.add_child(prize)
 	if Cup.finished():
 		v.add_child(UiKit.label("Bạn dừng bước ở %s" % Cup.ROUNDS[run["round"]].to_lower() if run["out"] else "Bạn vô địch!", 30, UiKit.GOLD, UiKit.HEAD))
 		v.add_child(UiKit.primary("Các giải đấu", func():
@@ -472,7 +503,7 @@ func bracket() -> void:
 	v.add_child(foot)
 	var go := UiKit.primary("%s: gặp %s (%s)" % [Cup.ROUNDS[run["round"]], foe[0], AiPlayer.NAMES[foe[1] - 1].to_lower()], func():
 		choose_table({
-			"mode": "cup", "race": cup["race"], "ai": [0, foe[1]],
+			"mode": "cup", "hall": cup["hall"], "race": cup["race"], "ai": [0, foe[1]],
 			"names": [GameSettings.read("match/name1"), foe[0]],
 		}, bracket))
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -486,7 +517,7 @@ func _match_box(run: Dictionary, m: Array) -> Control:
 	var box := PanelContainer.new()
 	var mine: bool = not m.is_empty() and m[0] == 0
 	box.add_theme_stylebox_override("panel", Slant.Box.new(Color("234354"), Color("10222d"), Slant.BRIGHT, 1.0 if mine else 0.18).even())
-	box.custom_minimum_size = Vector2(280, 72)
+	box.custom_minimum_size = Vector2(250, 72)
 	var col := UiKit.vbox(0)
 	box.add_child(col)
 	for side in 2:
@@ -678,6 +709,7 @@ func workshop(from: Callable) -> void:
 ## under it. `tab`: which of the tabs this is. `live`: it gets a window on the table.
 func _page(title: String, back_to: Callable, tab := "", live := false, back := "Quay lại") -> VBoxContainer:
 	close()
+	hall = ""
 	scene.emit("table" if live else "home")
 	_back = back_to
 	var ground := ColorRect.new()
