@@ -16,26 +16,27 @@ const SLOTS := [
 ]
 const LOOKS := ["fore", "wrap", "sleeve", "ring"]      # a whole cue brings these, and its shaft
 
-# Whole cues. id (saved), name, the shaft it comes with, its metal
+# Whole cues, from the plainest up. id (saved), name, the shaft it comes with, its metal, and
+# its stars, 1 to 10: how much work is in it. They say nothing about how it plays.
 const CUES := [
-	["ebony", "Gỗ mun", "maple", STEEL],
-	["mahogany", "Gụ đỏ", "maple", BRASS],
-	["night", "Xanh đêm", "maple", STEEL],
-	["ash", "Tro bạc", "ash", STEEL],
-	["jade", "Ngọc lục", "carbon", STEEL],
-	["gold", "Hắc kim", "carbon", BRASS],
-	["dragon", "Rồng lửa", "curly", BRASS],
-	["carved", "Rồng khắc", "curly", STEEL],
-	["bronze_drum", "Trống đồng", "roasted", BRASS],
-	["lotus", "Sen vàng", "maple", BRASS],
-	["abalone", "Lông vũ xà cừ", "carbon", STEEL],
-	["royal", "Hoàng gia", "spliced", BRASS],
-	["lagoon", "Lam ngọc", "maple", STEEL],
-	["amethyst", "Thạch anh tím", "forged", BRASS],
-	["lava", "Dung nham", "forged", STEEL],
-	["azure", "Mũi lam", "curly", STEEL],
-	["emerald", "Mũi lục", "curly", BRASS],
-	["brocade", "Thổ cẩm", "maple", STEEL],
+	["ebony", "Gỗ mun", "maple", STEEL, 1],
+	["mahogany", "Gụ đỏ", "maple", BRASS, 2],
+	["azure", "Mũi lam", "curly", STEEL, 2],
+	["emerald", "Mũi lục", "curly", BRASS, 3],
+	["night", "Xanh đêm", "maple", STEEL, 3],
+	["ash", "Tro bạc", "ash", STEEL, 4],
+	["lagoon", "Lam ngọc", "maple", STEEL, 4],
+	["lotus", "Sen vàng", "maple", BRASS, 5],
+	["lava", "Dung nham", "forged", STEEL, 5],
+	["amethyst", "Thạch anh tím", "forged", BRASS, 6],
+	["brocade", "Thổ cẩm", "maple", STEEL, 6],
+	["jade", "Ngọc lục", "carbon", STEEL, 7],
+	["bronze_drum", "Trống đồng", "roasted", BRASS, 7],
+	["royal", "Hoàng gia", "spliced", BRASS, 8],
+	["abalone", "Lông vũ xà cừ", "carbon", STEEL, 8],
+	["carved", "Rồng khắc", "curly", STEEL, 9],
+	["gold", "Hắc kim", "carbon", BRASS, 9],
+	["dragon", "Rồng lửa", "curly", BRASS, 10],
 ]
 # end: what the front of it weighs on the ball [kg]; the lighter, the less the cue ball
 # leaves the line of the cue on a shot with side spin (cues.rs, SHAFT_END)
@@ -88,7 +89,7 @@ static func options(slot: String) -> Array:
 		"tip": return TIPS
 		"weight": return WEIGHTS
 		"wrap": return WRAPS.map(func(w): return {"id": w[0], "name": w[1]})
-	var out := CUES.map(func(c): return {"id": c[0], "name": c[1], "metal": c[3]})
+	var out := CUES.map(func(c): return {"id": c[0], "name": c[1], "metal": c[3], "stars": c[4]})
 	if slot in ["fore", "sleeve"]:
 		out.append_array(WOODS.map(func(w): return {"id": w[0], "name": w[1]}))
 	return out
@@ -104,6 +105,11 @@ static func part(slot: String, id: String) -> Dictionary:
 
 static func name_of(cue: String) -> String:
 	return part("cue", cue)["name"]
+
+
+## 1 to 10, 0 for a cue of the player's own making.
+static func stars_of(cue: String) -> int:
+	return part("cue", cue)["stars"] if cue != "" else 0
 
 
 static func picture(slot: String, id: String) -> String:

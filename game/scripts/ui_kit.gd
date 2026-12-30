@@ -238,6 +238,15 @@ static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> B
 	return b
 
 
+## `n` of ten stars in a row, the first with its middle at `at`.
+static func stars(on: CanvasItem, at: Vector2, n: int, r := 7.0) -> void:
+	for i in 10:
+		var p := PackedVector2Array()
+		for k in 10:
+			p.append(at + Vector2(i * r * 2.5, 0) + Vector2.UP.rotated(TAU * k / 10.0) * (r if k % 2 == 0 else r * 0.45))
+		on.draw_colored_polygon(p, GOLD if i < n else Color(IVORY, 0.14))
+
+
 ## The one button a screen is about.
 static func primary(text: String, cb: Callable, w := 0) -> Button:
 	return button(text, cb, w, 62, "Primary")

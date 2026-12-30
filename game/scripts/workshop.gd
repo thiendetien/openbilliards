@@ -28,6 +28,8 @@ var _cam: Camera3D
 var _cue: CueStick
 var _name: Label
 var _about: Label
+var _stars: Control
+var _grade := 0                    # stars of the cue on the bench; 0: none to show
 var _bars: Array[Bar] = []
 var _strip: ScrollContainer
 var _at := Vector4.ZERO           # where the camera is now, as LOOK
@@ -99,7 +101,16 @@ func _ready() -> void:
 	info.add_child(words)
 	_name = UiKit.label("", 30, UiKit.IVORY, UiKit.HEAD)
 	_about = UiKit.label("", 19, UiKit.DIM)
-	words.add_child(_name)
+	var named := UiKit.hbox(20)
+	words.add_child(named)
+	named.add_child(_name)
+	_stars = Control.new()
+	_stars.custom_minimum_size = Vector2(230, 30)
+	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stars.draw.connect(func():
+		if _grade > 0:
+			UiKit.stars(_stars, Vector2(9, 16), _grade, 9.0))
+	named.add_child(_stars)
 	words.add_child(_about)
 	for i in 3:
 		_bars.append(Bar.new())
@@ -210,7 +221,8 @@ func _show(slot: String) -> void:
 	var now: String = CueParts.cue_of(build) if slot == "cue" else build[slot]
 	var all := CueParts.options(slot)
 	var own := func(o): return CueParts.owned(slot, o["id"])
-	for o in all.filter(own) + all.filter(func(o): return not own.call(o)):      # what can be had comes first
+	# whole cues by their stars; of parts, what can be had comes first
+	for o in all if slot == "cue" else all.filter(own) + all.filter(func(o): return not own.call(o)):
 		var b := UiKit.button("", _pick.bind(slot, o["id"]), 268 if slot == "cue" else (150 if slot in ["tip", "ring", "weight"] else 212), 112)
 		b.toggle_mode = true
 		b.button_group = group
@@ -250,6 +262,8 @@ func _tell(trying := {}) -> void:
 		_name.text = p["name"]
 		_about.text = p.get("about", "Chỉ đổi hình thức")
 	var s := CueParts.strengths(build)
+	_grade = CueParts.stars_of(CueParts.cue_of(build)) if _slot == "cue" else 0
+	_stars.queue_redraw()
 	for i in s.size():
 		_bars[i].title = s[i][0]
 		_bars[i].now = clampf(s[i][1], 0.0, 1.0)
@@ -296,5 +310,7 @@ func _draw_part(b: Button, slot: String, o: Dictionary, pictures: Array) -> void
 		"weight":
 			b.draw_multiline_string(UiKit.BODY, Vector2(14, 60), o["about"], HORIZONTAL_ALIGNMENT_LEFT, w, 17, 2, UiKit.DIM)
 	if not own:
-		b.draw_string(UiKit.BODY, Vector2(14, 103), "Thắng " + Cup.CUPS[Cup.giving("cue", o["id"])]["name"],
-			HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiKit.IVORY)
+	if slot == "cue":
+		UiKit.stars(b, Vector2(21, 100), o["stars"], 5.5)
+		b.draw_string(UiKit.BODY, Vector2(164 if slot == "cue" else 14, 105), ("" if slot == "cue" else "Thắng ") + Cup.CUPS[Cup.giving("cue", o["id"])]["name"],
+			HORIZONTAL_ALIGNMENT_RIGHT if slot == "cue" else HORIZONTAL_ALIGNMENT_LEFT, w - 150.0 if slot == "cue" else w, 15, UiKit.IVORY)
