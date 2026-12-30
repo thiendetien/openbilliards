@@ -41,7 +41,7 @@ fn swap(sys: &mut SystemState, i: usize, j: usize) {
 
 /// Shuffle a fresh rack and set it down slightly off. Balls that touch keep touching: the rack
 /// moves whole. Nine balls: the 1 in front, the 9 in the middle, the 2 at the back. Ten: the 1 in
-/// front, the 10 in the middle. Fifteen: the 8 in the middle, a solid and a stripe at the corners.
+/// front, the 10 in the middle, the 2 and the 3 at the back corners. Fifteen: the 8 in the middle, a solid and a stripe at the corners.
 /// `high` (nine balls): the 9 stands on the foot spot instead of the 1, the rack two rows nearer
 /// the breaker.
 pub fn by_hand(sys: &mut SystemState, seed: u64, high: bool) {
@@ -49,7 +49,7 @@ pub fn by_hand(sys: &mut SystemState, seed: u64, high: bool) {
     let Some(apex) = at(sys, 1).map(|i| sys.balls[i].state.pos) else { return };
     match sys.balls.len() {
         10 => nine(sys, &mut dice, apex),
-        11 => shuffle(sys, &mut dice, |id| !matches!(id, 1 | 10)),
+        11 => ten(sys, &mut dice),
         _ => fifteen(sys, &mut dice),
     }
     let up = at(sys, 9).filter(|_| high && sys.balls.len() == 10).map_or(0.0, |i| apex.y - sys.balls[i].state.pos.y);
@@ -80,6 +80,18 @@ fn nine(sys: &mut SystemState, dice: &mut Dice, apex: Vec3) {
         swap(sys, two, back);
     }
     shuffle(sys, dice, |id| (3..=8).contains(&id));
+}
+
+fn ten(sys: &mut SystemState, dice: &mut Dice) {
+    if let Some(two) = at(sys, 2) {
+        let (_, right) = corners(sys);
+        swap(sys, two, right);
+    }
+    if let Some(three) = at(sys, 3) {
+        let (left, _) = corners(sys);
+        swap(sys, three, left);
+    }
+    shuffle(sys, dice, |id| (4..=9).contains(&id));
 }
 
 fn fifteen(sys: &mut SystemState, dice: &mut Dice) {
@@ -131,6 +143,8 @@ mod tests {
             let (front, middle) = (place(&ten, 1), place(&ten, 10));
             by_hand(&mut ten, seed, true);
             assert!((place(&ten, 1) - front).norm() < 0.003 && (place(&ten, 10) - middle).norm() < 0.003);
+            let (l, r) = corners(&ten);
+            assert_eq!((ten.balls[l].id.0, ten.balls[r].id.0), (3, 2));
             let mut all = SystemState::fifteen_ball_rack(seed);
             let middle = place(&all, 8);
             by_hand(&mut all, seed, false);

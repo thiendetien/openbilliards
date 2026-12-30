@@ -948,10 +948,7 @@ func _fresh_rack(seed := -1) -> void:
 
 ## The template goes under the rack as it stands now.
 func _lay_film() -> void:
-	if flow and flow.balls() != 9:   # (it is cut for nine)
-		film.visible = false
-		return
-	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
+	film.under(ball_ids, ball_nodes)
 
 
 ## `stroke`: a friend's, to the last digit (PoolSim.stroke); the rest then only says how it looks.

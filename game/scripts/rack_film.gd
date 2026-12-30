@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # rack_film.gd — the thin black template the rack is set on: a strip of plastic with a
-# small window under every ball, open in the middle. Only drawn; the balls do not feel it.
+# small window under every ball, open in the middle. One and the same for nine balls and for
+# ten: nine use the point at the back, ten the two wings. Only drawn; the balls do not feel it.
 class_name RackFilm
 extends MeshInstance3D
 
@@ -43,7 +44,15 @@ func _init() -> void:
 			add_child(l)
 
 
-## Under the rack: `front` and `back` are its first and last ball (kernel metres).
+## Under a fresh rack of nine or ten; fifteen are racked without it. (rack.rs: straight behind
+## the 1 stands the 2 of nine balls, last, and the 10 of ten, in the middle.)
+func under(ids: Array, nodes: Array) -> void:
+	visible = ids.size() in [10, 11]           # with the cue ball
+	if visible:
+		lay(nodes[ids.find(1)].position, nodes[ids.find(10 if ids.has(10) else 2)].position)
+
+
+## Under the rack: `front` is its first ball, `back` one straight behind it (kernel metres).
 func lay(front: Vector3, back: Vector3) -> void:
 	position = Vector3(front.x, front.y, ABOVE)
 	rotation = Vector3(0, 0, Vector2(back.x - front.x, back.y - front.y).angle() - PI * 0.5)

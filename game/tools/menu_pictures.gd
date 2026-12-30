@@ -64,9 +64,9 @@ func _lay(id: String) -> void:
 	main._take_balls()
 	main._reset_orientation()
 	main._apply_samples(main.sim.rest_samples())
-	film.visible = not LIES.has(id) and id != "hotseat"
-	if film.visible:
-		film.lay(main.ball_nodes[main.ball_ids.find(1)].position, main.ball_nodes[main.ball_ids.find(2)].position)
+	film.under(main.ball_ids, main.ball_nodes)
+	if LIES.has(id) or id == "hotseat":
+		film.visible = false
 	if LIES.has(id):
 		var lie: Dictionary = LIES[id]
 		var s := PackedFloat64Array()
