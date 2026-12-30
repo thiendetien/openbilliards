@@ -27,7 +27,8 @@ const KNEE := 3.5               # up to here a stroke is worth what it always wa
 const DRAG_MIN := 0.15
 const DRAG_MAX := 8.0
 const DRAG_CURVE := 2.2
-# ...on the iPad mini, whose groove is ~6 cm long drawn back all the way. A shorter groove (a
+const DRAG_CURVE_PAD := 1.7     # on a tablet: since the playing cue stops at 6 m/s, 2.2 was too soft there
+# ...where the groove is 6 cm long or more, drawn back all the way. A shorter groove (a
 # phone: ~3.5 cm) eases harder, so that a short pull is still a soft shot there.
 const DRAG_TRACK_CM := 6.0
 const DRAG_CURVE_MAX := 2.0     # × DRAG_CURVE at most
@@ -178,11 +179,12 @@ func pull_speed(p: float) -> float:
 ## The ease of the pull for this groove: the iPad's own, or harder where the groove is shorter
 ## under the finger.
 func _drag_curve() -> float:
+	var curve := DRAG_CURVE_PAD if UiKit.touch and not UiKit.phone() else DRAG_CURVE
 	var dpi := DisplayServer.screen_get_dpi()
 	if dpi <= 0 or not is_inside_tree():
-		return DRAG_CURVE
+		return curve
 	var cm := _track() * get_screen_transform().get_scale().y / dpi * 2.54
-	return DRAG_CURVE * clampf(DRAG_TRACK_CM / maxf(cm, 0.1), 1.0, DRAG_CURVE_MAX)
+	return curve * clampf(DRAG_TRACK_CM / maxf(cm, 0.1), 1.0, DRAG_CURVE_MAX)
 
 
 ## Above the knee the strokes up to `top` share what is left to the hardest one, so that the
