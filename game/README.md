@@ -15,6 +15,7 @@ game/
   scripts/ai_player.gd      máy đánh (diễn cú đánh; phần tính ở crates/pool-godot/src/ai.rs)
   scripts/online.gd         đấu với bạn qua mạng (net_link.gd: đường truyền; máy chủ ở relay/)
   scripts/game_menu.gd      menu chính, cài đặt trận, tạm dừng, cài đặt
+  scripts/menu_tile.gd      ô có hình của menu; option_tile.gd: ô chỉnh một thứ bằng hai mũi tên
   scripts/game_settings.gd  lưu lựa chọn (user://settings.cfg), mức đồ họa Thấp/Vừa/Cao
 crates/pool-godot/     cầu nối Rust ↔ Godot (không sửa pool-core)
 ```
@@ -174,8 +175,8 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
-Có ba phòng. Phòng và màu nỉ chọn ở màn "Chọn bàn", bước cuối khi tạo trận (`GameMenu.choose_table`), không nằm trong
-Cài đặt; thử nhanh bằng `--hall=studio|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
+Có năm phòng. Phòng và màu nỉ chọn ngay ở trang tạo trận (`GameMenu._setup`), luyện tập và giải thì ở màn "Chọn bàn" (`GameMenu.choose_table`), không nằm trong
+Cài đặt; thử nhanh bằng `--hall=studio|hanoi|emerald|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.
 Sửa phòng nào thì chụp lại luôn cảnh mà bi soi: `godot --path . --script res://tools/hall_mirrors.gd`
 (ra `assets/halls/around_*.webp`). Dấu dùng trên nỉ và vết tay trên thành bàn vẽ bằng `python tools/wear.py`;
@@ -379,3 +380,13 @@ lúc Export:
 - Chỉ dùng được trên chip A14/M1 trở lên; máy cũ hơn (XS Max là A12) bỏ qua và tự biên dịch.
 - Nó chỉ thấy vật liệu nằm trong file, mà game tạo vật liệu bằng code, nên `assets/bake/` chứa sẵn mỗi loại một cái. Thêm
   shader mới thì chạy lại `godot --headless --path . --script res://tools/bake_materials.gd`.
+
+## Menu kiểu ô hình
+
+Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; bốn thẻ ở trên cùng (Chơi, Xưởng cơ, Thống kê, Cài đặt).
+Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi tên, bên phải là bàn thật. Chỗ đó là một lỗ thủng trên
+trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
+Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
+
+Hình trong `assets/menu/` chụp từ chính bi, cơ, phòng của game bằng `tools/menu_pictures.gd` (tên hình sau `--` để chụp
+lại vài cái), cúp vàng dựng bằng `tools/blender/trophy.py`. Chụp xong chạy `--import`.

@@ -10,6 +10,8 @@ signal over
 
 const BARS := 0.085               # height of the black bars, of the picture's
 
+const WINDOW := 3.5               # how much a window on the table shows across [m]
+
 # A take: `t` how long [s]; `eye`, `look` the way of the camera and of what it looks at
 # (world, from the middle of the cloth, the rack at z -0.65, the cue ball at +0.64);
 # `lens` fov at both ends; `focus` how far away it is sharp at both ends, none: all over;
@@ -283,6 +285,23 @@ func focus() -> float:
 		return 0.0
 	var f: Array = _now()["focus"]
 	return lerpf(f[0], f[1], smoothstep(0.35, 0.75, _at / _now()["t"]))
+
+
+## Points the camera so that what it looks at stands in the middle of a window of the screen
+## (`w`, in shares of it) and the whole table fits in that. `shape`: width over height.
+func look_through(cam: Camera3D, w: Rect2, shape: float) -> void:
+	var u := _share()
+	var eye := _eye(u)
+	var to := _along(_now()["look"], u) - eye
+	var tall := maxf(tan(deg_to_rad(lens()) * 0.5), WINDOW / (2.0 * w.size.x * shape * to.length()))
+	var mid := w.get_center() * 2.0 - Vector2.ONE
+	var d := Vector3(mid.x * tall * shape, -mid.y * tall, -1.0).normalized()      # where it must lie for the camera
+	to = to.normalized()
+	var pitch := asin(clampf(to.y / Vector2(d.y, d.z).length(), -1.0, 1.0)) - atan2(d.y, -d.z)
+	var v := Basis(Vector3.RIGHT, pitch) * d
+	cam.global_transform = Transform3D(Basis(Vector3.UP, atan2(to.x, to.z) - atan2(v.x, v.z)) * Basis(Vector3.RIGHT, pitch), eye)
+	cam.fov = rad_to_deg(atan(tall)) * 2.0
+	cam.h_offset = 0.0
 
 
 func side() -> float:

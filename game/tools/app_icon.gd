@@ -75,7 +75,7 @@ func _take(path: String, fov: float, at: Vector3, size: Vector2i, from: float, t
 ## Rounder balls with sharper paint than in play, for a close look.
 func _fine() -> void:
 	var layers: Array[Image] = []
-	for id in main.ball_ids:
+	for id in 16:
 		var vp := SubViewport.new()
 		vp.size = Vector2i(BallTextures.W, BallTextures.H) * FINE
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE

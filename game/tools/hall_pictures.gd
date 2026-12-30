@@ -114,7 +114,7 @@ func build() -> void:
 	main.lamp = lamp
 	main.ball_r = sim.ball_radius()
 	main.ball_ids = sim.ball_ids()
-	main._build_balls(await BallTextures.make(top, main.ball_ids))
+	main._build_balls(await BallTextures.make(top, PackedInt32Array(range(16))))
 	main._reset_orientation()
 	main._apply_samples(sim.rest_samples())
 	k.add_child(film)

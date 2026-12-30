@@ -19,6 +19,7 @@ const RACES := [3, 5, 7, 9]
 var in_match := false
 var _tab := "play"                # the settings page last looked at
 var _root: Control
+var _pane: Control                  # the hole in the page the table shows through
 var _back := Callable()             # what Esc / "Quay lại" does on this screen
 var _pressed := Vector2.INF         # where the finger came down beside the sheet
 
@@ -35,6 +36,7 @@ func close() -> void:
 	if _root:
 		_root.queue_free()
 		_root = null
+		_pane = null
 
 
 func back() -> void:
@@ -59,90 +61,172 @@ func home() -> void:
 	if Legal.must_ask():
 		consent()
 		return
-	close()
-	scene.emit("home")
-	_back = Callable()
-	var side := TextureRect.new()   # darkness under the words, none over the table
-	var fade := GradientTexture2D.new()
-	fade.gradient = Gradient.new()
-	fade.gradient.set_color(0, Color(UiKit.PANEL, 0.96))
-	fade.gradient.set_color(1, Color(UiKit.PANEL, 0.0))
-	fade.gradient.add_point(0.55, Color(UiKit.PANEL, 0.86))
-	side.texture = fade
-	side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	side.anchor_right = 0.52
-	side.anchor_bottom = 1.0
-	side.theme = UiKit.theme()
-	add_child(side)
-	_root = side
-	var v := UiKit.vbox(2)
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = maxf(64.0, UiKit.safe_inset().x + 16.0)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	side.add_child(v)
-	_fit.call_deferred(v)
-	v.add_child(UiKit.label("Bida Sim", 88, UiKit.IVORY, UiKit.TITLE))
-	v.add_child(_gap(14))
-	var items := [["Đấu với máy", versus], ["Đấu với bạn qua mạng", friends], ["Giải đấu", cups], ["Hai người một máy", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
-		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
-	if not GameSettings.mobile():   # phone apps do not quit themselves
-		items.append(["Thoát", func(): get_tree().quit()])
-	for i in items:
-		v.add_child(UiKit.button(i[0], i[1], 0, 52, "Big"))
-	for c: Control in v.get_children():
-		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		if c is Button:
-			c.custom_minimum_size.x = 330
-			c.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var v := _page("Bida Sim", Callable(), "home")
+	var cols := UiKit.hbox(12)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	var left := _column(cols, 1.35)
+	var right := _column(cols, 1.0)
+	var game: String = {"nine": "9 bi", "den": "đánh đền 3-6-9", "ten": "10 bi", "eight": "8 bi"}[GameSettings.read("match/game")]
+	var first := MenuTile.new("Đấu với máy", "Trình độ %s, %s, %s" % [AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1].to_lower(), game, _length()],
+		"res://assets/menu/versus.webp", versus)
+	first.big = 46
+	first.size_flags_stretch_ratio = 1.5
+	left.add_child(first)
+	var two := UiKit.hbox(12)
+	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(two)
+	var net := MenuTile.new("Đấu qua mạng", "Mời bạn bằng mã phòng", "res://assets/menu/online.webp", friends)
+	net.focus = Vector2(0.5, 0.9)
+	two.add_child(net)
+	two.add_child(MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat))
+	var won := 0
+	for i in Cup.CUPS.size():
+		won += int(Cup.wins(i) > 0)
+	var on := not Cup.current().is_empty() and not Cup.finished()
+	var cup := MenuTile.new("Giải đấu", "Tám người, thua một trận là dừng", "res://assets/menu/cup.webp", cups).paper(0.52)
+	cup.focus = Vector2(0.64, 0.5)
+	cup.big = 34
+	cup.fact = "%s: %s" % [Cup.CUPS[Cup.current()["cup"]]["name"], Cup.ROUNDS[Cup.current()["round"]].to_lower()] if on else "%d / %d cúp" % [won, Cup.CUPS.size()]
+	right.add_child(cup)
+	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
+	var drill := MenuTile.new("Luyện tập", "Đánh tự do, 9 bi một mình, bài tập tính điểm", "res://assets/menu/free.webp", practice).paper(0.52)
+	drill.focus = Vector2(0.60, 0.5)
+	drill.big = 34
+	drill.fact = "%d / %d bài tập" % [done, Practice.DRILLS.size()]
+	right.add_child(drill)
+
+
+## How long a game is, as it is set.
+static func _length() -> String:
+	return "tới %d điểm" % GameSettings.read("match/points") if GameSettings.read("match/game") == "den" else "đua %d ván" % GameSettings.read("match/race")
 
 
 func versus() -> void:
-	var v := _screen("Đấu với máy", home)
-	_choice(v, "Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))
-	_game_rows(v, versus)
-	v.add_child(_gap(6))
-	v.add_child(UiKit.primary("Chọn bàn", func():
+	_setup("Đấu với máy", home, [OptionTile.new("Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))], versus, "Vào bàn", func():
 		var level: int = GameSettings.read("match/ai_level")
-		choose_table({
+		play.emit({
 			"mode": "ai",
 			"names": [GameSettings.read("match/name1"), "Máy (%s)" % AiPlayer.NAMES[level - 1].to_lower()],
 			"ai": [0, level],
-		}.merged(chosen_game()), versus)))
+		}.merged(chosen_game())))
 
 
-## The last step before a game: which hall and which cloth, with the real thing beside it.
+## The page before a match: which game and how, `more` what else there is to set, and beside
+## it the table itself, in the hall and the cloth of the moment. `again` draws it anew: each
+## game has its own settings.
+func _setup(title: String, from: Callable, more: Array, again: Callable, go: String, act: Callable) -> void:
+	in_match = false
+	var v := _page(title, from, "", true)
+	var cols := UiKit.hbox(20)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	var left := _column(cols, 1.0)
+	var game: String = GameSettings.read("match/game")
+	var kind := OptionTile.new("Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"], ["ten", "10 bi"], ["eight", "8 bi"]], {
+		"nine": "Đánh từ bi nhỏ, bi 9 vào lỗ là thắng ván.",
+		"den": "Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.",
+		"ten": "Bi 10 vào cuối cùng là thắng. Đánh băng hay bi đẩy bi thì bấm Gọi lỗ trước.",
+		"eight": "Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8.",
+	}[game], "res://assets/menu/%s.webp" % game)
+	kind.chosen.connect(again, CONNECT_DEFERRED)       # (it is thrown away by this)
+	left.add_child(kind)
+	var tiles := []
+	if game == "den":
+		tiles.append(OptionTile.new("Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, "%d điểm" % n])))
+	else:
+		tiles.append(OptionTile.new("Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n])))
+	tiles = more + tiles if more.size() > 1 and not more[0] is OptionTile else tiles + more
+	if game == "den":
+		tiles.append(OptionTile.new("Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n])))
+		tiles.append(OptionTile.new("Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván"]]))
+	if game in ["nine", "den"]:
+		tiles.append(_rack_tile())
+	for i in range(0, tiles.size(), 2):
+		var row := UiKit.hbox(10)
+		row.custom_minimum_size.y = 104
+		left.add_child(row)
+		for c in tiles.slice(i, i + 2):
+			row.add_child(c)
+			if c is OptionTile:
+				c.chosen.connect(settings_changed.emit)
+	var right := _column(cols, 1.0)
+	_look_at_table(right)
+	var where := UiKit.hbox(10)
+	right.add_child(where)
+	var room_ := OptionTile.new("Phòng", "table/hall", ClothPicker.HALLS.keys().map(func(id): return [id, ClothPicker.HALLS[id]]), "", "", true)
+	room_.chosen.connect(settings_changed.emit)
+	where.add_child(room_)
+	var mine := range(ClothPicker.COLORS.size()).filter(ClothPicker.unlocked)
+	var cloth := OptionTile.new("Màu nỉ", "table/cloth", mine.map(func(i): return [ClothPicker.COLORS[i][0], ClothPicker.COLORS[i][1]]), "", "", true)
+	cloth.paint(mine.map(func(i): return ClothPicker.shown(i)))
+	cloth.chosen.connect(func(): cloth_picked.emit(ClothPicker.load_choice()))
+	where.add_child(cloth)
+	right.add_child(UiKit.primary(go, act))
+
+
+func _rack_tile() -> OptionTile:
+	return OptionTile.new("Xếp bi", "match/rack", [["low", "Bi 1 trên chấm"], ["high", "Bi 9 trên chấm"]])
+
+
+## A hole in the page: behind it is the real table (window()).
+func _look_at_table(v: Container) -> void:
+	var hole := Control.new()
+	hole.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hole.custom_minimum_size.y = 150
+	hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hole.draw.connect(func(): hole.draw_rect(Rect2(Vector2.ONE, hole.size - Vector2.ONE * 2.0), UiKit.LINE, false, 2.0))
+	v.add_child(hole)
+	_pane = hole
+
+
+## Where on the screen that hole is, in shares of it; no area: there is none (main.gd aims the camera).
+func window() -> Rect2:
+	if _root == null or not is_instance_valid(_pane) or not _pane.is_inside_tree():
+		return Rect2()
+	var s := get_viewport().get_visible_rect().size
+	var r := _pane.get_global_transform() * Rect2(Vector2.ZERO, _pane.size)
+	return Rect2(r.position / s, r.size / s)
+
+
+func _process(_delta: float) -> void:
+	var w := window()
+	if w.has_area():
+		var m := (_root as ColorRect).material as ShaderMaterial
+		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
+
+
+## The last step before a game that has nothing else to set: which hall, which cloth.
 func choose_table(cfg: Dictionary, from: Callable) -> void:
-	var v := _screen("Chọn bàn", from, 0.0, false)
-	scene.emit("table")
-	var cards := UiKit.hbox(8)
-	v.add_child(cards)
-	var group := ButtonGroup.new()
+	in_match = false
+	var v := _page("Chọn bàn", from, "", true)
+	var cols := UiKit.hbox(20)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	var left := _column(cols, 1.0)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	left.add_child(grid)
+	var halls := {}
 	for id: String in ClothPicker.HALLS:
-		var b := UiKit.button("", func():
+		var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
 			GameSettings.write("table/hall", id)
-			settings_changed.emit(), 118, 106)
-		b.toggle_mode = true
-		b.button_group = group
-		b.set_pressed_no_signal(GameSettings.read("table/hall") == id)
-		for st in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE if "pressed" in st else UiKit.RAISED, 4, UiKit.GOLD if "pressed" in st else Color.TRANSPARENT))
-		var pic := TextureRect.new()
-		pic.texture = load("res://assets/halls/%s.webp" % id)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		pic.position = Vector2(4, 4)
-		pic.size = Vector2(110, 64)
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(pic)
-		var l := UiKit.label(ClothPicker.HALLS[id], 18, UiKit.IVORY, UiKit.HEAD)
-		l.position = Vector2(8, 73)
-		b.add_child(l)
-		cards.add_child(b)
-	v.add_child(_gap(4))
+			for k: String in halls:
+				halls[k].chosen = k == id
+			settings_changed.emit())
+		b.big = 24
+		b.custom_minimum_size.y = 84
+		b.chosen = GameSettings.read("table/hall") == id
+		halls[id] = b
+		grid.add_child(b)
 	var cloth := _heading("")
-	v.add_child(cloth)
+	left.add_child(cloth)
 	var pick := ClothPicker.new()
-	v.add_child(pick)
+	pick.cell = Vector2(78, 50 if UiKit.touch else 44)
+	left.add_child(pick)
 	var pick_out := func(i: int):
 		pick.select(i)
 		cloth.text = "Màu nỉ: " + ClothPicker.COLORS[i][1].to_lower()
@@ -150,50 +234,62 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	pick.picked.connect(func(i):
 		pick_out.call(i)
 		cloth_picked.emit(i))
-	var locked := PackedStringArray()
-	for i in ClothPicker.COLORS.size():
-		if not ClothPicker.unlocked(i):
-			locked.append(Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"])
-	if not locked.is_empty():
-		v.add_child(UiKit.label("Màu bị khóa: thắng %s để mở" % ", ".join(locked), 17, UiKit.DIM))
-	v.add_child(_gap(10))
-	v.add_child(UiKit.primary("Vào bàn", func(): play.emit(cfg)))
+	var right := _column(cols, 1.0)
+	_look_at_table(right)
+	right.add_child(UiKit.primary("Vào bàn", func(): play.emit(cfg)))
 
 
 func hotseat() -> void:
-	var v := _screen("Hai người một máy", home)
-	var both := UiKit.hbox(12)
-	for i in 2:
-		var e := _typed("match/name%d" % (i + 1), 16)
-		e.custom_minimum_size.x = 230
-		both.add_child(e)
-	_row(v, "Hai người", both)
-	_game_rows(v, hotseat)
-	v.add_child(_gap(6))
-	v.add_child(UiKit.primary("Chọn bàn", func():
-		choose_table({"mode": "hotseat", "names": [GameSettings.read("match/name1"), GameSettings.read("match/name2")]}.merged(chosen_game()), hotseat)))
+	_setup("Hai người một máy", home, [_name_tile("Người thứ nhất", "match/name1"), _name_tile("Người thứ hai", "match/name2")], hotseat, "Vào bàn", func():
+		play.emit({"mode": "hotseat", "names": [GameSettings.read("match/name1"), GameSettings.read("match/name2")]}.merged(chosen_game())))
+
+
+func _name_tile(title: String, key: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", UiKit.box(UiKit.IVORY, 0, Color.TRANSPARENT, 16))
+	var col := UiKit.vbox(4)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(col)
+	col.add_child(UiKit.label(title, 21, UiKit.INK, UiKit.HEAD))
+	var e := _typed(key, 16)
+	e.custom_minimum_size = Vector2(0, 50 if UiKit.touch else 44)
+	e.add_theme_font_override("font", UiKit.HEAD)
+	e.add_theme_font_size_override("font_size", 24)
+	col.add_child(e)
+	return p
 
 
 ## A friend on their own device: open a room, or type the code of theirs. `error`: why it did
 ## not work a moment ago.
 func friends(error := "") -> void:
 	in_match = false
-	var v := _screen("Đấu với bạn qua mạng", home, 0.35, false)
-	var who := _typed("match/name1", 16)
-	_row(v, "Tên bạn", who)
-	var cols := UiKit.hbox(72)
+	var v := _page("Đấu qua mạng", home)
+	if error != "":
+		v.add_child(UiKit.label(error, 21, Color("ff7a66")))
+	var cols := UiKit.hbox(12)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
-	var left := UiKit.vbox(12)
-	cols.add_child(left)
-	left.add_child(_heading("Tạo phòng"))
-	left.add_child(UiKit.label("Chọn thể thức và thời gian,\nrồi đưa mã phòng cho bạn.", 20, UiKit.DIM))
-	left.add_child(_gap(4))
-	left.add_child(UiKit.primary("Tạo phòng", new_room, 360))
-	var right := UiKit.vbox(12)
-	cols.add_child(right)
-	right.add_child(_heading("Vào phòng của bạn"))
+	var left := _column(cols, 1.35)
+	var who := _name_tile("Tên bạn, người cùng phòng sẽ thấy", "match/name1")
+	who.size_flags_vertical = Control.SIZE_FILL
+	left.add_child(who)
+	var open := MenuTile.new("Tạo phòng", "Chọn thể thức và thời gian,\nrồi đưa mã phòng cho bạn.", "res://assets/menu/online.webp", new_room)
+	open.big = 46
+	open.focus = Vector2(0.5, 1.0)
+	left.add_child(open)
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UiKit.box(UiKit.RAISED, 0, Color.TRANSPARENT, 24))
+	cols.add_child(card)
+	var right := UiKit.vbox(10)
+	card.add_child(right)
+	right.add_child(UiKit.label("Vào phòng của bạn", 34, UiKit.IVORY, UiKit.TITLE))
 	var code := UiKit.label("", 52, UiKit.GOLD, UiKit.TITLE)
 	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	code.add_theme_stylebox_override("normal", UiKit.box(UiKit.WELL, 0))
 	right.add_child(code)
 	var go := UiKit.primary("Vào phòng", func(): online.emit("join", code.text))
 	var press := func(key: String):
@@ -201,26 +297,24 @@ func friends(error := "") -> void:
 		go.disabled = code.text.length() < 5
 	var pad := GridContainer.new()     # (a phone's own keyboard would cover half the screen)
 	pad.columns = 5
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(pad)
 	for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]:
-		pad.add_child(UiKit.button(key, press.bind(key), 60, 52))
-	right.add_child(UiKit.button("Xóa số cuối", press.bind("⌫"), 0, 46))
+		var k := UiKit.button(key, press.bind(key), 60, 52, "Key")
+		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		k.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pad.add_child(k)
+	right.add_child(UiKit.button("Xóa số cuối", press.bind("⌫"), 0, 46, "Key"))
 	right.add_child(go)
 	press.call("")
-	code.custom_minimum_size.y = 62
+	code.custom_minimum_size.y = 66
 	_root.set_meta("digits", press)
-	if error != "":
-		v.add_child(UiKit.label(error, 21, UiKit.RED))
 
 
 func new_room() -> void:
-	var v := _screen("Tạo phòng", friends, 0.35, false)
-	_game_rows(v, new_room)
 	GameSettings.write("online/secs", Online.wanted_secs())
-	_choice(v, "Thời gian mỗi cú", "online/secs", Online.CLOCKS)
-	_choice(v, "Thêm giờ mỗi ván", "online/exts", Online.EXTS)
-	v.add_child(_gap(4))
-	v.add_child(UiKit.primary("Mở phòng", func(): online.emit("host", "")))
+	_setup("Tạo phòng", friends, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
+		new_room, "Mở phòng", func(): online.emit("host", ""))
 
 
 ## A text field bound to a setting; empty is the default again.
@@ -269,61 +363,74 @@ func room(code: String, guest := false) -> void:
 	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
 
 
-## Only its button leaves it: a tap beside it must not close the room.
 func _room_screen(title: String) -> VBoxContainer:
 	var v := _screen(title, func():
 		online.emit("cancel", "")
 		friends(), 0.35, true, "Hủy")
-	(_root as Control).gui_input.disconnect(_beside)
 	return v
 
 
 func practice() -> void:
-	var v := _screen("Luyện tập", home, 0.35, false)
-	var alone := UiKit.hbox(32)
-	v.add_child(alone)
+	in_match = false
+	var v := _page("Luyện tập", home)
+	var top := UiKit.hbox(12)
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	top.size_flags_stretch_ratio = 4.0
+	v.add_child(top)
+	var free := MenuTile.new("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "res://assets/menu/free.webp", func(): choose_table({"mode": "practice"}, practice))
+	var solo := MenuTile.new("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "res://assets/menu/solo.webp", func(): choose_table({"mode": "solo"}, practice))
 	var rec_solo: int = GameSettings.read("solo/best")
-	alone.add_child(_line("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "", UiKit.DIM, func(): choose_table({"mode": "practice"}, practice), 480, 92))
-	alone.add_child(_line("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "%d lượt" % rec_solo if rec_solo > 0 else "",
-		UiKit.GOLD, func(): choose_table({"mode": "solo"}, practice), 480, 92))
-	_rack_row(v)
-	var aids := UiKit.hbox(48)     # (aim_marks.gd)
-	v.add_child(aids)
-	_choice(aids, "Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]])
-	_choice(aids, "Laser về lỗ", "practice/laser", [[false, "Tắt"], [true, "Bật"]])
-	v.add_child(_heading("Bài tập tính điểm"))
+	solo.fact = "Kỷ lục %d lượt" % rec_solo if rec_solo > 0 else ""
+	for b: MenuTile in [free, solo]:
+		b.big = 36
+		b.custom_minimum_size.y = 120
+		top.add_child(b)
+	var set_ := UiKit.hbox(12)        # (the two aids: aim_marks.gd)
+	v.add_child(set_)
+	for o: OptionTile in [_rack_tile(), OptionTile.new("Điểm chết trên bi", "practice/spot", [[false, "Tắt"], [true, "Bật"]]),
+			OptionTile.new("Laser về lỗ", "practice/laser", [[false, "Tắt"], [true, "Bật"]])]:
+		o.chosen.connect(settings_changed.emit)
+		set_.add_child(o)
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 32)
-	grid.add_theme_constant_override("v_separation", 0)
+	grid.columns = 4
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.size_flags_stretch_ratio = 2.0
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
 	v.add_child(grid)
 	for d in Practice.DRILLS:
 		var rec := Practice.best(d["id"])
-		grid.add_child(_line(d["name"], d["about"], "%d / %d" % [rec, Practice.top_score(d)],
-			UiKit.GOLD if rec > 0 else UiKit.DIM, func(): play.emit({"mode": "practice", "drill": d["id"]}), 480, 92))
+		var b := MenuTile.new(d["name"], d["about"], "", func(): play.emit({"mode": "practice", "drill": d["id"]})).paper(0.0)
+		b.big = 25
+		b.small = 16
+		b.note = "%d / %d" % [rec, Practice.top_score(d)]
+		b.custom_minimum_size.y = 104
+		grid.add_child(b)
 
 
 ## The cups, or straight to the one under way.
 func cups() -> void:
+	in_match = false
 	if not Cup.current().is_empty() and not Cup.finished():
 		bracket()
 		return
-	var v := _screen("Giải đấu", home, 0.35, false)
+	var v := _page("Giải đấu", home)
 	v.add_child(UiKit.label("Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.", 19, UiKit.DIM))
-	var list := UiKit.vbox(0)
-	v.add_child(list)
+	var row := UiKit.hbox(12)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(row)
 	for i in Cup.CUPS.size():
 		var c: Dictionary = Cup.CUPS[i]
-		var won := Cup.wins(i)
-		var state := "Vô địch %d lần" % won if won > 0 else ("Tham gia" if Cup.open(i) else "Thắng %s để mở" % Cup.CUPS[i - 1]["name"])
-		var b := _line(c["name"], "Đua %d ván, chung kết gặp máy %s. Thưởng %s." % [
-			c["race"], AiPlayer.NAMES[c["levels"][2] - 1].to_lower(), Cup.prizes(i)], state,
-			UiKit.GOLD if Cup.open(i) else UiKit.DIM, func():
+		var b := MenuTile.new(c["name"], "Đua %d ván\nChung kết: máy %s\nThưởng: %s" % [c["race"], AiPlayer.NAMES[c["levels"][2] - 1].to_lower(), Cup.prizes(i)],
+			"res://assets/menu/cup.webp", func():
 				Cup.enter(i)
-				bracket(), 860, 86)
+				bracket()).paper()
+		b.below = 0.56
+		b.focus = Vector2(0.64, 0.5)
+		b.tint = [Color(0.92, 0.62, 0.48), Color(0.78, 0.86, 0.98), Color(0.98, 0.94, 0.80), Color.WHITE, Color(1.12, 1.06, 0.90)][i]
+		b.fact = "Vô địch %d lần" % Cup.wins(i) if Cup.wins(i) > 0 else ("Tham gia" if Cup.open(i) else "Chưa mở")
 		b.disabled = not Cup.open(i)
-		b.modulate.a = 1.0 if Cup.open(i) else 0.5
-		list.add_child(b)
+		row.add_child(b)
 
 
 ## The draw of the cup under way, or how the last one ended.
@@ -332,10 +439,12 @@ func bracket() -> void:
 	if run.is_empty():
 		cups()
 		return
+	in_match = false
 	var cup: Dictionary = Cup.CUPS[run["cup"]]
 	var v := _screen(cup["name"], home, 0.35, false)
 	var cols := UiKit.hbox(28)
-	cols.custom_minimum_size = Vector2(960, 400)
+	cols.custom_minimum_size = Vector2(960, 340)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	for r in 3:
 		var col := UiKit.vbox(10)
@@ -407,7 +516,7 @@ func _confirmed(v: Container, text: String, act: Callable) -> void:
 
 
 func statistics() -> void:
-	var v := _screen("Thống kê", home, 0.35, false)
+	var v := _inner(_page("Bida Sim", home, "stats"))
 	v.add_child(UiKit.label("Tính các trận đấu với máy.", 19, UiKit.DIM))
 	var top := UiKit.hbox(0)
 	v.add_child(top)
@@ -419,6 +528,7 @@ func statistics() -> void:
 	]:
 		var c := UiKit.vbox(-6)
 		c.custom_minimum_size.x = 240
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.add_child(UiKit.label(f[1], 76, UiKit.GOLD if f[1] != "–" and f[1] != "0" else UiKit.DIM, UiKit.TITLE))
 		c.add_child(UiKit.label(f[0], 18))
 		top.add_child(c)
@@ -440,6 +550,7 @@ func statistics() -> void:
 		levels.append([AiPlayer.NAMES[i], "%d / %d" % [Stats.n("won_%d" % (i + 1)), Stats.n("matches_%d" % (i + 1))]])
 	for list in [["Ván và trận", games], ["Thắng theo trình độ máy", levels]]:
 		var col := UiKit.vbox(5)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cols.add_child(col)
 		col.add_child(_heading(list[0]))
 		for f in list[1]:
@@ -475,7 +586,7 @@ func pause(kind: String) -> void:
 
 
 func settings(from: Callable) -> void:
-	var v := _screen("Cài đặt", from, 0.55 if in_match else 0.35, false)
+	var v := _screen("Cài đặt", from, 0.55, false) if in_match else _inner(_page("Bida Sim", home, "settings"))
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -559,11 +670,110 @@ func workshop(from: Callable) -> void:
 
 
 # ---- pieces -------------------------------------------------------------------
-## A fresh sheet down the left side, its edge a rail of the table, with a title and
-## a way back. `narrow`: a short list of buttons.
-func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back := "Quay lại") -> VBoxContainer:
+## A page of its own, all over the screen: a name, a way back or the tabs at the top, tiles
+## under it. `tab`: which of the tabs this is. `live`: it gets a window on the table.
+func _page(title: String, back_to: Callable, tab := "", live := false, back := "Quay lại") -> VBoxContainer:
 	close()
-	scene.emit("home")
+	scene.emit("table" if live else "home")
+	_back = back_to
+	var ground := ColorRect.new()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/menu_back.gdshader")
+	m.set_shader_parameter("cover", 1.0 if live else 0.90)
+	ground.material = m
+	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ground.theme = UiKit.theme()
+	ground.resized.connect(func(): m.set_shader_parameter("size", ground.size))
+	add_child(ground)
+	_root = ground
+	var hold := MarginContainer.new()
+	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ground.add_child(hold)
+	var v := UiKit.vbox(12)
+	hold.add_child(v)
+	var head := UiKit.hbox(12)
+	v.add_child(head)
+	var l := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_constant_override("line_spacing", 0)
+	head.add_child(l)
+	if tab == "":
+		if back_to.is_valid():
+			head.add_child(_corner(back, back_to))
+	else:
+		if not GameSettings.mobile():   # phone apps do not quit themselves
+			head.add_child(_corner("Thoát", func(): get_tree().quit()))
+		var bar := UiKit.hbox(2)
+		v.add_child(bar)
+		for i in [["home", "Chơi", home], ["cues", "Xưởng cơ", workshop.bind(home)], ["stats", "Thống kê", statistics], ["settings", "Cài đặt", settings.bind(home)]]:
+			var b := UiKit.button(i[1], i[2] if i[0] != tab else Callable(), 0, 50, "TabOn" if i[0] == tab else "Tab")
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bar.add_child(b)
+	_fit_page(hold)
+	_fit_page.call_deferred(hold)
+	return v
+
+
+func _corner(text: String, act: Callable) -> Button:
+	var b := UiKit.button(text, act, 120, 46)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return b
+
+
+## The margins of a page, clear of a notch; one too large for the display is shrunk.
+func _fit_page(hold: MarginContainer) -> void:
+	if not is_instance_valid(hold) or not hold.is_inside_tree():
+		return
+	var room := hold.get_viewport_rect().size
+	var s := 1.0
+	for i in 2:
+		var side := int(maxf(56.0, UiKit.safe_inset().x + 12.0) / s)
+		hold.add_theme_constant_override("margin_left", side)
+		hold.add_theme_constant_override("margin_right", side)
+		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else 24.0) / s))
+		hold.add_theme_constant_override("margin_bottom", int(maxf(22.0, UiKit.safe_inset().y) / s))
+		var need := hold.get_combined_minimum_size()
+		s = minf(1.0, minf(room.x / need.x, room.y / need.y) * s if i == 1 and s < 1.0 else minf(room.x / need.x, room.y / need.y))
+	if s < 1.0:
+		hold.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		hold.scale = Vector2(s, s)
+		hold.size = room / s
+
+
+func _column(row: Container, ratio: float) -> VBoxContainer:
+	var v := UiKit.vbox(10)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_stretch_ratio = ratio
+	row.add_child(v)
+	return v
+
+
+## A dark card over the rest of a page, for words and numbers. `middle`: a few things in the
+## middle of it.
+func _inner(page: VBoxContainer, middle := false) -> VBoxContainer:
+	var v := UiKit.vbox()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var card := PanelContainer.new()
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.PANEL, 0.95), 0, Color.TRANSPARENT, 24))
+	if middle:
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.custom_minimum_size.x = 420
+		v.child_entered_tree.connect(func(c: Node):
+			if c is Label:
+				c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER)
+	card.add_child(v)
+	page.add_child(card)
+	return v
+
+
+## In a match a fresh sheet down the left side, its edge a rail of the table, with a title
+## and a way back; else a page. `narrow`: a short list of buttons.
+func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back := "Quay lại") -> VBoxContainer:
+	if not in_match:
+		return _inner(_page(title, back_to, "", false, back), narrow)
+	close()
 	_back = back_to
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, dim)
@@ -661,51 +871,25 @@ func _gap(h: int) -> Control:
 func _row(v: Container, title: String, c: Control) -> void:
 	var h := UiKit.hbox(14)
 	var l := UiKit.label(title, 20)
-	l.custom_minimum_size.x = 150
+	l.custom_minimum_size.x = 150 if in_match else 260
 	h.add_child(l)
 	h.add_child(c)
 	v.add_child(h)
 
 
-## Which game, how far, and how the balls are racked. `again` draws the screen anew: each game has its own rows.
-func _game_rows(v: Container, again: Callable) -> void:
-	_choice(v, "Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"], ["ten", "10 bi"], ["eight", "8 bi"]], again)
-	if GameSettings.read("match/game") == "den":
-		_choice(v, "Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, "%d điểm" % n]))
-		_choice(v, "Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n]))
-		_choice(v, "Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván, đền bi 9"]])
-	else:
-		_choice(v, "Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n]))
-	if GameSettings.read("match/game") in ["nine", "den"]:
-		_rack_row(v)
-	var about: String = {
-		"den": "Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.",
-		"ten": "Đánh từ bi nhỏ, bi 10 vào cuối cùng là thắng. Bi vào thẳng thì khỏi gọi,\nđánh băng hay bi đẩy bi thì bấm Gọi lỗ trước.",
-		"eight": "Bi trơn hoặc bi sọc, hết bi của mình rồi mới đánh bi 8. Ăn rùa vẫn tính,\nriêng bi 8 phải vào thẳng hoặc đúng lỗ đã gọi.",
-	}.get(GameSettings.read("match/game"), "")
-	if about != "":
-		v.add_child(UiKit.label(about, 18, UiKit.DIM))
-
-
-## What those rows say (MatchFlow.play_as).
+## The game as it is set (MatchFlow.play_as).
 static func chosen_game() -> Dictionary:
 	var den: bool = GameSettings.read("match/game") == "den"
 	return {"game": GameSettings.read("match/game"), "race": GameSettings.read("match/points" if den else "match/race"),
 		"nine": GameSettings.read("match/nine"), "strict": GameSettings.read("match/strict")}
 
 
-func _rack_row(v: Container) -> void:
-	_choice(v, "Xếp bi", "match/rack", [["low", "Thấp: bi 1 trên chấm"], ["high", "Cao: bi 9 trên chấm"]])
-
-
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].
-func _choice(v: Container, title: String, key: String, options: Array, then := Callable()) -> void:
+func _choice(v: Container, title: String, key: String, options: Array) -> void:
 	var track := PanelContainer.new()
 	UiKit.segments(track, options, GameSettings.read(key), func(value):
 		GameSettings.write(key, value)
-		settings_changed.emit()
-		if then.is_valid():
-			then.call(), 84)
+		settings_changed.emit(), 84)
 	_row(v, title, track)
 
 
@@ -716,7 +900,7 @@ func _slider(v: Container, title: String, key: String, lo: float, hi: float, ste
 	s.max_value = hi
 	s.step = step
 	s.value = GameSettings.read(key)
-	s.custom_minimum_size = Vector2(340, 44)
+	s.custom_minimum_size = Vector2(340 if in_match else 520, 44)
 	s.focus_mode = Control.FOCUS_NONE
 	var val := UiKit.label(fmt % (s.value * mul), 22, UiKit.IVORY, UiKit.HEAD)
 	val.custom_minimum_size.x = 56

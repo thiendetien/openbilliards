@@ -2084,6 +2084,10 @@ func _film_frame() -> void:
 	cam.global_transform = intro.view()
 	cam.fov = intro.lens()
 	cam.h_offset = -intro.side()
+	var pane := menu.window() if menu else Rect2()
+	if pane.has_area() and not intro.playing():
+		var s := get_viewport().get_visible_rect().size
+		intro.look_through(cam, pane, s.x / s.y)
 	var sharp := intro.focus()
 	if sharp > 0.0 and GameSettings.level() != "low":
 		var a := cam.attributes as CameraAttributesPractical

@@ -126,10 +126,14 @@ static func theme() -> Theme:
 	_button(t, "Primary", NineBall.new(), NineBall.new(GOLD.lightened(0.3)), NineBall.new(GOLD.darkened(0.15)), INK, INK, INK)
 	t.set_font("font", "Primary", TITLE)
 
-	# the home menu: words, no boxes
-	_kind(t, "Big", 36)
-	_button(t, "Big", box(Color.TRANSPARENT, 4, Color.TRANSPARENT, 22), box(RAISED, 4, Color.TRANSPARENT, 22),
-		box(LINE, 4, Color.TRANSPARENT, 22), IVORY, GOLD, GOLD)
+	# the tabs over the pages of the menu, and the one that is open
+	_kind(t, "Tab", 25)
+	_button(t, "Tab", box(RAISED, 0), box(LINE, 0), box(LINE, 0), IVORY, IVORY, IVORY)
+	_kind(t, "TabOn", 25)
+	_button(t, "TabOn", box(CHALK, 0), box(CHALK, 0), box(CHALK, 0), INK, INK, INK)
+	# a key to type a number with
+	_kind(t, "Key", 26)
+	_button(t, "Key", box(LINE, 4), box(Color("3d5c70"), 4), box(CHALK, 4), IVORY, IVORY, INK)
 
 	# an icon over the table (icon_button.gd)
 	_kind(t, "Tool", 18)

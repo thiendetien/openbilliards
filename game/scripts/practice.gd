@@ -27,7 +27,7 @@ const DRILLS := [
 	{"id": "ell", "name": "Chữ L", "tries": 3, "run": "order",
 		"about": "Ăn lần lượt từ bi 1. Mỗi cú phải lo chỗ đứng cho cú sau."},
 	{"id": "ghost", "name": "Đấu bóng ma", "tries": 5, "run": "ghost",
-		"about": "Phá bi, đặt bi cái tự do rồi dọn sạch bàn. Trượt một cú là bóng ma thắng ván."},
+		"about": "Phá bi, đặt bi cái tự do rồi dọn sạch bàn. Trượt là bóng ma thắng."},
 ]
 const ELL := [Vector2(-0.3, -0.1), Vector2(-0.3, 0.15), Vector2(-0.3, 0.4), Vector2(-0.3, 0.65),
 	Vector2(-0.05, 0.65), Vector2(0.2, 0.65), Vector2(0.42, 0.65)]

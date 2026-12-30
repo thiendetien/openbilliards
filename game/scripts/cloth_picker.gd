@@ -24,6 +24,8 @@ const COLORS := [
 
 const HALLS := {"studio": "The Studio", "hanoi": "Hanoi", "emerald": "Emerald Arena", "red": "Velvet Theatre", "blue": "Blue Arena"}   # pictures: assets/halls (tools/hall_pictures.gd)
 
+var cell := Vector2(90, 48)
+
 var _swatches: Array[Button] = []
 
 
@@ -39,7 +41,8 @@ func _ready() -> void:
 		if not unlocked(i):
 			b.text = "Khóa"
 			b.disabled = true
-		b.custom_minimum_size = Vector2(90, 56 if UiKit.touch else 48)
+		b.custom_minimum_size = cell
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): picked.emit(i))
@@ -50,8 +53,7 @@ func _ready() -> void:
 ## Marks the swatch in use.
 func select(index: int) -> void:
 	for i in _swatches.size():
-		var c: Color = COLORS[i][2]
-		c = Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)   # about how the lamp shows it
+		var c := shown(i)
 		if not unlocked(i):
 			c = c.darkened(0.45)
 		var box := UiKit.box(c, 4, UiKit.IVORY)
@@ -62,6 +64,12 @@ func select(index: int) -> void:
 		_swatches[i].add_theme_color_override("font_disabled_color", Color(UiKit.IVORY, 0.65))
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			_swatches[i].add_theme_stylebox_override(st, box)
+
+
+## About how the lamp shows it.
+static func shown(index: int) -> Color:
+	var c: Color = COLORS[index][2]
+	return Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)
 
 
 static func index_of(id: String) -> int:
