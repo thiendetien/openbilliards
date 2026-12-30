@@ -122,7 +122,8 @@ về đường đó: đánh như ngoài đời, và sau này chơi với ngườ
 
 Máy không có vật lý riêng: mỗi cú nó cân nhắc đều được lõi chạy thử nhiều lần, kèm sai số tay
 của cấp đó, rồi chọn cú có kết quả trung bình tốt nhất. Cấp thấp ngắm lệch hơn và không tính
-bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
+bi sau. Máy không
+tính trước cú vào lỗ qua băng (`lucky`), và mỗi băng bi cái chạm trước khi tới bi thì tay lệch thêm `rail_deg`. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo lại sau khi chỉnh:
 `cargo test --release --manifest-path crates/pool-godot/Cargo.toml ladder -- --ignored --nocapture`.
 
 ## Luyện tập

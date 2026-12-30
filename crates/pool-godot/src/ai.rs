@@ -20,6 +20,9 @@ pub struct Level {
     pub aim_deg: f64,
     pub speed: f64,
     pub tip: f64,
+    /// On top of `aim_deg` for each cushion the cue ball takes on its way to the first ball:
+    /// how a ball comes off a rail is judged by eye, not known.
+    pub rail_deg: f64,
     /// 0 pots whatever is on, 1 plays for the next ball and for safety.
     pub plan: f64,
     /// Trial shots per finalist.
@@ -27,11 +30,11 @@ pub struct Level {
 }
 
 pub const LEVELS: [Level; 5] = [
-    Level { aim_deg: 0.95, speed: 0.12, tip: 0.05, plan: 0.0, trials: 6 },
-    Level { aim_deg: 0.50, speed: 0.08, tip: 0.04, plan: 0.35, trials: 8 },
-    Level { aim_deg: 0.26, speed: 0.05, tip: 0.03, plan: 0.75, trials: 12 },
-    Level { aim_deg: 0.13, speed: 0.03, tip: 0.02, plan: 1.0, trials: 16 },
-    Level { aim_deg: 0.05, speed: 0.015, tip: 0.01, plan: 1.0, trials: 24 },
+    Level { aim_deg: 0.95, speed: 0.12, tip: 0.05, rail_deg: 3.5, plan: 0.0, trials: 6 },
+    Level { aim_deg: 0.50, speed: 0.08, tip: 0.04, rail_deg: 2.5, plan: 0.35, trials: 8 },
+    Level { aim_deg: 0.26, speed: 0.05, tip: 0.03, rail_deg: 1.7, plan: 0.75, trials: 12 },
+    Level { aim_deg: 0.13, speed: 0.03, tip: 0.02, rail_deg: 1.1, plan: 1.0, trials: 16 },
+    Level { aim_deg: 0.05, speed: 0.015, tip: 0.01, rail_deg: 0.7, plan: 1.0, trials: 24 },
 ];
 
 /// What the rules want from this shot.
@@ -106,13 +109,15 @@ impl Rng {
     }
 }
 
-/// The same shot as this hand would really deliver it.
-fn shaky(s: &ShotParams, l: &Level, rng: &mut Rng) -> ShotParams {
+/// The same shot as this hand would really deliver it. `rails`: how many cushions it takes
+/// before the first ball.
+fn shaky(s: &ShotParams, l: &Level, rails: usize, rng: &mut Rng) -> ShotParams {
     // a hard stroke is harder to keep straight
     let wild = 1.0 + (s.v0 - 3.0).max(0.0) * 0.12;
+    let aim = (l.aim_deg * wild).hypot(l.rail_deg * rails as f64);
     ShotParams {
         v0: (s.v0 * (1.0 + l.speed * rng.normal())).clamp(0.3, 9.5),
-        phi: s.phi + (l.aim_deg * wild * rng.normal()).to_radians(),
+        phi: s.phi + (aim * rng.normal()).to_radians(),
         a: s.a + l.tip * rng.normal(),
         b: s.b + l.tip * rng.normal(),
         ..*s
@@ -280,6 +285,46 @@ pub fn obvious(rec: &ShotRecord, ball: u8) -> Option<usize> {
     None
 }
 
+/// How many cushions the cue ball took on its way to the first ball.
+fn rails_first(rec: &ShotRecord) -> usize {
+    rec.events
+        .iter()
+        .take_while(|e| !matches!(e.kind, EventKind::BallBall { .. }))
+        .filter(|e| matches!(e.kind, EventKind::BallLinearCushion { ball, .. } | EventKind::BallCircularCushion { ball, .. } if ball.0 == 0))
+        .count()
+}
+
+/// `ball` was potted by way of a rail, its own or that of a ball that sent it. The search over
+/// all directions finds many of these, and nobody at a table sees them: they are luck, not a plan.
+fn lucky(rec: &ShotRecord, ball: u8) -> bool {
+    let start = balls(&rec.initial);
+    // a ball that brushes the jaws, or grazes the rail it runs along, still goes straight in
+    let straight = |b: u8, at: P| {
+        let from = start.iter().find(|s| s.0 == b).map_or(at, |s| s.1);
+        rec.initial.table.pockets.iter().any(|p| {
+            let go = sub((p.center.x, p.center.y), at);
+            len(go) < AT_THE_POCKET || (b != 0 && wrap(angle(sub(at, from)) - angle(go)).abs() < GRAZE)
+        })
+    };
+    let mut railed: Vec<u8> = Vec::new();
+    for e in &rec.events {
+        match e.kind {
+            EventKind::BallBall { b1, b2 } if railed.contains(&b1.0) || railed.contains(&b2.0) => {
+                railed.extend([b1.0, b2.0]);
+            }
+            EventKind::BallLinearCushion { ball: b, .. } | EventKind::BallCircularCushion { ball: b, .. } => {
+                let at = e.post.iter().find(|p| p.0 == b).map(|p| (p.1.pos.x, p.1.pos.y));
+                if !at.is_some_and(|at| straight(b.0, at)) {
+                    railed.push(b.0);
+                }
+            }
+            EventKind::BallPocket { ball: b, .. } if b.0 == ball => return railed.contains(&ball),
+            _ => {}
+        }
+    }
+    false
+}
+
 /// The goal once this shot is over, for whoever shoots next.
 fn after(goal: &Goal, sys: &SystemState, same_player: bool) -> Goal {
     let mut g = goal.clone();
@@ -308,7 +353,8 @@ fn worth(rec: &ShotRecord, goal: &Goal, l: &Level) -> f64 {
         && !s.potted.contains(&0)
         && !s.off
         && (s.rail || !s.potted.is_empty());
-    let counts = |b: u8| s.potted.contains(&b) && (!goal.called || obvious(rec, b).is_some());
+    let meant = |b: u8| s.potted.contains(&b) && !lucky(rec, b);
+    let counts = |b: u8| meant(b) && (!goal.called || obvious(rec, b).is_some());
     let won = goal.money_on && counts(goal.money);
     if s.potted.contains(&goal.money) && !goal.rotation && !(legal && won) {
         return 0.0;
@@ -320,7 +366,7 @@ fn worth(rec: &ShotRecord, goal: &Goal, l: &Level) -> f64 {
         return 1.0;
     }
     let rest = rest_state(rec, &rec.sampler());
-    let mine = goal.keep.iter().any(|&b| if goal.rotation { counts(b) } else { s.potted.contains(&b) });
+    let mine = goal.keep.iter().any(|&b| if goal.rotation { counts(b) } else { meant(b) });
     let p = prospect(&rest, &after(goal, &rest, mine), l.aim_deg.clamp(0.12, 0.5).to_radians());
     // a planner feels the difference, a beginner only sees "potted" and "missed"
     let p = 0.5 + (p - 0.5) * l.plan;
@@ -339,6 +385,8 @@ struct Try {
     value: f64,
     /// Which pot it belongs to; `LOOSE` for a safety or a kick.
     from: usize,
+    /// Cushions before the first ball.
+    rails: usize,
 }
 
 const LOOSE: usize = usize::MAX;
@@ -530,7 +578,7 @@ impl Thinker<'_> {
             for &(a, b) in &TIPS[..known] {
                 let Some((shot, rec)) = self.dial(pot, stroke(v0, pot.phi, a, b)) else { continue };
                 if see(&rec).potted.contains(&pot.ball.0) {
-                    out.push(Try { place: pot.place, shot, value: worth(&rec, &self.task.goal, l), from: i });
+                    out.push(Try { place: pot.place, shot, value: worth(&rec, &self.task.goal, l), from: i, rails: 0 });
                 }
             }
         }
@@ -561,7 +609,7 @@ impl Thinker<'_> {
         let tried = spread(&aims, |_, &(place, phi, v0)| {
             let shot = stroke(v0, phi, 0.0, 0.0);
             let rec = self.play(&self.table(place), &shot)?;
-            Some(Try { place, shot, value: self.rate(&rec, push), from: LOOSE })
+            Some(Try { place, shot, value: self.rate(&rec, push), from: LOOSE, rails: rails_first(&rec) })
         });
         tried.into_iter().flatten().collect()
     }
@@ -595,7 +643,7 @@ impl Thinker<'_> {
             let mut rng = Rng::new(self.task.seed.wrapping_add(i as u64 * 7919));
             let sys = self.table(t.place);
             let sum: f64 = (0..l.trials)
-                .map(|_| self.play(&sys, &shaky(&t.shot, l, &mut rng)).map_or(0.0, |rec| self.rate(&rec, push)))
+                .map(|_| self.play(&sys, &shaky(&t.shot, l, t.rails, &mut rng)).map_or(0.0, |rec| self.rate(&rec, push)))
                 .sum();
             sum / l.trials as f64
         });
@@ -614,7 +662,7 @@ impl Thinker<'_> {
         let head = bs.iter().filter(|b| b.0 != 0).min_by(|a, b| a.1 .1.total_cmp(&b.1 .1));
         let phi = head.map_or(PI / 2.0, |h| angle(sub(h.1, cue)));
         let shot = stroke(6.8 + 1.2 * self.task.level.plan, phi, 0.0, -0.05);
-        Try { place, shot, value: 0.5, from: LOOSE }
+        Try { place, shot, value: 0.5, from: LOOSE, rails: 0 }
     }
 
     fn think(&self) -> Option<Decision> {
@@ -644,7 +692,7 @@ impl Thinker<'_> {
             return None;
         }
         let best = best?;
-        let shot = self.held(&self.table(best.place), shaky(&best.shot, l, &mut rng));
+        let shot = self.held(&self.table(best.place), shaky(&best.shot, l, best.rails, &mut rng));
         Some(Decision { place: best.place, shot, push, chance })
     }
 }
