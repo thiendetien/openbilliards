@@ -13,7 +13,7 @@ from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "cues")
@@ -305,76 +305,336 @@ def ends(p, metal, kind="checks", light=IVORY, made=LACQUER, dark=(0.02, 0.02, 0
 
 
 # ---- a dragon --------------------------------------------------------------------
-class Dragon:
-    """Wound round the cue: worked out from the nearest place on its spine."""
+class Relief:
+    """Carved work: how high every place stands [mm], what it is, and how it is lit. Shapes are
+    laid one over the other, each swelling from its own edge."""
+    KINDS = ("ground", "cloud", "body", "belly", "flame", "horn", "claw", "mouth", "tongue", "eye", "pupil")
 
-    def __init__(self, y0=92, y1=560, turns=2.35, fat=8.6, swing=9.0):
-        t = np.linspace(0, 1, 2600)
-        self.x = 20 + ROUND * turns * t + swing * np.sin(t * 2 * np.pi * 3.1)
-        self.y = y0 + (y1 - y0) * (t + 0.020 * np.sin(t * 2 * np.pi * 4.3)) - 4 * np.sin(t * np.pi * 5)
+    def __init__(self):
+        self.z = np.zeros((h, w), np.float32)
+        self.kind = np.zeros((h, w), np.uint8)
+        self.edge = np.zeros((h, w), np.float32)        # the cut round a shape
+        self.tip = np.zeros((h, w), np.float32)         # how far along a lock
+
+    def lay(self, shape, kind, swell=1.0, lift=0.0, cut=0.30, tip=None, grain=None, sit=0.5):
+        """`shape`: an outline in mm. `swell`: how far in it goes on rising; `lift`: over what
+        lies there, of whose height it keeps `sit`."""
+        q = np.asarray(shape, float)
+        kx, ky = w / ROUND, h / LONG
+        pad = 6
+        x0, y0 = int(q[:, 0].min() * kx) - pad, max(0, int(q[:, 1].min() * ky) - pad)
+        x1, y1 = int(q[:, 0].max() * kx) + pad, min(h, int(q[:, 1].max() * ky) + pad)
+        if y1 - y0 < 4 or x1 - x0 < 4:
+            return
+        im = Image.new("L", ((x1 - x0) * 3, (y1 - y0) * 3))
+        ImageDraw.Draw(im).polygon([((a * kx - x0) * 3, (b * ky - y0) * 3) for a, b in q], fill=255)
+        soft = np.asarray(im.resize((x1 - x0, y1 - y0), Image.BOX)).astype(np.float32) / 255
+        on = soft > 0.5
+        if not on.any():
+            return
+        near = distance_transform_edt(on, sampling=(1 / ky, 1 / kx)).astype(np.float32)
+        t = np.clip(gaussian_filter(near, 1.1) / swell, 0, 1)
+        up = swell * 0.75 * np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))
+        rows, cols = np.arange(y0, y1)[:, None], (np.arange(x0, x1) % w)[None]
+        base = float(np.median(self.z[rows, cols][on])) * sit + lift
+        z = up + base
+        if grain is not None:
+            z = z + grain((cols + 0.5) / kx, (rows + 0.5) / ky) * t
+        far = distance_transform_edt(~on, sampling=(1 / ky, 1 / kx)).astype(np.float32)
+        old = self.z[rows, cols]
+        self.z[rows, cols] = np.where(on, z, old)
+        e = self.edge[rows, cols]
+        self.edge[rows, cols] = np.where(on, np.clip(1 - near / 0.16, 0, 1) * 0.7, np.maximum(e, np.clip(1 - far / cut, 0, 1) if cut else 0))
+        k = self.kind[rows, cols]
+        self.kind[rows, cols] = np.where(on, self.KINDS.index(kind), k)
+        if tip is not None:
+            a, b = np.asarray(tip[0], float), np.asarray(tip[1], float)
+            d = (b - a) / max(np.dot(b - a, b - a), 1e-6)
+            along = ((np.arange(x0, x1)[None] + 0.5) / kx - a[0]) * d[0] + ((rows + 0.5) / ky - a[1]) * d[1]
+            self.tip[rows, cols] = np.where(on, np.clip(along, 0, 1), self.tip[rows, cols])
+        else:
+            self.tip[rows, cols] = np.where(on, 0, self.tip[rows, cols])
+
+    def groove(self, points, r=0.22, deep=0.5):
+        """A line cut into what is there."""
+        c = curve(points)
+        q = stroke(points, [r, r * 1.2, 0.05])
+        kx, ky = w / ROUND, h / LONG
+        x0, y0 = int(q[:, 0].min() * kx) - 6, int(q[:, 1].min() * ky) - 6
+        x1, y1 = int(q[:, 0].max() * kx) + 6, int(q[:, 1].max() * ky) + 6
+        im = Image.new("L", ((x1 - x0) * 3, (y1 - y0) * 3))
+        ImageDraw.Draw(im).polygon([((a * kx - x0) * 3, (b * ky - y0) * 3) for a, b in q], fill=255)
+        m = np.asarray(im.resize((x1 - x0, y1 - y0), Image.BOX).filter(ImageFilter.GaussianBlur(0.8))).astype(np.float32) / 255
+        rows, cols = np.arange(y0, y1)[:, None] % h, (np.arange(x0, x1) % w)[None]
+        self.z[rows, cols] -= deep * m
+        self.edge[rows, cols] = np.maximum(self.edge[rows, cols], 0.75 * m)
+
+    def light(self):
+        """Lit from one side, dark where it lies deep: 0..1.5."""
+        z = gaussian_filter(self.z, 0.7, mode=("nearest", "wrap"))
+        gy, gx = np.gradient(z, LONG / h, ROUND / w)
+        n = np.sqrt(1 + gx * gx + gy * gy)
+        lamp = np.array([0.52, 0.42, 0.74])
+        d = np.clip((gx * lamp[0] + gy * lamp[1] + lamp[2]) / n, 0, 1)
+        half = lamp + np.array([0, 0, 1.0])
+        half /= np.linalg.norm(half)
+        s = np.clip((gx * half[0] + gy * half[1] + half[2]) / n, 0, 1) ** 26
+        deep = np.zeros_like(z)
+        for mm in (0.6, 1.6, 4.0):
+            deep += np.clip((gaussian_filter(self.z, (mm * h / LONG, mm * w / ROUND), mode=("nearest", "wrap")) - self.z) / (mm * 0.9), 0, 1)
+        return d, s, np.clip(1 - 0.75 * deep, 0.12, 1)
+
+
+class Dragon:
+    """Wound round the cue like one round the pillar of a temple. Its body is worked out from the
+    nearest place on its spine, the rest are shapes hung on it."""
+
+    def __init__(self, x0=21.0, y0=112.0, y1=556.0, turns=4.3, fat=9.4):
+        t = np.linspace(0, 1, 5200)
+        # straight behind the head, then round and round, and out along the cue at the tail
+        pace = np.interp(t, [0, 0.05, 0.16, 0.80, 0.93, 1.0], [0.05, 0.25, 1.0, 1.0, 0.55, 0.25])
+        pace = gaussian_filter(pace, 90, mode="nearest")
+        turn = np.cumsum(pace)
+        turn = turn / turn[-1]
+        self.x = x0 + ROUND * turns * turn + 3.2 * np.sin(t * 2 * np.pi * 8.6) * np.clip(t * 8, 0, 1)
+        self.y = y0 + (y1 - y0) * t + 5.0 * np.sin(t * 2 * np.pi * 6.4) * np.clip(t * 6, 0, 1) * np.clip((1 - t) * 5, 0, 1)
         dx, dy = np.gradient(self.x), np.gradient(self.y)
         step = np.hypot(dx, dy)
         self.s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(self.x), np.diff(self.y)))])
         self.long = self.s[-1]
-        self.nx, self.ny = -dy / step, dx / step
         self.dx, self.dy = dx / step, dy / step
+        self.nx, self.ny = -self.dy, self.dx
         self.fat = fat
         gx, gy = np.broadcast_to(X, (h, w)), np.broadcast_to(Y, (h, w))
-        lap = np.arange(-1, 2) * ROUND
-        pts = np.concatenate([np.stack([self.x % ROUND + k, self.y], 1) for k in lap])
-        dist, i = cKDTree(pts).query(np.stack([gx.ravel(), gy.ravel()], 1), distance_upper_bound=26, workers=-1)
+        pts = np.concatenate([np.stack([self.x % ROUND + k, self.y], 1) for k in np.arange(-1, 2) * ROUND])
+        dist, i = cKDTree(pts).query(np.stack([gx.ravel(), gy.ravel()], 1), distance_upper_bound=16, workers=-1)
         far = ~np.isfinite(dist)
         i[far] = 0
         px, py = pts[i, 0], pts[i, 1]
         i = i % len(t)
-        self.i = i.reshape(h, w)
-        self.at = np.where(far, 0, self.s[i]).reshape(h, w)
-        self.off = np.where(far, 99, (gx.ravel() - px) * self.nx[i] + (gy.ravel() - py) * self.ny[i]).reshape(h, w)
-        # beyond the ends the nearest place is the end itself
-        self.along = np.where(far, 99, (gx.ravel() - px) * self.dx[i] + (gy.ravel() - py) * self.dy[i]).reshape(h, w)
+        lay = lambda v, out: np.where(far, out, v).reshape(h, w).astype(np.float32)
+        self.at = lay(self.s[i], 0)
+        self.off = lay((gx.ravel() - px) * self.nx[i] + (gy.ravel() - py) * self.ny[i], 99)
+        self.along = lay((gx.ravel() - px) * self.dx[i] + (gy.ravel() - py) * self.dy[i], 99)      # (beyond the ends)
 
     def wide(self, s):
-        """Half its width there: neck, belly, a long tail."""
-        t = s / self.long
-        return self.fat * np.interp(t, [0, 0.05, 0.16, 0.34, 0.60, 0.85, 1.0], [0.62, 0.66, 0.90, 1.0, 0.74, 0.36, 0.03])
+        """Half its width there: a neck, the chest, the loins, a long tail."""
+        t = np.asarray(s) / self.long
+        return self.fat * np.interp(t, [0, 0.04, 0.10, 0.17, 0.30, 0.46, 0.56, 0.74, 0.90, 1.0], [0.66, 0.68, 0.84, 1.0, 0.92, 0.88, 0.94, 0.62, 0.30, 0.10])
 
     def frame(self, t, side=0.0):
-        """A place on it and its directions, `t` 0..1, `side` × half its width across."""
-        k = int(np.searchsorted(self.s, t * self.long))
-        k = min(k, len(self.x) - 1)
+        k = min(int(np.searchsorted(self.s, t * self.long)), len(self.x) - 1)
         q = side * self.wide(self.s[k])
         o = np.array([self.x[k] + self.nx[k] * q, self.y[k] + self.ny[k] * q])
         return o, np.array([self.dx[k], self.dy[k]]), np.array([self.nx[k], self.ny[k]])
 
-    def body(self):
-        r = self.wide(self.at)
-        return np.where(np.abs(self.along) < 0.4, r - np.abs(self.off), -9.0)
+    # the parts, onto a relief
+    def carve(self, r, clouds=7):
+        self.sky(r, clouds)
+        self.tail(r, ((-1.0, 0.72), (1.0, 0.72)))
+        self.comb(r)
+        for t, side, way in ((0.150, -1, -1), (0.590, -1, 1)):       # the far legs, behind the body
+            self.leg(r, t, side, way, 0.86)
+        self.body(r)
+        for t, side, way in ((0.205, -1, -1), (0.535, -1, 1)):
+            self.leg(r, t, side, way, 1.0, True)
+        self.tail(r, ((-0.62, 0.90), (0.62, 0.90), (0.0, 1.12)))
+        self.head(r)
 
-    def scales(self, p=3.0):
-        """0 at the rim of a scale .. 1 at its free edge, row over row."""
-        a, b = self.at / p, self.off / p
-        best = np.zeros((h, w), np.float32)
-        rim = np.zeros((h, w), np.float32)
-        done = np.zeros((h, w), bool)
-        for k in range(3):                       # the nearer the head, the more on top
-            row = np.floor(a) - 1 + k
-            c = b - 0.5 * (row % 2)
-            u = c - np.round(c)
-            v = a - row
-            q = np.hypot(u / 0.60, v / 1.30)
-            hit = (q < 1) & (v >= 0) & ~done
-            best = np.where(hit, q, best)
-            rim = np.where(hit, np.clip((1 - q) / 0.20, 0, 1), rim)
-            done |= hit
-        return best, rim
+    def body(self, r):
+        half = self.wide(self.at)
+        t = self.off / np.maximum(half, 0.2)
+        on = (np.abs(self.along) < 0.4) & (np.abs(t) < 1)
+        dome = half * 0.62 * np.sqrt(np.clip(1 - t * t, 0, 1))
+        # scales in rows, smaller where it is thin; each lies over the next one behind
+        n = 7.0                                      # across
+        size = half * 2 / n
+        run = np.interp(self.at, self.s, np.concatenate([[0], np.cumsum(np.diff(self.s) / (self.wide(self.s[1:]) * 2 / n * 0.80))]))
+        best = np.full((h, w), -1.0, np.float32)
+        for k in range(3):
+            row = np.floor(run) - 1 + k
+            c = t * n / 2 - 0.5 * (row % 2)
+            u, v = c - np.round(c), run - row
+            q = np.hypot(u / 0.58, np.clip(v, 0, None) / 1.62)
+            hit = (q < 1) & (v >= 0) & (best < 0)
+            best = np.where(hit, 1 - q, best)
+            ridge = np.where(hit, np.clip(1 - np.abs(u) / 0.10, 0, 1) * np.clip(1 - v / 1.1, 0, 1), 0) if k == 0 else np.where(hit, np.clip(1 - np.abs(u) / 0.10, 0, 1) * np.clip(1 - v / 1.1, 0, 1), ridge)
+        best = np.clip(best, 0, 1)
+        scale = size * (0.42 * np.clip(best / 0.30, 0, 1) ** 0.7 - 0.10 * best + 0.07 * ridge)
+        plate = (self.at / (size * 1.15)) % 1
+        belly = t < -0.52
+        plates = size * 0.42 * np.clip(plate / 0.80, 0, 1) ** 0.8 * np.clip((1 - plate) / 0.14, 0, 1)
+        z = dome + np.where(belly, plates, scale)
+        r.edge = np.where(on, np.maximum(np.clip(1 - (1 - np.abs(t)) * half / 0.22, 0, 1), np.clip(1 - np.abs(t + 0.52) * half / 0.20, 0, 1)), np.maximum(r.edge, np.clip(1 - (np.abs(t) - 1) * half / 0.35, 0, 1) * (np.abs(self.along) < 0.4)))
+        cutline = np.where(belly, np.clip(1 - np.minimum(plate, 1 - plate) / 0.10, 0, 1), np.clip(1 - best / 0.13, 0, 1))
+        r.edge = np.where(on, np.maximum(r.edge, 0.85 * cutline), r.edge)
+        r.z = np.where(on, z + 0.8, r.z)
+        r.kind = np.where(on, np.where(belly, 3, 2), r.kind).astype(np.uint8)
+        r.tip = np.where(on, 0.5 + 0.5 * t, r.tip)
 
-    def fins(self, step=6.5, high=0.85):
-        """The comb down its back: a flame every `step`."""
-        r = self.wide(self.at)
-        f = (self.at / step) % 1
-        t = self.at / self.long
-        tall = high * r * np.interp(t, [0, 0.06, 0.9, 1], [0, 1, 1, 0]) * np.clip(f, 0, 1) ** 1.2 * np.clip((1 - f) / 0.12, 0, 1)
-        return np.where((self.off > r - 1.0) & (np.abs(self.along) < 0.4), tall - (self.off - r), -9.0)
+    def comb(self, r):
+        """Flames down its back, the longer ones over the chest."""
+        s, k = 10.0, 0
+        while s < self.long - 8:
+            half = float(self.wide(s))
+            o, a, n = self.frame(s / self.long, 0.80)
+            tall = half * (0.98 if k % 2 else 0.74) + 0.6
+            lean = half * 1.05 + 1.2
+            r.lay(stroke([o - a * 0.5, o + n * tall * 0.50 + a * lean * 0.18, o + n * tall * 0.88 + a * lean * 0.75, o + n * tall * 0.98 + a * lean * 1.45], [half * 0.36, half * 0.30, half * 0.15, 0.04]),
+                "flame", 0.9, 0.2, tip=(o, o + n * tall + a * lean))
+            s += half * 0.62 + 0.4
+            k += 1
+
+    def lock(self, r, points, fat, kind="flame", lift=0.5):
+        """A lock of hair or of fire, with a hair's line down it."""
+        r.lay(stroke(points, [fat * 0.75, fat, fat * 0.62, 0.05]), kind, fat * 0.9, lift, tip=(points[0], points[-1]))
+        if fat > 0.75:
+            p = np.asarray(points, float)
+            r.groove(p[:-1] * 0.8 + p[1:] * 0.2, 0.10, 0.25)
+
+    def tail(self, r, locks):
+        o, a, n = self.frame(0.992)
+        m = lambda q: o + a * q[0] + n * q[1]
+        for side, long in locks:
+            pts = [(-7, side * 0.6), (1, side * 4.2), (10, side * 5.6 + 0.8), (19 * long, side * 3.0 - 1.4), (28 * long, side * 5.4 + 1.6)]
+            self.lock(r, [m(q) for q in pts], 1.9, lift=0.6)
+
+    def leg(self, r, t, side, way, size, near=False):
+        """Thigh, shank and a foot with four talons; fire streams from the joint."""
+        o, a, n = self.frame(t, 0.35 * side if near else 0.75 * side)
+        k = size * self.fat / 9.4
+        m = lambda q: o + a * q[0] * k * -way + n * side * q[1] * k
+        for q in ([(-3, 7), (-8, 8.0), (-13, 6.0), (-19, 8.6)], [(-2, 9), (-7, 11.2), (-12, 10.0), (-17, 13.0)], [(-1, 11), (-5, 14.0), (-9, 14.2), (-13, 17.5)]):
+            self.lock(r, [m(p) for p in q], 1.25 * k, lift=0.4)
+        sit = 0.85 if near else 0.5
+        foot = np.array([10.4, 15.2])
+        # the toes, a talon on each
+        for ang, long in ((-2.35, 0.80), (-0.42, 1.0), (0.18, 1.06), (0.80, 0.96)):
+            c, s = np.cos(ang + 0.45), np.sin(ang + 0.45)
+            f = lambda u, v: m(foot + np.array([c * u - s * v, s * u + c * v]) * long)
+            r.lay(stroke([f(4.8, 0.9), f(6.6, 0.7), f(8.4, -0.5), f(9.4, -2.2)], [0.85 * k, 0.80 * k, 0.45 * k, 0.04]), "claw", 0.7, 0.5)
+            r.lay(stroke([f(-0.6, 0), f(2.0, 0.9), f(4.0, 1.2), f(5.8, 0.7)], [1.35 * k, 1.15 * k, 1.25 * k, 0.75 * k]), "body", 1.0, 0.7, grain=hide)
+            r.groove([f(2.4, 0.1), f(2.6, 1.0), f(2.4, 1.9)], 0.12, 0.3)
+        r.lay(stroke([m((3.0, -4.6)), m((0.6, 0.6)), m((-1.6, 5.0)), m((-1.4, 9.2)), m((3.4, 12.0)), m((7.6, 13.6)), m((11.2, 15.6))], [2.2 * k, 4.9 * k, 4.2 * k, 2.9 * k, 2.1 * k, 1.75 * k, 1.9 * k]), "body", 2.8 * k, 0.6, grain=hide, sit=sit)
+        r.groove([m((2.2, 3.0)), m((2.6, 6.4)), m((1.0, 9.0))], 0.16, 0.45)
+        r.groove([m((3.0, 10.4)), m((5.6, 12.0)), m((8.6, 12.7))], 0.14, 0.4)
+
+    def head(self, r, size=1.30):
+        o, a, n = self.frame(0.004)
+        m = lambda q: o + a * q[0] * size + n * q[1] * size
+        M = lambda pts: [m(q) for q in pts]
+        z = size
+        lock = lambda pts, fat, kind="flame", lift=0.5: self.lock(r, M(pts), fat * z, kind, lift)
+        # the mane, from the back to the front
+        for q, fat in (([(6, 7), (13, 10.4), (21, 9.2), (29, 11.8), (36, 10.4)], 1.35), ([(6, -5), (12, -9.0), (20, -8.8), (27, -12.2), (34, -11.4)], 1.35),
+                       ([(7, 5), (15, 7.6), (23, 5.8), (31, 8.0), (39, 6.2)], 1.45), ([(7, -3), (15, -5.8), (23, -4.8), (31, -7.8), (38, -6.4)], 1.45),
+                       ([(7, 2), (16, 3.6), (24, 1.2), (33, 3.2), (42, 0.6)], 1.55), ([(7, 0), (16, -1.8), (24, -1.4), (32, -3.8), (40, -2.6)], 1.45),
+                       ([(3, -6), (8, -10.4), (15, -12.0), (20, -15.2), (26, -14.8)], 1.25), ([(-1, -7), (3, -11.8), (9, -14.2), (13, -17.4), (18, -17.6)], 1.10)):
+            lock(q, fat)
+        # far horn, near horn
+        for q, fat in (([(1, 8), (7, 11.8), (15, 12.6), (24, 15.2)], 1.05), ([(9.5, 12.0), (12, 14.6), (16, 16.4)], 0.7)):
+            r.lay(stroke(M([(x + 3.5, y + 1.2) for x, y in q]), [fat * z, fat * 0.8 * z, fat * 0.5 * z, 0.1]), "horn", 0.9, 0.3)
+        # the mouth: dark, the tongue in it, the teeth
+        r.lay(curve(M([(-23.6, 2.6), (-16, 3.4), (-7, 0.0), (-4.4, -3.0), (-10, -5.6), (-18, -6.0), (-20.6, -4.0), (-17.0, -1.2), (-23.6, 2.6)])), "mouth", 0.4, 0.0)
+        r.lay(stroke(M([(-7, -2.8), (-12, -3.0), (-17, -1.2), (-21.5, -1.8), (-25.5, 0.8), (-28.4, 0.0)]), [1.1 * z, 1.3 * z, 1.05 * z, 0.7 * z, 0.35 * z, 0.05]), "tongue", 0.9, 0.3)
+        for x, y, long in ((-17.6, 2.4, 2.4), (-15.2, 2.1, 2.1), (-12.9, 1.4, 2.0), (-10.7, 0.3, 1.8)):
+            r.lay(stroke(M([(x, y + 0.8), (x + 0.1, y - long * 0.5), (x + 0.5, y - long)]), [0.72 * z, 0.5 * z, 0.05]), "claw", 0.5, 0.6)
+        for x, y, long in ((-16.4, -5.2, 2.1), (-14.0, -5.2, 2.0), (-11.6, -4.8, 1.8), (-9.4, -4.2, 1.5)):
+            r.lay(stroke(M([(x, y - 0.8), (x + 0.1, y + long * 0.5), (x + 0.5, y + long)]), [0.68 * z, 0.48 * z, 0.05]), "claw", 0.5, 0.6)
+        # the beard under the jaw
+        for q, fat in (([(-6, -8), (-3.6, -12), (1, -14.6), (4, -18.4)], 0.95), ([(-10, -8.6), (-8.4, -12.4), (-4.2, -15.0), (-2.4, -19.0)], 1.0), ([(-14, -8.4), (-13.4, -12.2), (-9.6, -14.6), (-8.8, -18.4)], 0.95), ([(-17.6, -7.6), (-18.0, -11.0), (-15.0, -13.4), (-15.4, -16.6)], 0.85)):
+            lock(q, fat, lift=0.4)
+        # the lower jaw
+        r.lay(curve(M([(3.0, -4.0), (-3.2, -3.2), (-7.4, -4.4), (-12.4, -5.6), (-16.6, -5.4), (-19.4, -3.4), (-21.6, -3.6), (-22.2, -5.8), (-20.6, -8.0), (-16.4, -9.0), (-10.4, -9.4), (-4.4, -9.4), (1.6, -8.8), (5.0, -6.4), (3.0, -4.0)])), "body", 2.0, 0.8)
+        r.groove(M([(-19.0, -5.4), (-14.6, -7.0), (-8.6, -6.6), (-3.4, -5.6)]), 0.18, 0.5)
+        r.lay(stroke(M([(-19.6, -5.0), (-20.2, -2.2), (-19.4, 1.2)]), [1.0 * z, 0.72 * z, 0.05]), "claw", 0.7, 0.8)
+        # skull and upper jaw in one
+        r.lay(curve(M([(15, 5.6), (9, 8.0), (3, 9.4), (-3, 9.6), (-7.4, 8.4), (-10.4, 6.0), (-14.0, 5.2), (-17.6, 5.8), (-20.6, 8.0), (-23.8, 8.6), (-26.6, 6.8), (-27.0, 4.0), (-25.2, 2.0), (-22.4, 1.4),
+            (-19.0, 2.4), (-15.4, 2.4), (-11.4, 0.8), (-7.6, -1.6), (-4.6, -3.6), (-0.4, -6.2), (5.6, -7.4), (13, -5.4), (16.5, 0.0), (15, 5.6)])), "body", 4.6, 1.2, grain=hide)
+        r.lay(stroke(M([(-22.8, 2.6), (-22.6, -0.6), (-21.2, -3.6)]), [1.15 * z, 0.85 * z, 0.05]), "claw", 0.8, 0.9)
+        for q in ([(-23.0, 3.6), (-29.0, 4.0), (-32.6, 8.4), (-29.4, 13.0), (-23.0, 13.2), (-17.0, 11.4), (-12.0, 13.6)], [(-22.0, 3.0), (-26.4, -1.4), (-30.4, -5.6), (-29.4, -11.4), (-24.0, -13.6), (-19.6, -17.6), (-21.0, -21.6)]):
+            r.lay(stroke(M(q), [0.85 * z, 0.74 * z, 0.62 * z, 0.52 * z, 0.42 * z, 0.30 * z, 0.05]), "horn", 0.6, 0.8, cut=0.25)
+        # lip, nose, the folds over it
+        r.lay(stroke(M([(-25.6, 2.6), (-22.0, 2.2), (-18.6, 3.4), (-14.8, 3.2), (-10.8, 1.6), (-7.0, -0.8), (-4.4, -3.0)]), [0.7 * z, 0.95 * z, 0.85 * z, 0.85 * z, 0.8 * z, 0.7 * z, 0.3 * z]), "belly", 0.8, 0.9)
+        r.lay(stroke(M([(-19.4, 5.0), (-20.4, 7.4), (-23.2, 8.2), (-25.4, 6.4), (-24.4, 4.6), (-22.6, 5.0)]), [0.5 * z, 1.05 * z, 1.15 * z, 1.05 * z, 0.8 * z, 0.35 * z]), "body", 1.0, 1.3)
+        r.lay(oval_at(m, -22.7, 6.1, 0.95, 0.65), "mouth", 0.3, 0.1)
+        for x in (-17.6, -15.4, -13.2):
+            r.groove(M([(x + 0.3, 5.3), (x - 0.7, 4.5), (x + 0.1, 3.8)]), 0.17, 0.5)
+        # the cheek: curls, and a fin of three points behind the jaw
+        for q, fat in (([(9, 4.4), (14, 5.4), (19, 4.2), (25, 6.0)], 1.35), ([(1, -6.0), (5, -8.4), (9, -8.6), (13, -11.0)], 1.15), ([(9, 2.2), (15, 2.4), (20, 0.8), (27, 2.0)], 1.45), ([(8, -4.4), (13, -6.6), (18, -6.0), (24, -8.4)], 1.35), ([(9, -1.8), (15, -3.0), (20, -1.8), (27, -3.8)], 1.45),
+                       ([(3, -4.6), (8, -6.0), (12, -5.0), (17, -6.8)], 1.25), ([(4, 1.8), (10, 2.6), (14, 1.2), (19, 2.4)], 1.30), ([(4, -1.6), (9, -2.4), (14, -1.0), (20, -2.6)], 1.35)):
+            lock(q, fat, lift=0.9)
+        r.lay(stroke(M([(1.6, -5.0), (4.8, -2.4), (4.4, 1.6), (1.0, 3.0), (-1.6, 0.8), (-0.6, -1.8), (1.4, -1.4)]), [0.3 * z, 0.85 * z, 1.05 * z, 1.05 * z, 0.95 * z, 0.75 * z, 0.35 * z]), "body", 1.0, 1.1)
+        r.groove(M([(-3.4, -1.8), (-3.6, 0.6), (-5.4, 2.0)]), 0.17, 0.5)
+        r.groove(M([(-5.4, -0.8), (-6.0, 1.0), (-8.0, 2.2)]), 0.17, 0.5)
+        # the ear, the near horn with its branch
+        r.lay(curve(M([(3.4, 5.4), (6.0, 8.6), (11.0, 9.8), (15.4, 8.6), (11.4, 6.0), (7.4, 4.4), (3.4, 5.4)])), "body", 1.2, 1.0)
+        r.lay(stroke(M([(5.6, 6.2), (9.0, 7.6), (13.0, 8.4)]), [0.3 * z, 0.65 * z, 0.05]), "mouth", 0.3, 0.1)
+        r.lay(stroke(M([(8.4, 11.4), (11.4, 14.2), (16.4, 15.2)]), [0.95 * z, 0.7 * z, 0.06]), "horn", 0.9, 0.9)
+        r.lay(stroke(M([(0.0, 8.0), (3.6, 10.8), (9.4, 12.0), (16.0, 11.4), (22.4, 11.8), (28.4, 14.6)]), [1.7 * z, 1.45 * z, 1.25 * z, 1.0 * z, 0.7 * z, 0.06]), "horn", 1.4, 1.0)
+        for x, y in ((2.8, 10.2), (4.6, 11.0), (6.6, 11.5)):
+            r.groove(M([(x - 0.7, y + 1.3), (x + 0.2, y), (x + 0.3, y - 1.3)]), 0.14, 0.4)
+        # the eye glares from under a burning brow
+        r.lay(stroke(M([(-10.4, 3.0), (-8.0, 5.0), (-5.0, 5.6), (-2.2, 5.0), (-0.6, 3.6)]), [0.4 * z, 1.7 * z, 2.0 * z, 1.5 * z, 0.3 * z]), "mouth", 0.5, 0.5)
+        r.lay(oval_at(m, -6.1, 4.7, 1.75, 1.45), "eye", 1.4, 1.2)
+        r.lay(oval_at(m, -6.9, 4.6, 0.55, 0.80), "pupil", 0.4, 0.9)
+        r.lay(stroke(M([(-10.0, 2.8), (-7.0, 2.4), (-4.0, 2.7), (-1.4, 4.0)]), [0.3 * z, 0.70 * z, 0.75 * z, 0.3 * z]), "body", 0.8, 1.2)
+        for q, fat in (([(-4.0, 8.2), (-1.0, 11.6), (3.4, 12.6), (6.4, 15.4)], 0.95), ([(-7.0, 7.8), (-5.6, 11.4), (-1.8, 13.4), (0.6, 16.4)], 0.95), ([(-9.4, 6.6), (-10.0, 10.0), (-7.4, 12.6), (-6.6, 15.6)], 0.85)):
+            lock(q, fat, lift=0.8)
+        r.lay(stroke(M([(-12.2, 3.0), (-10.0, 5.0), (-6.6, 6.7), (-2.6, 7.6), (1.6, 7.4)]), [0.7 * z, 1.30 * z, 1.55 * z, 1.30 * z, 0.3 * z]), "body", 1.3, 1.5)
+        r.groove(M([(-10.2, 5.4), (-6.8, 7.2), (-2.6, 8.0)]), 0.13, 0.35)
+
+    def sky(self, r, seed):
+        """Clouds of curls between its coils, thin and low."""
+        g = np.random.default_rng(seed)
+        clear = distance_transform_edt(np.tile((np.abs(self.off) > self.wide(self.at) * 1.7) | (np.abs(self.along) > 14), (1, 3))[::8, ::8]) * 8 * ROUND / w
+        clear = clear[:, clear.shape[1] // 3: 2 * clear.shape[1] // 3]
+        o, a, n = self.frame(0.004)
+        taken = [(o + a * u, 24.0) for u in (-34, -12, 10, 32)]
+        for _ in range(900):
+            c = np.array([g.uniform(0, ROUND), g.uniform(14, 700)])
+            if clear[min(int(c[1] / LONG * h / 8), clear.shape[0] - 1), min(int(c[0] / ROUND * w / 8), clear.shape[1] - 1)] < 5.5:
+                continue
+            if any(np.hypot((c[0] - q[0] + ROUND / 2) % ROUND - ROUND / 2, c[1] - q[1]) < d for q, d in taken):
+                continue
+            taken.append((c, 21.0))
+            way, big, turn = g.choice([-1, 1]), g.uniform(0.70, 1.20), g.uniform(-0.35, 0.35)
+            m = lambda u, v: c + np.array([(v * np.cos(turn) + u * np.sin(turn)) * way, u * np.cos(turn) - v * np.sin(turn)]) * big
+            curls = [(0, 0, g.uniform(3.6, 4.8), 1), (g.uniform(5.6, 6.8), 1.2, g.uniform(2.4, 3.6), 1), (-g.uniform(5.0, 6.0), 1.4, g.uniform(2.0, 3.0), -1)][:g.integers(1, 4)]
+            for u, v, s, e in curls:
+                pts = [m(u + e * np.cos(q) * s * (1 - q / 9.4), v + np.sin(q) * s * (1 - q / 9.4)) for q in np.linspace(-0.6, 7.6, 15)]
+                r.lay(stroke(pts, [0.12, 0.62, 0.62, 0.5, 0.36], 5), "cloud", 0.5, 0.0, cut=0.0)
+            e = g.uniform(0.7, 1.35)
+            r.lay(stroke([m(-9 * e, -1.6), m(-2, -3.9), m(6, -2.9), m(14 * e, -4.0), m(21 * e, -2.2)], [0.08, 0.6, 0.62, 0.4, 0.05]), "cloud", 0.5, 0.0, cut=0.0)
+            if g.uniform() < 0.7:
+                r.lay(stroke([m(-3, -5.8), m(4, -5.3), m(10 * e, -6.2), m(16 * e, -5.0)], [0.06, 0.45, 0.4, 0.05]), "cloud", 0.4, 0.0, cut=0.0)
+
+
+def hide(x, y):
+    """Small scales for legs and cheeks, lying the way of the cue."""
+    b, a = x * 5 / ROUND * 12, y / 1.15                  # (as many as go round without a seam)
+    best = np.zeros(np.broadcast(x, y).shape, np.float32)
+    for k in range(3):
+        row = np.floor(a) - 1 + k
+        c = b - 0.5 * (row % 2)
+        q = np.hypot((c - np.round(c)) / 0.60, np.clip(a - row, 0, None) / 1.55)
+        best = np.where((best == 0) & (q < 1) & (a >= row), 1 - q, best)
+    return 0.26 * np.clip(best / 0.35, 0, 1) - 0.13
+
+
+def oval_at(m, x, y, a, b):
+    return [m((x + a * np.cos(q), y + b * np.sin(q))) for q in np.linspace(0, 2 * np.pi, 28, endpoint=False)]
+
+
+def stroke(points, radii, n=12):
+    """The outline of a stroke through the points, its half width going through `radii`."""
+    c = curve(points, n)
+    g = np.gradient(c, axis=0)
+    g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9
+    r = np.interp(np.linspace(0, 1, len(c)), np.linspace(0, 1, len(radii)), radii)[:, None]
+    m = np.stack([-g[:, 1], g[:, 0]], 1)
+    end = c[0] - g[0] * r[0] * 0.6              # a blunt root
+    return np.concatenate([[end], c + m * r, (c - m * r)[::-1]])
 
 
 def draw(paint):
@@ -410,65 +670,6 @@ def tapered(points, r0, r1, n=14, power=1.0):
     return np.concatenate([c + m * r, (c - m * r)[::-1]])
 
 
-# the head from the side, looking along -x, its neck coming in at (0, 0); y up is its back [mm]
-HEAD = curve([(9, 1.0), (6, 4.4), (1.5, 6.8), (-3, 8.4), (-7, 8.8), (-11, 7.2), (-14.5, 5.6), (-19, 5.8), (-22.5, 6.6), (-24.6, 4.8), (-24.2, 2.6), (-21.0, 1.6), (-16.5, 1.2),
-    (-12.0, 0.2), (-10.2, -1.4), (-12.5, -3.4), (-17.0, -4.6), (-20.4, -4.8), (-20.6, -6.6), (-16.0, -7.8), (-10.5, -7.6), (-6.0, -6.6), (-1.0, -6.2), (4, -4.6), (8, -2.0), (9, 1.0)], 8)
-MOUTH = curve([(-21.4, 1.2), (-16.5, 1.0), (-12.0, 0.0), (-10.6, -1.4), (-12.6, -3.2), (-17, -4.4), (-20.2, -4.6), (-17.6, -2.0)], 6)
-TEETH = [[(-20.8, 1.6), (-19.6, 1.5), (-20.6, -1.7)], [(-17.6, 1.3), (-16.6, 1.2), (-17.2, -0.7)], [(-14.8, 0.9), (-13.9, 0.7), (-14.4, -0.8)],
-    [(-19.8, -4.7), (-18.8, -4.6), (-19.6, -1.9)], [(-16.4, -4.4), (-15.5, -4.2), (-16.0, -2.7)]]
-TONGUE = [(-11.4, -1.9), (-15, -2.6), (-19, -1.9), (-22.5, -2.8), (-25.5, -1.6)]
-HORNS = [[(-6.5, 8.4), (-2, 12.2), (4, 13.6), (11, 12.6)], [(-4.6, 8.2), (1, 10.2), (6, 10.4), (10, 9.0)]]
-MANE = [[(-4, 6.5), (2, 9.6), (8, 8.4), (14, 10.4)], [(-3, 3.8), (5, 6.8), (10, 4.8), (16.5, 6.6)], [(-3, 0.5), (5, 2.6), (10, -0.4), (17, 1.4)],
-    [(-3, -3), (4, -2.4), (9, -5.2), (15, -4.2)], [(-5, -5.6), (1, -7.0), (6, -9.8), (12, -9.6)], [(-9, -7), (-6, -10), (-1, -12.4), (4, -13.2)]]
-BEARD = [[(-18, -7), (-18.5, -10), (-16, -12.6), (-17, -15.4)], [(-14.5, -7.4), (-14, -10.4), (-11.4, -12.4), (-12, -15)]]
-WHISKERS = [[(-23, 5.6), (-28, 9.5), (-27, 15), (-21, 17.5), (-15, 16)], [(-22, 3.4), (-29, 2.8), (-33, -2.5), (-30, -8), (-34, -12)]]
-CHEEK = [[(-9.5, 1.2), (-6.0, 1.8), (-3.6, -0.4), (-4.4, -3.6), (-7.4, -5.0)], [(-6.4, 4.6), (-2.6, 4.4), (-0.4, 1.6), (-1.0, -2.6)], [(-21, 4.0), (-17.5, 3.4), (-14.5, 3.8), (-12.6, 3.0)]]
-BROW = [(-14.8, 6.0), (-12.0, 8.6), (-8.6, 9.2), (-6.0, 8.6)]
-
-
-def head_parts(dr, size=1.0):
-    """Every part as outlines in mm on the unrolled cue."""
-    o, along, across = dr.frame(0.004)
-    if across[1] > 0:                        # its back is where the comb is (+ across)
-        pass
-    m = lambda pts: [o + along * (q[0] * size) + across * (q[1] * size) for q in pts]
-    return {
-        "head": [m(HEAD)], "mouth": [m(MOUTH)], "teeth": [m(t) for t in TEETH], "tongue": [m(tapered(TONGUE, 0.75, 0.1))],
-        "horns": [m(tapered(q, 1.35, 0.12)) for q in HORNS], "mane": [m(tapered(q, 1.7, 0.08)) for q in MANE], "beard": [m(tapered(q, 1.0, 0.06)) for q in BEARD],
-        "whiskers": [m(tapered(q, 0.50, 0.12, 20)) for q in WHISKERS], "brow": [m(tapered(BROW, 0.9, 0.25))], "cheek": [m(tapered(q, 0.34, 0.05)) for q in CHEEK],
-        "eye": [m([(-11.4 + 1.55 * np.cos(a), 5.7 + 1.0 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 24)])],
-        "pupil": [m([(-11.6 + 0.42 * np.cos(a), 5.7 + 0.92 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 16)])],
-        "nose": [m([(-22.2 + 0.9 * np.cos(a), 5.0 + 0.55 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 16)])],
-    }
-
-
-def legs(dr):
-    """Four legs: thigh and shank, a paw of four claws. Outlines of limbs, of claws, of tufts."""
-    limbs, claws, tufts = [], [], []
-    for t, side, fore in ((0.17, -1, -1), (0.25, 1, -1), (0.52, -1, 1), (0.60, 1, 1)):
-        o, a, n = dr.frame(t, 0.55 * side)
-        n = n * side
-        s = dr.fat / 8.6
-        knee = o + n * 8.5 * s + a * 5.5 * s * fore
-        paw = knee + n * 5.0 * s - a * 8.5 * s * fore
-        limbs.append(tapered([o - n * 1.0, o + n * 4.6 * s + a * 3.6 * s * fore, knee, (knee + paw) / 2 + n * 0.8 * s, paw], 3.6 * s, 1.5 * s))
-        d = (paw - knee) / np.linalg.norm(paw - knee)
-        for k in (-1.05, -0.35, 0.35, 1.15):
-            c, q = np.cos(k), np.sin(k)
-            e = np.array([d[0] * c - d[1] * q, d[0] * q + d[1] * c])
-            f = np.array([-e[1], e[0]]) * (1 if k > 0 else -1)
-            limbs.append(tapered([paw - d * 0.6, paw + e * 2.4 * s, paw + e * 4.0 * s + f * 0.5 * s], 1.05 * s, 0.75 * s))
-            claws.append(tapered([paw + e * 3.8 * s + f * 0.4 * s, paw + e * 5.6 * s + f * 0.4 * s, paw + e * 7.2 * s - f * 1.0 * s], 0.75 * s, 0.05))
-        for k in (0.0, 0.5, 1.0):
-            tufts.append(tapered([knee - n * (1.5 - k) * s, knee + a * fore * (3.0 + 2 * k) * s + n * k * 2 * s, knee + a * fore * (6.5 + 2 * k) * s + n * (k * 3 + 1.5) * s], 0.95 * s, 0.05))
-    return limbs, claws, tufts
-
-
-def tail(dr):
-    o, a, n = dr.frame(0.985)
-    return [tapered([o - a * 3, o + a * 5 + n * k * 3, o + a * 11 + n * k * 6.5, o + a * (19 - abs(k) * 4) + n * k * 5], 1.5, 0.05) for k in (-1.2, -0.6, 0.0, 0.6, 1.2)]
-
-
 def filled(shapes):
     return draw(lambda d, to: [d.polygon([tuple(q) for q in to(s)], fill=255) for s in shapes])
 
@@ -479,33 +680,9 @@ def grown(mask, mm):
     return np.clip(gaussian_filter(mask, s, mode=("nearest", "wrap")) * 5.5, 0, 1)
 
 
-def round_light(mask, mm):
-    """Shade for a flat shape as if it swelled in the middle."""
-    b = gaussian_filter(mask, mm / ROUND * w, mode=("nearest", "wrap"))
-    gy, gx = np.gradient(b)
-    k = mm / ROUND * w
-    return np.clip(1.0 + (-gx * 0.9 - gy * 0.7) * k * 2.2, 0.35, 1.7) * (0.55 + 0.55 * np.clip(b * 1.4, 0, 1))
-
-
 def ramp(t, stops):
     at = [s[0] for s in stops]
     return np.stack([np.interp(t, at, [s[1][i] for s in stops]) for i in range(3)], -1).astype(np.float32)
-
-
-def flames(seed, keep):
-    """Curls of cloud and fire in the space between."""
-    r = np.random.default_rng(seed)
-    shapes = []
-    for _ in range(40):
-        c = np.array([r.uniform(0, ROUND), r.uniform(20, 690)])
-        a, s, e = r.uniform(0, 2 * np.pi), r.uniform(3.4, 7.0), r.choice([-1, 1])
-        pts = np.array([c + np.array([np.cos(a + e * q), np.sin(a + e * q) * 1.2]) * s * (0.16 + 0.24 * q) for q in np.linspace(0, 6.2, 60)])
-        g = np.gradient(pts, axis=0)
-        g /= np.linalg.norm(g, axis=1)[:, None]
-        wide = (0.75 * np.sin(np.linspace(0.12, np.pi - 0.02, 60)) ** 1.2)[:, None] * np.array([[1.0, 1.0]])      # thin at both ends
-        m = np.stack([-g[:, 1], g[:, 0]], 1)
-        shapes.append(np.concatenate([pts + m * wide, (pts - m * wide)[::-1]]))
-    return filled(shapes) * keep
 
 
 # ---- the cues --------------------------------------------------------------------
@@ -555,84 +732,66 @@ def leather(seed, color):
     return np.clip(np.asarray(color, np.float32) * (1 + 0.55 * np.clip(n, -1.4, 1.4))[..., None], 0, 1)
 
 
-def dragon():
-    p = Butt(BLACK)
+def carved_dragon(clouds):
+    r = Relief()
     dr = Dragon()
-    body, fins = dr.body(), dr.fins()
-    limbs, claws, tufts = legs(dr)
-    head = head_parts(dr, 1.18)
-    solid = np.maximum(cover(body), filled([*head["head"], *limbs, *head["mane"]]))
-    fire = flames(3, 1 - grown(solid, 2.2))
-    p.put(fire * 0.85, ramp((Y % 60) / 60, [(0, (0.50, 0.07, 0.02)), (0.5, (0.86, 0.30, 0.03)), (1, (0.50, 0.07, 0.02))]))
-    shadow = grown(np.maximum(solid, cover(fins)), 1.0)
-    p.put(shadow * 0.9, (0.0, 0.0, 0.0))
-    hot = [(0, (0.98, 0.78, 0.30)), (0.35, (0.93, 0.42, 0.06)), (0.75, (0.66, 0.11, 0.03)), (1, (0.40, 0.04, 0.02))]
-    p.put(cover(fins), ramp(np.clip((dr.off - dr.wide(dr.at)) / (0.85 * dr.fat), 0, 1), [(0, (0.60, 0.08, 0.03)), (0.6, (0.95, 0.42, 0.06)), (1, (1.0, 0.85, 0.40))]))
-    far = filled(tail(dr))
-    p.put(far, ramp(np.clip(dr.at * 0 + 0.4, 0, 1), hot) * round_light(far, 1.2)[..., None])
-    # limbs under the body on one side, over it on the other: simply over
-    r = dr.wide(dr.at)
-    t = np.clip(dr.off / np.maximum(r, 0.2), -1, 1)
-    q, rim = dr.scales(2.9)
-    col = ramp(np.clip(0.42 + 0.42 * t + 0.22 * q, 0, 1), hot) * (0.40 + 0.75 * rim)[..., None] * (0.62 + 0.45 * np.sqrt(1 - t * t))[..., None]
-    col += (np.clip(rim - 0.6, 0, 1) * np.clip(q - 0.55, 0, 1) * 1.3)[..., None] * np.array([1.0, 0.72, 0.28])
-    belly = np.clip((-t - 0.48) / 0.05, 0, 1)
-    plate = (dr.at / 3.4) % 1
-    cream = np.array([0.98, 0.80, 0.46]) * (0.45 + 0.60 * plate * np.clip((1 - plate) / 0.12, 0, 1) + 0.12)[..., None]
-    col = col * (1 - belly[..., None]) + cream * belly[..., None]
-    p.put(cover(body), np.clip(col, 0, 1))
-    for shape, stops, mm in ((tufts, (1.0, 0.62, 0.20), 0.8), (limbs, (0.90, 0.36, 0.06), 1.3), (claws, (0.98, 0.93, 0.80), 0.5)):
-        m = filled(shape)
-        p.put(grown(m, 0.45) * 0.8, (0.02, 0.0, 0.0))
-        p.put(m, np.clip(np.array(stops) * round_light(m, mm)[..., None] * (1.0 if shape is not limbs else (0.86 + 0.22 * np.cos(X * 4.6) * np.cos(Y * 4.6))[..., None]), 0, 1))
-    paint_head(p, head)
-    # the pearl it is after
+    dr.carve(r, clouds)
+    return r, dr
+
+
+def dragon():
+    """Cut into red lacquer and gilded, like the pillars of a temple; what burns, burns."""
+    p = Butt(np.clip(np.array([0.085, 0.006, 0.006]) * (1 + 0.25 * noise(33, 6, 14))[..., None], 0, 1))
+    r, dr = carved_dragon(7)
+    d, s, deep = r.light()
+    v = np.clip((1.22 * d - 0.24) * deep, 0, 1.2)             # (what lies flat is 0.66)
+    gold = [(0, (0.10, 0.018, 0.006)), (0.30, (0.36, 0.115, 0.018)), (0.58, (0.76, 0.42, 0.085)), (0.82, (0.96, 0.70, 0.24)), (1.05, (1.0, 0.90, 0.56))]
+    pale = [(0, (0.14, 0.035, 0.010)), (0.35, (0.50, 0.24, 0.060)), (0.65, (0.92, 0.68, 0.28)), (1.05, (1.0, 0.95, 0.72))]
+    root = [(0, (0.09, 0.004, 0.004)), (0.40, (0.42, 0.030, 0.012)), (0.75, (0.80, 0.12, 0.020)), (1.05, (1.0, 0.36, 0.08))]
+    ivory = [(0, (0.20, 0.10, 0.05)), (0.45, (0.70, 0.58, 0.40)), (1.0, (1.0, 0.96, 0.86))]
+    cloud = [(0, (0.10, 0.008, 0.006)), (0.55, (0.34, 0.075, 0.018)), (1.0, (0.62, 0.24, 0.050))]
+    k = lambda name: (r.kind == Relief.KINDS.index(name)).astype(np.float32)
+    burn = np.clip(r.tip * 1.25 - 0.15, 0, 1)[..., None]
+    fire = ramp(v, root) * (1 - burn) + ramp(v, pale) * burn
+    for name, color in (("cloud", ramp(v, cloud)), ("body", ramp(v, gold)), ("belly", ramp(v, pale)), ("flame", fire), ("horn", ramp(v, pale)), ("claw", ramp(v, ivory)),
+            ("mouth", ramp(v, [(0, (0.03, 0, 0)), (1, (0.22, 0.012, 0.010))])), ("tongue", ramp(v, [(0, (0.20, 0.0, 0.0)), (0.6, (0.72, 0.06, 0.03)), (1.05, (1.0, 0.32, 0.18))])),
+            ("eye", ramp(v, [(0, (0.50, 0.30, 0.05)), (0.6, (1.0, 0.74, 0.16)), (1, (1.0, 0.96, 0.66))])), ("pupil", np.zeros((h, w, 3), np.float32) + 0.01)):
+        p.put(gaussian_filter(k(name), 0.45, mode=("nearest", "wrap")), color)
+    lit = np.isin(r.kind, [Relief.KINDS.index(q) for q in ("body", "belly", "flame", "horn", "claw")])
+    p.c += (s * deep * lit * 0.55)[..., None] * np.array([1.0, 0.86, 0.52], np.float32)
+    p.c *= (1 - 0.80 * np.clip(r.edge, 0, 1) * (r.kind != 1))[..., None]
+    # the pearl it is after, burning
     o, a, n = dr.frame(0.004)
-    c = o - a * 41 - n * 2
-    d = np.hypot(off(c[0] % ROUND), Y - c[1])
-    p.put(np.clip(np.exp(-((d - 5.0) / 3.4) ** 2) * (d > 5), 0, 1) * 0.8, (0.95, 0.40, 0.05))
-    p.put(cover(5.2 - d), pearl(90), PEARL)
+    c = o - a * 54 + n * 2
+    u, y = off(c[0] % ROUND), Y - c[1]
+    q = np.hypot(u, y)
+    p.put(np.clip(np.exp(-((q - 5.6) / 4.2) ** 2) * (q > 5.6), 0, 1) * 0.75, (0.86, 0.20, 0.02))
+    p.put(cover(6.5 - q), (0.72, 0.42, 0.10))
+    p.put(cover(5.7 - q), (0.03, 0.0, 0.0))
+    p.put(cover(5.3 - q), np.clip(pearl(90) * 0.45 + np.array([0.50, 0.47, 0.42]), 0, 1) * np.clip(1.05 - 0.5 * np.hypot(u + 1.6, y + 1.6) / 6, 0, 1)[..., None], PEARL)
     ends(p, GOLD, "lozenges", GOLD, METAL)
+    p.c = np.clip(p.c, 0, 1)
     return p, "maple", GOLD
 
 
-def paint_head(p, head):
-    parts = (("mane", (0.98, 0.52, 0.10), 0.9), ("beard", (1.0, 0.74, 0.30), 0.6), ("horns", (0.98, 0.90, 0.68), 0.8), ("head", (0.93, 0.40, 0.07), 2.2),
-        ("cheek", (0.36, 0.05, 0.01), 0.4), ("mouth", (0.30, 0.02, 0.02), 1.5), ("tongue", (0.90, 0.12, 0.10), 0.6), ("teeth", (1.0, 0.98, 0.90), 0.5), ("brow", (1.0, 0.82, 0.40), 0.6),
-        ("nose", (0.12, 0.01, 0.01), 0.5), ("eye", (1.0, 0.95, 0.55), 0.8), ("pupil", (0.02, 0.0, 0.0), 0.4), ("whiskers", (1.0, 0.80, 0.36), 0.4))
-    for name, color, mm in parts:
-        m = np.zeros((h, w), np.float32)
-        for s in head[name]:                         # one by one, so that each lock has its own dark edge
-            q = filled([s])
-            if name in ("mane", "beard", "horns", "head", "brow", "whiskers", "eye"):
-                p.put(grown(q, 0.40) * 0.85, (0.03, 0.0, 0.0))
-            p.put(q, np.clip(np.array(color) * round_light(q, mm)[..., None], 0, 1))
-
-
 def carved():
-    """The same dragon burnt into pale wood."""
+    """The same dragon cut into pale maple and smoked: dark in the depths, bare wood on top."""
     p = Butt(maple(60))
-    dr = Dragon(y0=96, y1=566, turns=1.9, fat=8.2, swing=11.0)
-    limbs, claws, tufts = legs(dr)
-    head = head_parts(dr, 1.18)
-    body = dr.body()
-    q, rim = dr.scales(3.3)
-    r = dr.wide(dr.at)
-    t = dr.off / np.maximum(r, 0.2)
-    inside = cover(body)
-    dark = inside * (1 - 0.92 * np.clip((rim - 0.45) / 0.2, 0, 1) * (t > -0.42))           # lines round pale scales
-    dark = np.where(t < -0.42, inside * (((dr.at / 3.4) % 1) < 0.30), dark)
-    dark = np.maximum(dark, inside * (1 - cover(body - 0.65)))
-    dark = np.maximum(dark, cover(dr.fins(7.0, 0.95)))
-    for group in (limbs, claws, tufts, tail(dr), head["mane"], head["beard"], head["horns"], head["whiskers"], head["head"]):
-        dark = np.maximum(dark, filled(group))
-    for group in (head["mouth"], head["eye"], head["nose"]):
-        dark *= 1 - filled(group)
-    dark = np.maximum(dark, filled([*head["teeth"], *head["tongue"], *head["pupil"]]))
-    edge = 0.75 + 0.18 * noise(65, 0.6, 1.2)
-    scorch = np.clip(gaussian_filter(dark, 1.0 / ROUND * w, mode=("nearest", "wrap")) * 1.5, 0, 1)
-    p.c *= (1 - 0.34 * scorch)[..., None]
-    p.put(dark * np.clip(edge, 0.55, 1.0), (0.105, 0.045, 0.020))
+    r, dr = carved_dragon(19)
+    d, s, deep = r.light()
+    on = gaussian_filter((r.kind > 0).astype(np.float32), 0.6, mode=("nearest", "wrap"))
+    v = np.clip((0.10 + 1.0 * d) * deep ** 1.3, 0, 1.1)
+    smoke = [(0, (0.055, 0.022, 0.010)), (0.35, (0.24, 0.105, 0.045)), (0.62, (0.60, 0.37, 0.19)), (0.90, (0.90, 0.72, 0.48)), (1.1, (1.0, 0.88, 0.66))]
+    grain = (p.c / np.array([0.86, 0.70, 0.48])).astype(np.float32)
+    low = (r.kind == 1)
+    # the ground round it burnt brown, fading out
+    near = np.clip(gaussian_filter((r.kind > 1).astype(np.float32), (4.0 * h / LONG, 4.0 * w / ROUND), mode=("nearest", "wrap")) * 1.9, 0, 1)
+    p.c = p.c * (1 - 0.80 * near[..., None] * np.array([0.72, 0.88, 0.97], np.float32))
+    p.put(on, np.clip(ramp(v, smoke) * (0.7 + 0.3 * grain), 0, 1) * np.where(low, 0.75, 1.0)[..., None])
+    dark = np.isin(r.kind, [Relief.KINDS.index(q) for q in ("mouth", "pupil")])
+    p.c *= (1 - 0.85 * gaussian_filter(dark.astype(np.float32), 0.5))[..., None]
+    p.c *= (1 - 0.88 * np.clip(r.edge, 0, 1) * (r.kind != 1))[..., None]
+    p.c = np.clip(p.c, 0, 1)
     ends(p, SILVER, "checks", (0.86, 0.72, 0.50), LACQUER, (0.10, 0.045, 0.020))
     return p, "maple", SILVER
 

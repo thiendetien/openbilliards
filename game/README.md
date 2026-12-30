@@ -360,6 +360,9 @@ và ảnh nằm ngang cho xưởng ở `assets/cues/side/`. Kênh alpha nói ch�
 python tools/cues.py            # vẽ lại tất cả, hoặc: python tools/cues.py dragon lotus carbon_shaft
 ```
 
+Hai cây rồng (`dragon`, `carved`) dùng chung một con rồng chạm nổi: `Dragon` xếp từng mảng (vảy, vây, chân, bờm, đầu)
+lên `Relief`, là bản đồ độ cao; ánh sáng và chỗ tối tính từ độ cao đó, rồi mỗi cây tô một kiểu (thếp vàng trên sơn đỏ, khắc trên gỗ phong).
+
 Thêm bộ phận: viết một hàm trong `cues.py`, thêm vào `JOBS`, rồi thêm một dòng vào `cue_parts.gd`.
 
 ## Icon và màn hình chờ
