@@ -8,6 +8,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"sound/volume": 0.8,
+	"sound/ui": true,              # buttons (ui_sound.gd)
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.4,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)

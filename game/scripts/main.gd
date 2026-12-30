@@ -599,6 +599,7 @@ func _build_hud() -> void:
 	add_child(ai)
 	online = Online.new(self)
 	add_child(online)
+	add_child(UiSound.new())
 	menu = GameMenu.new()
 	add_child(menu)
 	menu.play.connect(_play)
@@ -929,6 +930,7 @@ func _rerack() -> void:
 		practice.start(practice.drill["id"])
 		return
 	_fresh_rack()
+	UiSound.play("rack")
 	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
 	_begin_aim()
 
@@ -2019,9 +2021,9 @@ func _aim_at(screen: Vector2) -> void:
 func _play(cfg: Dictionary) -> void:
 	menu.close()
 	intro.stop()
+	_set_hall()
 	hud_layer.visible = true
 	ui.hush()
-	_set_hall()
 	cam_yaw = PI * 0.5
 	flow = null
 	_leave_practice()
@@ -2149,9 +2151,9 @@ func _film_rack() -> void:
 func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	menu.close()
 	intro.stop()
+	_set_hall()
 	hud_layer.visible = true
 	ui.hush()
-	_set_hall()
 	ui.close_dialog()
 	cam_yaw = PI * 0.5
 	flow = null
@@ -2281,6 +2283,7 @@ func _start_rack() -> void:
 	if stats:
 		stats.start_rack()
 	_fresh_rack()
+	UiSound.play("rack")
 	ui.board.show_flow(flow)
 	if flow.solo:
 		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi 9")
@@ -2426,6 +2429,7 @@ func go_on(r: Dictionary, seat: int) -> void:
 		return
 	var paid := flow.paid(r)
 	if not r["fouls"].is_empty():
+		UiSound.play("foul")
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
 		var sub := ("" if paid == "" else "Đền bi: %s. " % paid) + ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
 		if "bad-break" in r["fouls"]:
@@ -2438,6 +2442,8 @@ func go_on(r: Dictionary, seat: int) -> void:
 		ui.announce("Vào bi " + ", ".join(ids) + ("" if paid == "" else ": " + paid), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
 	else:
 		ui.announce("Lượt của %s" % next)
+	if next != who and r["fouls"].is_empty():
+		UiSound.play("chalk", 0.35)
 	var share := flow.new_groups()
 	if share != "" and r["fouls"].is_empty():
 		ui.announce(share, "%s đánh tiếp" % next if next == who else "Lượt của %s" % next, false, 3.5)
@@ -2453,6 +2459,7 @@ func _solo_next(r: Dictionary) -> void:
 		_solo_over(r["winner"] == 0, _solo_record(r["winner"] == 0))
 		return
 	if not r["fouls"].is_empty():
+		UiSound.play("foul")
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
 		var sub := "Đặt bi cái tự do, lượt %d" % flow.visits
 		if flow.fouls_of(0) == 2:
@@ -2473,7 +2480,9 @@ func _solo_record(cleared: bool) -> bool:
 	return true
 
 
-func _solo_over(cleared: bool, record: bool) -> void:
+func _solo_over(cleared: bool, record: bool, again := false) -> void:
+	if not again:
+		UiSound.play("match" if record else "win" if cleared else "lose")
 	var title := "Thua ván: 3 lỗi liên tiếp"
 	if cleared:
 		title = "Dọn bàn ngay lượt đầu" if flow.visits == 1 else "Hết ván sau %d lượt" % flow.visits
@@ -2485,7 +2494,7 @@ func _solo_over(cleared: bool, record: bool) -> void:
 		line += "\n" + Practice.NO_RECORD
 	elif best > 0:
 		line += "\nKỷ lục: %d lượt" % best
-	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]]
+	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record, true))], ["Về menu", go_home]]
 	if not cleared:
 		choices.insert(1, ["Đánh lại cú vừa rồi", undo])
 	ui.ask(title, line, choices)
@@ -2499,8 +2508,12 @@ func new_solo_rack() -> void:
 	_start_rack()
 
 
-func _rack_over(r: Dictionary) -> void:
+func _rack_over(r: Dictionary, seen := false) -> void:
 	var champion := flow.match_winner()
+	if not seen:
+		var best: int = champion if champion >= 0 else r["winner"]
+		var ours: bool = flow.ai[best] == 0 and best != flow.remote
+		UiSound.play("lose" if not ours else "win" if champion < 0 else "cup" if in_cup and Cup.finished() else "match")
 	var w: String = flow.names[champion if champion >= 0 else r["winner"]]   # (for points they can differ)
 	var how: String = MatchFlow.ENDS.get(r["by"], "")
 	if "%s" in how:
@@ -2508,7 +2521,7 @@ func _rack_over(r: Dictionary) -> void:
 	if flow.paid(r) != "":
 		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
-	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r))]
+	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r, true))]
 	if online.playing():
 		var done := flow.match_winner() >= 0
 		ui.ask("%s thắng %s" % [w, "trận" if done else "ván"], line, [["Đấu lại" if done else "Ván tiếp theo", online.ready_for_next], ["Rời phòng", go_home]])
@@ -2675,6 +2688,7 @@ func _begin_place() -> void:
 
 func _toggle_place() -> void:
 	if state == State.PLACE:
+		UiSound.play("set")
 		if flow:
 			_aim_at_ball(flow.aim_ball())
 		_begin_aim()

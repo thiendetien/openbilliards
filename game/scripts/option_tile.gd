@@ -84,6 +84,7 @@ func paint(colors: Array) -> void:
 
 func _plain(act: Callable) -> Button:
 	var b := UiKit.button("", act, 0, 44)
+	b.set_meta("sfx", "step")
 	b.custom_minimum_size.y = 50 if UiKit.touch else 44
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		b.add_theme_stylebox_override(st, Slant.Box.new(UiKit.WELL if st == "normal" else UiKit.RAISED, UiKit.WELL, Slant.BLUE, 0.0, 2).even())

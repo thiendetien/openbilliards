@@ -80,6 +80,7 @@ func _process(delta: float) -> void:
 			if _t > 0.9:
 				main.sim.place_ball(0, to.x, to.y)
 				main._apply_samples(main.sim.rest_samples())
+				UiSound.play("set")
 				_go(Step.TURN)
 		Step.TURN:
 			main.phi = lerp_angle(_phi0, _shot[4], smoothstep(0.0, 0.9, _t))

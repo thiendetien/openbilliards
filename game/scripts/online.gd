@@ -351,6 +351,8 @@ func _run_clock(delta: float) -> void:
 			ready_for_next()
 	if main.flow.clock != shown:
 		main.flow.clock = shown
+		if shown > 0 and shown <= 5 and my_turn():
+			UiSound.play("tick")
 		main.ui.board.queue_redraw()
 
 

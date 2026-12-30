@@ -642,6 +642,7 @@ func settings(from: Callable) -> void:
 			_choice(v, "Cảnh quay mở đầu", "video/intro", [[true, "Bật"], [false, "Tắt"]])
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
+			_choice(v, "Tiếng menu", "sound/ui", [[true, "Bật"], [false, "Tắt"]])
 		"about":
 			for p in [["privacy", "Chính sách quyền riêng tư", "Game lưu gì và không lưu gì"], ["terms", "Điều khoản sử dụng", "Bạn được làm gì với game"]]:
 				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))

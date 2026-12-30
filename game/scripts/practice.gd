@@ -279,6 +279,8 @@ func _end_try(gain: int, text: String) -> void:
 	attempt += 1
 	main.state = main.State.WAIT
 	main.ui.announce(text, "", gain == 0 and not text.ends_with("!"), 1.4)
+	if gain > 0:
+		UiSound.play("good")
 	_show_score()
 	var turn := _turn
 	await get_tree().create_timer(1.5).timeout
@@ -292,6 +294,7 @@ func _end_try(gain: int, text: String) -> void:
 	var record: bool = points > old and not main.helped
 	if record:
 		GameSettings.write("drill/" + id, points)
+		UiSound.play("win")
 	main.ui.ask("%s: %d / %d" % [drill["name"], points, top_score(drill)],
 		"Kỷ lục mới!" if record else NO_RECORD if main.helped else "Kỷ lục: %d" % old, [
 		["Làm lại", start.bind(id)],

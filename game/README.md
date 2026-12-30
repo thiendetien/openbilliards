@@ -178,6 +178,12 @@ blender -b --python game/tools/blender/trophy.py -- marks out
 
 Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Sao chỉ nói cây cơ đẹp và hiếm cỡ nào, không làm cú đánh mạnh hay chuẩn hơn.
 
+## Tiếng ngoài tiếng bi
+
+`scripts/ui_sound.gd` tự nghe mọi nút trong game (loại nút quyết định tiếng; meta `sfx` để đổi, "" để tắt) và có
+`UiSound.play("foul")` cho chuyện trên bàn: lơ, phạm lỗi, xếp bi, đặt bi, thắng, thua, vô địch, 5 giây cuối khi chơi mạng.
+Tiếng nút tắt được ở Cài đặt, "Tiếng menu". Các đoạn tiếng làm bằng `python game/tools/ui_sfx.py`.
+
 ## Xếp bi
 
 Chọn ở màn Đấu với máy và Hai người chơi (`match/rack`): thấp là bi 1 trên chấm, cao là bi 9 trên chấm.

@@ -225,6 +225,7 @@ func _show(slot: String) -> void:
 	for o in all if slot == "cue" else all.filter(own) + all.filter(func(o): return not own.call(o)):
 		var b := UiKit.button("", _pick.bind(slot, o["id"]), 268 if slot == "cue" else (150 if slot in ["tip", "ring", "weight"] else 212), 112)
 		b.toggle_mode = true
+		b.set_meta("sfx", "step" if own.call(o) else "no")
 		b.button_group = group
 		b.set_pressed_no_signal(o["id"] == now)
 		for st in ["pressed", "hover_pressed"]:
@@ -261,9 +262,9 @@ func _tell(trying := {}) -> void:
 		var p := CueParts.part(_slot, build[_slot])
 		_name.text = p["name"]
 		_about.text = p.get("about", "Chỉ đổi hình thức")
-	var s := CueParts.strengths(build)
 	_grade = CueParts.stars_of(CueParts.cue_of(build)) if _slot == "cue" else 0
 	_stars.queue_redraw()
+	var s := CueParts.strengths(build)
 	for i in s.size():
 		_bars[i].title = s[i][0]
 		_bars[i].now = clampf(s[i][1], 0.0, 1.0)
@@ -309,8 +310,8 @@ func _draw_part(b: Button, slot: String, o: Dictionary, pictures: Array) -> void
 			b.draw_polyline(dome, c.lightened(0.25), 1.5, true)
 		"weight":
 			b.draw_multiline_string(UiKit.BODY, Vector2(14, 60), o["about"], HORIZONTAL_ALIGNMENT_LEFT, w, 17, 2, UiKit.DIM)
-	if not own:
 	if slot == "cue":
 		UiKit.stars(b, Vector2(21, 100), o["stars"], 5.5)
+	if not own:
 		b.draw_string(UiKit.BODY, Vector2(164 if slot == "cue" else 14, 105), ("" if slot == "cue" else "Thắng ") + Cup.CUPS[Cup.giving("cue", o["id"])]["name"],
 			HORIZONTAL_ALIGNMENT_RIGHT if slot == "cue" else HORIZONTAL_ALIGNMENT_LEFT, w - 150.0 if slot == "cue" else w, 15, UiKit.IVORY)
