@@ -173,47 +173,83 @@ def desks():
 
 
 def armchair(b, x, y, a):
-    """A tub chair of stitched channels on a brass frame, looking along `a`."""
+    """A tub chair looking along `a`: one thick padded band runs up from the end of an arm,
+    round the back and out to the other; stitched channels in the back, a flat cushion, a
+    brass sled under it."""
     r = Matrix.Rotation(a, 3, "Z")
-    at = lambda px, py, z: V(x, y, z) + r @ V(px, py)
-    flutes, per = 15, 6
-    n = flutes * per
-    BEND = 0.70                                      # the arms run straight on from here
-    rings, deep = [], []
-    for i in range(n + 1):
-        t = -1 + 2 * i / n
-        k = abs(math.sin(math.pi * i / per))         # 0 in a seam, 1 in the middle of a channel
-        th = math.pi + max(-BEND, min(BEND, t)) * 1.95
-        run = max(0.0, abs(t) - BEND) * 1.25
-        high = 0.80 - 0.17 * max(0.0, min(1.0, (abs(t) - 0.30) / 0.45)) ** 1.3
+    BIG = 1.08
+    at = lambda px, py, z: V(x, y, z * BIG) + r @ V(px * BIG, py * BIG)
+    R, THICK, LOW, CX, FRONT = 0.345, 0.145, 0.150, -0.03, 0.37     # the middle of the band; its foot; where the back begins to turn
+    ARM, ARC = FRONT - CX, math.pi * R
+    CHANNELS, PER, ROUND = 11, 8, 0.060
+    ends = [0.0, 0.004, 0.014, 0.030, 0.046, ROUND]
+    arm = [ROUND + (ARM - ROUND) * i / 5 for i in range(1, 5)]
+    way = ends + arm + [ARM + ARC * i / (CHANNELS * PER) for i in range(CHANNELS * PER + 1)]
+    way += [2 * ARM + ARC - s for s in (ends + arm)[::-1]]
+    smooth = lambda k: (lambda c: c * c * (3 - 2 * c))(max(0.0, min(1.0, k)))
+    rings = []
+    for s in way:
+        back = min(s, 2 * ARM + ARC - s)                    # from the nearer end
+        if s < ARM:
+            c, n = V(FRONT - s, R), V(0, -1)
+        elif s > ARM + ARC:
+            c, n = V(FRONT - (2 * ARM + ARC - s), -R), V(0, 1)
+        else:
+            th = math.pi / 2 + (s - ARM) / R
+            c, n = V(CX + math.cos(th) * R, math.sin(th) * R), V(-math.cos(th), -math.sin(th))
+        end = math.sqrt(max(0.0, 1 - (1 - min(1.0, back / ROUND)) ** 2))      # the arms end round
+        half = THICK / 2 * (0.42 + 0.58 * end)
+        high = 0.585 + 0.205 * smooth((back - 0.26) / 0.40) - 0.035 * (1 - end)
+        groove = 0.0
+        if ARM <= s <= ARM + ARC:
+            groove = 0.024 * (1 - abs(math.sin(math.pi * (s - ARM) / ARC * CHANNELS)) ** 0.55)
+        side = [LOW + (high - half - LOW) * i / 5 for i in range(6)]
         ring = []
-        for q, h in [(0.300, 0.30), (0.300 - 0.022 * k, 0.45), (0.302 - 0.026 * k, 0.86), (0.318 - 0.016 * k, 0.965), (0.355, 1.0 + 0.012 * k), (0.392, 0.965), (0.408, 0.88), (0.402, 0.40), (0.380, 0.24)]:
-            ring.append(at(math.cos(th) * q + run, math.sin(th) * q * 1.08, high * h))
+        for u, z in [(1, z) for z in side] + [(math.cos(q), high - half + half * math.sin(q)) for q in (math.pi * i / 8 for i in range(1, 8))] + [(-1, z) for z in side[::-1]]:
+            lean = 0.035 * smooth((z - 0.35) / 0.45) * smooth((back - 0.30) / 0.35)      # the back leans out a little
+            cut = groove * max(0.0, min(1.0, u + 0.55)) if z > 0.3 else 0.0
+            p = c + n * (u * half - cut - lean)
+            ring.append(at(p.x, p.y, z - (groove * 0.35 if abs(u) < 0.75 and z > 0.5 else 0.0)))
         rings.append(ring)
-        deep.append(i % per == 0)
     m = len(rings[0])
-    for i in range(n):
+    for p, q in zip(rings, rings[1:]):
         for k in range(m):
-            mat = "seam" if 0 < k < 4 and (deep[i] or deep[i + 1]) else "leather"
-            b.face([rings[i][k], rings[i][(k + 1) % m], rings[i + 1][(k + 1) % m], rings[i + 1][k]], mat, smooth=True)
-    b.face(rings[0][::-1], "leather")
-    b.face(rings[-1], "leather")
-    k = 28                                           # the cushion
-    sq = lambda c: math.copysign(abs(c) ** 0.6, c)
-    outline = lambda q, z: [at(0.06 + q * 0.335 * sq(math.cos(TAU * i / k)), q * 0.305 * sq(math.sin(TAU * i / k)), z) for i in range(k)]
-    prev = outline(0.96, 0.20)
-    for q, z in ((1.0, 0.24), (1.0, 0.38), (0.975, 0.415), (0.90, 0.435), (0.5, 0.452)):
-        cur = outline(q, z)
-        for i in range(k):
-            b.face([prev[i], prev[(i + 1) % k], cur[(i + 1) % k], cur[i]], "leather", smooth=True)
+            b.face([p[k], p[(k + 1) % m], q[(k + 1) % m], q[k]], "leather", smooth=True)
+    for k in range(m // 2):                                 # the two ends, from side to side
+        for p in (rings[0], rings[-1]):
+            quad = [p[k], p[k + 1], p[m - 2 - k], p[m - 1 - k]] if k + 1 < m // 2 else [p[k], p[k + 1], p[k + 2]]
+            b.face(quad[::-1] if p is rings[0] else quad, "leather", smooth=True)
+
+    hx, hy, mx = 0.345, R - THICK / 2 + 0.012, 0.040         # the seat: a box and a cushion with round corners
+    def outline(inset, z, corner=0.055):
+        out = []
+        for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            c = max(0.012, corner - inset * 0.5)
+            for j in range(6):
+                q = TAU / 4 * (i + j / 5)
+                out.append((mx + sx * (hx - inset - c) + c * math.cos(q), sy * (hy - inset - c) + c * math.sin(q), z))
+            e = ((-1, 1), (-1, -1), (1, -1), (1, 1))[i]       # the straight run to the next corner, in pieces
+            p, d = out[-1], (mx + e[0] * (hx - inset - c), e[1] * (hy - inset - c))
+            stop = (d[0] + c * math.cos(TAU / 4 * (i + 1)), d[1] + c * math.sin(TAU / 4 * (i + 1)))
+            out += [(p[0] + (stop[0] - p[0]) * j / 5, p[1] + (stop[1] - p[1]) * j / 5, z) for j in range(1, 5)]
+        return [at(*p) for p in out]
+    layers = [(0.012, LOW), (0.004, LOW + 0.012), (0.004, 0.262), (0.014, 0.274), (0.014, 0.280), (0.002, 0.292), (0.0, 0.310), (0.0, 0.382), (0.005, 0.402), (0.017, 0.417), (0.040, 0.425), (0.100, 0.430), (0.180, 0.433)]
+    prev = outline(*layers[0])
+    b.face(prev[::-1], "leather")
+    for inset, z in layers[1:]:
+        cur = outline(inset, z)
+        for i in range(len(cur)):
+            j = (i + 1) % len(cur)
+            b.face([prev[i], prev[j], cur[j], cur[i]], "seam" if z in (0.274, 0.280) else "leather", smooth=True)
         prev = cur
     b.face(prev, "leather", smooth=True)
-    feet = [(-0.30, -0.33), (0.36, -0.36), (0.36, 0.36), (-0.30, 0.33)]
-    for i in range(4):
-        p, q = feet[i], feet[(i + 1) % 4]
-        for z in (0.012, 0.215):
-            b.tube(at(*p, z), at(*q, z), 0.012, "brass", 6, 0.3)
-        b.tube(at(*p, 0.0), at(*p, 0.40 if p[0] > 0 else 0.215), 0.012, "brass", 6)
+
+    for e in (-1, 1):                                       # the sled: a flat loop on either side, two bars across
+        loop = [(-0.27, e * 0.27, LOW - 0.006), (0.33, e * 0.33, LOW - 0.006), (0.33, e * 0.33, 0.010), (-0.27, e * 0.27, 0.010)]
+        for p, q in zip(loop, loop[1:] + loop[:1]):
+            b.tube(at(*p), at(*q), 0.011, "brass", 8, 0.15)
+    for px, w in ((-0.27, 0.27), (0.33, 0.33)):
+        b.tube(at(px, -w, LOW - 0.006), at(px, w, LOW - 0.006), 0.011, "brass", 8, 0.15)
 
 
 def side_table(b, x, y, a):
@@ -472,6 +508,8 @@ CAMERAS = {
     "wide": ((0.0, -9.6, 4.6), (0.0, 0.9, 0.55), 25),
     "eye": ((0.0, -4.0, 1.60), (0, 3.0, 0.85), 24),
     "chair": ((0.6, 2.4, 1.25), (3.0, 5.2, 0.70), 32),
+    "front": ((1.75, 3.35, 1.05), (2.62, 4.98, 0.42), 27),
+    "beside": ((1.2, 5.0, 1.00), (2.75, 4.95, 0.42), 25),
     "cam": ((1.5, -2.2, 1.45), (3.5, -5.0, 1.10), 30),
 }
 args = sys.argv[sys.argv.index("--") + 1:]
