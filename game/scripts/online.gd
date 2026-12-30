@@ -9,7 +9,7 @@
 # apart. `n` counts these states: after a break in the line the higher one is right.
 # Friends trust each other: a game for points would need a referee nobody can tamper with.
 #
-#   hello  who I am, what I play with; the host also says how far the race goes
+#   hello  who I am, what I play with; the host also says which game it is
 #   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
 #   shot   the stroke, and the table it starts from if that is not the one of the last state.
 #          `again`: said once more after a break in the line, for whoever has missed it
@@ -21,7 +21,7 @@
 class_name Online
 extends Node
 
-const VERSION := 5             # of these messages: both sides must have the same
+const VERSION := 6             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -53,7 +53,6 @@ var _path := ""
 var _seat := 0
 var _code := ""
 var _key := ""
-var _race := 5
 var _secs := 0                 # for each shot; 0: no clock
 var _left := 0.0               # of it, for whoever is shooting (or has to choose)
 var _asleep := [false, false]  # their clock ran out the last time
@@ -146,7 +145,7 @@ func _say(what: Dictionary) -> void:
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_say({"t": "hello", "again": again, "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"build": CueParts.chosen(), "race": GameSettings.read("match/race"), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
+		"build": CueParts.chosen(), "game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
@@ -158,8 +157,9 @@ func _meet(m: Dictionary) -> void:
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = "Đối thủ"
-	var rules: Dictionary = m if _seat == 1 else {"race": GameSettings.read("match/race"), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
-	_race = clampi(int(_num(rules, "race")), 1, 25)
+	var rules: Dictionary = m if _seat == 1 else {"game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
+	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
+	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true}
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
 	_exts = clampi(int(_num(rules, "exts")), 0, 5)
 	_n = 0
@@ -171,7 +171,7 @@ func _meet(m: Dictionary) -> void:
 	_struck = {}
 	_owe = false
 	phase = Phase.PLAY
-	main.start_online([mine, friend] if _seat == 0 else [friend, mine], _race, 1 - _seat)
+	main.start_online([mine, friend] if _seat == 0 else [friend, mine], game, 1 - _seat)
 	if _seat == 0:
 		main.flow.breaker = randi() % 2
 		_deal()
@@ -553,5 +553,6 @@ static func _result(v: Variant) -> Dictionary:
 		"ask": r.get("ask") == true,
 		"winner": clampi(int(_num(r, "winner")), -1, 1) if r.has("winner") else -1,
 		"by": str(r.get("by", "")),
+		"points": [clampi(int(balls.call("points")[0]), 0, 20), clampi(int(balls.call("points")[1]), 0, 20)] if balls.call("points").size() == 2 else [0, 0],
 		"rack": r.get("rack") == true,
 	}

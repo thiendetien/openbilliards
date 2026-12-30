@@ -1997,7 +1997,7 @@ func _play(cfg: Dictionary) -> void:
 	flow = MatchFlow.new(sim)
 	in_cup = cfg["mode"] == "cup"
 	flow.solo = cfg["mode"] == "solo"
-	flow.race = cfg.get("race", 0)
+	flow.play_as(cfg)
 	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
@@ -2012,7 +2012,7 @@ func _play(cfg: Dictionary) -> void:
 		hud_layer.visible = true
 		_start_rack()
 	var who := "Chơi một mình" if flow.solo else "%s – %s" % [flow.names[0], flow.names[1]]
-	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", đua %d ván" % flow.race), who)
+	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", " + flow.target().to_lower()), who)
 
 
 const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "red": 6.0, "blue": 6.4}   # how far back a film may start [m]
@@ -2102,7 +2102,7 @@ func _film_rack() -> void:
 
 
 ## A friend has come into the room, or I into theirs. The first rack follows from online.gd.
-func start_online(names: Array, race: int, remote: int) -> void:
+func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	menu.close()
 	intro.stop()
 	hud_layer.visible = true
@@ -2115,7 +2115,7 @@ func start_online(names: Array, race: int, remote: int) -> void:
 	stats = null
 	flow = MatchFlow.new(sim)
 	flow.names = names
-	flow.race = race
+	flow.play_as(game)
 	flow.remote = remote
 	state = State.WAIT
 	_capture_mouse()
@@ -2240,7 +2240,7 @@ func _start_rack() -> void:
 	if flow.solo:
 		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi 9")
 	else:
-		ui.announce("%s phá bi" % flow.names[flow.shooter()], "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+		ui.announce("%s phá bi" % flow.names[flow.shooter()], "%s, tỉ số %d – %d" % [flow.target(), flow.score[0], flow.score[1]])
 	_begin_turn(Hand.KITCHEN)
 
 
@@ -2372,19 +2372,20 @@ func go_on(r: Dictionary, seat: int) -> void:
 	var next: String = flow.names[flow.shooter()]
 	if r.get("rack", false):
 		var rule := online.clock_rule()
-		ui.announce("%s phá bi" % next, "Đua %d ván, %s" % [flow.race, rule] if rule != "" and flow.score == [0, 0] \
-			else "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+		ui.announce("%s phá bi" % next, "%s, %s" % [flow.target(), rule] if rule != "" and flow.score == [0, 0] \
+			else "%s, tỉ số %d – %d" % [flow.target(), flow.score[0], flow.score[1]])
 		_begin_turn(Hand.KITCHEN)
 		return
+	var paid := flow.paid(r)
 	if not r["fouls"].is_empty():
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
-		var sub := ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
+		var sub := ("" if paid == "" else "Đền bi: %s. " % paid) + ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
 		if flow.fouls_of(1 - flow.shooter()) == 2:
 			sub += ". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
 		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
 	elif not r["potted"].is_empty():
 		var ids: Array = r["potted"].map(func(b): return str(b))
-		ui.announce("Vào bi " + ", ".join(ids), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
+		ui.announce("Vào bi " + ", ".join(ids) + ("" if paid == "" else ": " + paid), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
 	else:
 		ui.announce("Lượt của %s" % next)
 	if "time" in r["fouls"] and flow.is_break():   # nobody has broken yet
@@ -2446,11 +2447,15 @@ func new_solo_rack() -> void:
 
 
 func _rack_over(r: Dictionary) -> void:
-	var w: String = flow.names[r["winner"]]
+	var champion := flow.match_winner()
+	var w: String = flow.names[champion if champion >= 0 else r["winner"]]   # (for points they can differ)
 	var how: String = {
 		"nine-ball-pocketed": "Bi 9 vào lỗ hợp lệ",
-		"three-consecutive-fouls": "Đối thủ phạm ba lỗi liên tiếp",
+		"three-consecutive-fouls": "%s phạm ba lỗi liên tiếp" % flow.names[1 - r["winner"]],
+		"nine-on-foul": "%s làm rơi bi 9 khi phạm lỗi" % flow.names[1 - r["winner"]],
 	}.get(r["by"], "")
+	if flow.paid(r) != "":
+		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
 	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r))]
 	if online.playing():

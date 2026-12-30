@@ -104,17 +104,15 @@ func home() -> void:
 func versus() -> void:
 	var v := _screen("Đấu với máy", home)
 	_choice(v, "Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))
-	_race_row(v)
-	_rack_row(v)
+	_game_rows(v, versus)
 	v.add_child(_gap(6))
 	v.add_child(UiKit.primary("Chọn bàn", func():
 		var level: int = GameSettings.read("match/ai_level")
 		choose_table({
 			"mode": "ai",
-			"race": GameSettings.read("match/race"),
 			"names": [GameSettings.read("match/name1"), "Máy (%s)" % AiPlayer.NAMES[level - 1].to_lower()],
 			"ai": [0, level],
-		}, versus)))
+		}.merged(chosen_game()), versus)))
 
 
 ## The last step before a game: which hall and which cloth, with the real thing beside it.
@@ -169,24 +167,16 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 
 func hotseat() -> void:
 	var v := _screen("Hai người một máy", home)
-	var names: Array[LineEdit] = []
+	var both := UiKit.hbox(12)
 	for i in 2:
-		var e := LineEdit.new()
-		e.text = GameSettings.read("match/name%d" % (i + 1))
-		e.max_length = 16
-		e.custom_minimum_size = Vector2(320, 50)
-		names.append(e)
-		_row(v, "Người %d" % (i + 1), e)
-	_race_row(v)
-	_rack_row(v)
+		var e := _typed("match/name%d" % (i + 1), 16)
+		e.custom_minimum_size.x = 230
+		both.add_child(e)
+	_row(v, "Hai người", both)
+	_game_rows(v, hotseat)
 	v.add_child(_gap(6))
 	v.add_child(UiKit.primary("Chọn bàn", func():
-		var out := []
-		for i in 2:
-			var n := names[i].text.strip_edges()
-			out.append(n if n != "" else GameSettings.DEFAULTS["match/name%d" % (i + 1)])
-			GameSettings.write("match/name%d" % (i + 1), out[i])
-		choose_table({"mode": "hotseat", "race": GameSettings.read("match/race"), "names": out}, hotseat)))
+		choose_table({"mode": "hotseat", "names": [GameSettings.read("match/name1"), GameSettings.read("match/name2")]}.merged(chosen_game()), hotseat)))
 
 
 ## A friend on their own device: open a room, or type the code of theirs. `error`: why it did
@@ -201,13 +191,9 @@ func friends(error := "") -> void:
 	var left := UiKit.vbox(12)
 	cols.add_child(left)
 	left.add_child(_heading("Tạo phòng"))
-	_race_row(left)
-	_rack_row(left)
-	GameSettings.write("online/secs", Online.wanted_secs())
-	_choice(left, "Thời gian mỗi cú", "online/secs", Online.CLOCKS)
-	_choice(left, "Thêm giờ mỗi ván", "online/exts", Online.EXTS)
+	left.add_child(UiKit.label("Chọn thể thức và thời gian,\nrồi đưa mã phòng cho bạn.", 20, UiKit.DIM))
 	left.add_child(_gap(4))
-	left.add_child(UiKit.primary("Tạo phòng", func(): online.emit("host", "")))
+	left.add_child(UiKit.primary("Tạo phòng", new_room, 360))
 	var right := UiKit.vbox(12)
 	cols.add_child(right)
 	right.add_child(_heading("Vào phòng của bạn"))
@@ -230,6 +216,16 @@ func friends(error := "") -> void:
 	_root.set_meta("digits", press)
 	if error != "":
 		v.add_child(UiKit.label(error, 21, UiKit.RED))
+
+
+func new_room() -> void:
+	var v := _screen("Tạo phòng", friends, 0.35, false)
+	_game_rows(v, new_room)
+	GameSettings.write("online/secs", Online.wanted_secs())
+	_choice(v, "Thời gian mỗi cú", "online/secs", Online.CLOCKS)
+	_choice(v, "Thêm giờ mỗi ván", "online/exts", Online.EXTS)
+	v.add_child(_gap(4))
+	v.add_child(UiKit.primary("Mở phòng", func(): online.emit("host", "")))
 
 
 ## A text field bound to a setting; empty is the default again.
@@ -676,8 +672,25 @@ func _row(v: Container, title: String, c: Control) -> void:
 	v.add_child(h)
 
 
-func _race_row(v: Container) -> void:
-	_choice(v, "Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n]))
+## Which game, how far, and how the balls are racked. `again` draws the screen anew: each game has its own rows.
+func _game_rows(v: Container, again: Callable) -> void:
+	_choice(v, "Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"]], again)
+	if GameSettings.read("match/game") == "den":
+		_choice(v, "Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, "%d điểm" % n]))
+		_choice(v, "Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n]))
+		_choice(v, "Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván, đền bi 9"]])
+	else:
+		_choice(v, "Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n]))
+	_rack_row(v)
+	if GameSettings.read("match/game") == "den":
+		v.add_child(UiKit.label("Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.", 18, UiKit.DIM))
+
+
+## What those rows say (MatchFlow.play_as).
+static func chosen_game() -> Dictionary:
+	var den: bool = GameSettings.read("match/game") == "den"
+	return {"game": GameSettings.read("match/game"), "race": GameSettings.read("match/points" if den else "match/race"),
+		"nine": GameSettings.read("match/nine"), "strict": GameSettings.read("match/strict")}
 
 
 func _rack_row(v: Container) -> void:
@@ -685,11 +698,13 @@ func _rack_row(v: Container) -> void:
 
 
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].
-func _choice(v: Container, title: String, key: String, options: Array) -> void:
+func _choice(v: Container, title: String, key: String, options: Array, then := Callable()) -> void:
 	var track := PanelContainer.new()
 	UiKit.segments(track, options, GameSettings.read(key), func(value):
 		GameSettings.write(key, value)
-		settings_changed.emit(), 84)
+		settings_changed.emit()
+		if then.is_valid():
+			then.call(), 84)
 	_row(v, title, track)
 
 

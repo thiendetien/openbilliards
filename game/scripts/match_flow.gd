@@ -19,7 +19,11 @@ const FOULS := {
 
 var sim: PoolSim
 var ruleset := "nineball-v2"
-var race := 5
+var game := "nine"          # "nine" | "den": 9-ball for points (den_369.gd)
+var nine := 3               # den: what the 9 is worth
+var strict := false         # den: the 9 on a foul loses the rack
+var done := false           # this rack is over
+var race := 5               # racks to win; den: points
 var names := ["Người chơi 1", "Người chơi 2"]
 var ai := [0, 0]            # per seat: 0 a person, 1..5 the computer at that level
 var score := [0, 0]
@@ -40,8 +44,28 @@ func _init(p_sim: PoolSim) -> void:
 	sim = p_sim
 
 
+## The game that was chosen (GameMenu, or the host of a room). Another device's word is not taken blindly.
+func play_as(cfg: Dictionary) -> void:
+	game = "den" if cfg.get("game") == "den" else "nine"
+	race = clampi(int(cfg.get("race", 0)), 0, 100)
+	nine = clampi(int(cfg.get("nine", 3)), 3, 4)
+	strict = cfg.get("strict") == true
+
+
+## How far it goes, in words.
+func target() -> String:
+	return "Đánh đền tới %d điểm" % race if game == "den" else "Đua %d ván" % race
+
+
+## What a shot has paid: "Minh +2", "" if nothing.
+func paid(r: Dictionary) -> String:
+	var got: Array = r.get("points", [0, 0])
+	return ", ".join(range(2).filter(func(s): return got[s] > 0).map(func(s): return "%s +%d" % [names[s], got[s]]))
+
+
 func start_rack() -> void:
 	push = false
+	done = false
 	rack = score[0] + score[1] + 1
 	visits = 1
 	fouls = 0
@@ -95,6 +119,9 @@ func fouls_of(seat: int) -> int:
 ## Judge the shot just played and commit it to the table. Returns
 ## {fouls: [codes], potted: [ids], respot: [ids], hand: bool, ask: bool, winner: seat or -1, by: code}.
 func settle() -> Dictionary:
+	var seat := shooter()
+	var breaking := is_break()
+	var pushed := push
 	var j: Dictionary = JSON.parse_string(sim.rules_judge(ruleset, state, '{"kind":"push"}' if push else "null"))
 	sim.commit_shot()
 	push = false
@@ -116,14 +143,26 @@ func settle() -> Dictionary:
 	if j["terminal"] != null:
 		out["winner"] = int(j["terminal"]["winner"]) - 1
 		out["by"] = j["terminal"]["reason"]
-		score[out["winner"]] += 1
-		breaker = 0 if solo else 1 - breaker
+	if game == "den":
+		Den369.settle(out, seat, breaking, pushed, nine, strict)
+	_count(out)
 	if solo:
 		fouls += 0 if out["fouls"].is_empty() else 1
 		if j["terminal"] == null and shooter() == 1:   # nobody sits there: the player comes back
 			visits += 1
 			_take(state.replace('"shooter":2', '"shooter":1'))
 	return out
+
+
+func _count(r: Dictionary) -> void:
+	if game == "den":
+		for s in 2:
+			score[s] += r["points"][s]
+	elif r["winner"] >= 0:
+		score[r["winner"]] += 1
+	if r["winner"] >= 0:
+		done = true
+		breaker = 0 if solo else 1 - breaker
 
 
 ## Answer to a push out: true = the pusher shoots again, false = I take the table.
@@ -144,8 +183,9 @@ func time_out() -> Dictionary:
 	var out := {"fouls": ["time"], "potted": [], "respot": [], "hand": true, "ask": false, "winner": -1, "by": ""}
 	if row[seat] >= 3:
 		out.merge({"winner": 1 - seat, "by": "three-consecutive-fouls"}, true)
-		score[1 - seat] += 1
-		breaker = 1 - breaker
+	if game == "den":
+		Den369.settle(out, seat, false, false, nine, strict)
+	_count(out)
 	return out
 
 
@@ -157,6 +197,7 @@ func take_over(m: Dictionary) -> bool:
 			and v.get("shooter") in [1.0, 2.0] and s is Array and s.size() == 2 and s.all(func(x): return x is float or x is int)):
 		return false
 	push = false
+	done = m.get("r") is Dictionary and m["r"].get("winner") in [0, 1, 0.0, 1.0]
 	score = [int(s[0]), int(s[1])]
 	breaker = 1 if m.get("breaker") in [1, 1.0] else 0
 	state = str(m["rules"])
@@ -167,6 +208,8 @@ func take_over(m: Dictionary) -> bool:
 func match_winner() -> int:
 	if solo:   # rack after rack, until the player has had enough
 		return -1
+	if game == "den":   # the rack is played to its end; level: one more
+		return -1 if not done or maxi(score[0], score[1]) < race or score[0] == score[1] else int(score[1] > score[0])
 	for s in 2:
 		if score[s] >= race:
 			return s

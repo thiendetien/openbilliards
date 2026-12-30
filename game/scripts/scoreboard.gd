@@ -80,11 +80,12 @@ func _draw_solo(mid: float) -> void:
 
 
 func _draw_seats(mid: float) -> void:
+	var far := ("tới %d" if flow.game == "den" else "đua %d") % flow.race
 	if flow.clock >= 0:
-		_centred(UiKit.BODY, Vector2(mid, 12), "đua %d" % flow.race, 13, UiKit.DIM)
+		_centred(UiKit.BODY, Vector2(mid, 12), far, 13, UiKit.DIM)
 		_centred(UiKit.TITLE, Vector2(mid, H * 0.5 + 7), str(flow.clock), 28, UiKit.RED if flow.clock <= 10 else UiKit.IVORY)
 	else:
-		_centred(UiKit.BODY, Vector2(mid, H * 0.5), "đua %d" % flow.race, 16, UiKit.DIM)
+		_centred(UiKit.BODY, Vector2(mid, H * 0.5), far, 16, UiKit.DIM)
 	for s in 2:
 		var turn := flow.shooter() == s
 		var out := -1.0 if s == 0 else 1.0
@@ -116,6 +117,8 @@ func _draw_balls(mid: float) -> void:
 			draw_circle(c, 16.5, UiKit.IVORY, true, -1, true)
 			draw_circle(c, 14.5, UiKit.PANEL, true, -1, true)
 		draw_ball(self, UiKit.TITLE, c, 12.5, ids[i])
+		if flow.game == "den" and Den369.worth(ids[i], flow.nine) > 0:   # these pay
+			draw_arc(c, 13.5, 0, TAU, 32, UiKit.GOLD, 2.5, true)
 
 
 func _centred(f: Font, c: Vector2, text: String, fs: int, color: Color) -> void:

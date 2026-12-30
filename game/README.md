@@ -128,6 +128,11 @@ bi sau. Năm cấp nằm ở `LEVELS` trong `crates/pool-godot/src/ai.rs`. Đo l
 9 bi một mình (`--mode=solo`): đủ luật, một người đánh cả ván; trượt hay lỗi thì thêm một lượt, giữ kỷ
 lục ít lượt nhất. `MatchFlow.solo` trả lượt về cho người chơi sau mỗi cú; không có đẩy bi (cần đối thủ).
 
+**Đánh đền 3-6-9** (`scripts/den_369.gd`): luật 9 bi, nhưng tính điểm: bi 3 ăn 1, bi 6 ăn 2, bi 9 ăn 3 (chọn được 4), ăn rùa
+cũng tính. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm; ba lỗi liên tiếp thì mất ván và đền bi 9. Vào bi 9 ngay cú phá ăn
+trọn cả ba. Phạm lỗi mà rơi bi 9: đặt lại, hoặc thua ván và đền bi 9 (tùy chọn). Hết ván mà có người đủ điểm thì xong trận,
+bằng điểm thì đánh thêm ván. Chỉ có điểm, không có tiền. Có ở đấu máy, hai người một máy và chơi mạng.
+
 **Đánh lại** (nút, phím Z) có trong mọi chế độ luyện tập: bàn, lượt, lỗi, điểm về như trước cú đánh, và ván hay
 bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi chế độ: bi chạy nốt trong 0,3 giây rồi dừng.
 
