@@ -930,7 +930,6 @@ func _rerack() -> void:
 		practice.start(practice.drill["id"])
 		return
 	_fresh_rack()
-	UiSound.play("rack")
 	hand = Hand.ANYWHERE   # practice: the cue ball can always be moved
 	_begin_aim()
 
@@ -2283,7 +2282,6 @@ func _start_rack() -> void:
 	if stats:
 		stats.start_rack()
 	_fresh_rack()
-	UiSound.play("rack")
 	ui.board.show_flow(flow)
 	if flow.solo:
 		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi 9")
@@ -2478,9 +2476,7 @@ func _solo_record(cleared: bool) -> bool:
 	return true
 
 
-func _solo_over(cleared: bool, record: bool, again := false) -> void:
-	if not again:
-		UiSound.play("match" if record else "win" if cleared else "lose")
+func _solo_over(cleared: bool, record: bool) -> void:
 	var title := "Thua ván: 3 lỗi liên tiếp"
 	if cleared:
 		title = "Dọn bàn ngay lượt đầu" if flow.visits == 1 else "Hết ván sau %d lượt" % flow.visits
@@ -2492,7 +2488,7 @@ func _solo_over(cleared: bool, record: bool, again := false) -> void:
 		line += "\n" + Practice.NO_RECORD
 	elif best > 0:
 		line += "\nKỷ lục: %d lượt" % best
-	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record, true))], ["Về menu", go_home]]
+	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]]
 	if not cleared:
 		choices.insert(1, ["Đánh lại cú vừa rồi", undo])
 	ui.ask(title, line, choices)
@@ -2508,10 +2504,8 @@ func new_solo_rack() -> void:
 
 func _rack_over(r: Dictionary, seen := false) -> void:
 	var champion := flow.match_winner()
-	if not seen:
-		var best: int = champion if champion >= 0 else r["winner"]
-		var ours: bool = flow.ai[best] == 0 and best != flow.remote
-		UiSound.play("lose" if not ours else "win" if champion < 0 else "cup" if in_cup and Cup.finished() else "match")
+	if not seen and in_cup and champion == 0 and Cup.finished():
+		UiSound.play("cup")
 	var w: String = flow.names[champion if champion >= 0 else r["winner"]]   # (for points they can differ)
 	var how: String = MatchFlow.ENDS.get(r["by"], "")
 	if "%s" in how:

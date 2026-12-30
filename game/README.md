@@ -182,7 +182,8 @@ Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Sao chỉ nói cây cơ đẹp
 ## Tiếng ngoài tiếng bi
 
 `scripts/ui_sound.gd` tự nghe mọi nút trong game (loại nút quyết định tiếng; meta `sfx` để đổi, "" để tắt) và có
-`UiSound.play("foul")` cho chuyện trên bàn: phạm lỗi, xếp bi, đặt bi, thắng, thua, vô địch, 5 giây cuối khi chơi mạng.
+`UiSound.play("foul")` cho chuyện trên bàn: phạm lỗi, đặt bi, đạt bài tập, vô địch giải, 5 giây cuối khi chơi mạng.
+Xếp bi, thắng, thua cố ý không có tiếng.
 Tiếng nút tắt được ở Cài đặt, "Tiếng menu". Tiếng lấy từ các gói CC0 (`assets/sfx/CREDITS.md`):
 `python game/tools/ui_sfx.py <thư mục gói>` cắt lại theo `PICK`, thêm `trang.html` thì ra trang nghe thử để chọn.
 

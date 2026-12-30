@@ -294,7 +294,6 @@ func _end_try(gain: int, text: String) -> void:
 	var record: bool = points > old and not main.helped
 	if record:
 		GameSettings.write("drill/" + id, points)
-		UiSound.play("win")
 	main.ui.ask("%s: %d / %d" % [drill["name"], points, top_score(drill)],
 		"Kỷ lục mới!" if record else NO_RECORD if main.helped else "Kỷ lục: %d" % old, [
 		["Làm lại", start.bind(id)],
