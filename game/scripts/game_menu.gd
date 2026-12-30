@@ -305,7 +305,7 @@ func friends(error := "") -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	var left := _column(cols, 1.35)
-	var who := _name_tile("Tên bạn, người cùng phòng sẽ thấy", "match/name1")
+	var who := _name_tile("Tên của bạn", "match/name1")
 	who.size_flags_vertical = Control.SIZE_FILL
 	left.add_child(who)
 	var open := MenuTile.new("Tạo phòng", "Chọn thể thức và thời gian,\nrồi đưa mã phòng cho bạn.", "res://assets/menu/online.webp", new_room)
@@ -318,11 +318,8 @@ func friends(error := "") -> void:
 	cols.add_child(card)
 	var right := Slant.Column.new(10)
 	card.add_child(right)
-	right.add_child(UiKit.label("Vào phòng của bạn", 34, UiKit.IVORY, UiKit.TITLE))
-	var code := UiKit.label("", 52, UiKit.GOLD, UiKit.TITLE)
-	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	code.add_theme_stylebox_override("normal", Slant.Box.new(UiKit.WELL, UiKit.WELL, Slant.BLUE, 0.0).even())
+	right.add_child(UiKit.label("Nhập mã phòng", 34, UiKit.IVORY, UiKit.TITLE))
+	var code := CodeSlots.new()
 	right.add_child(code)
 	var go := UiKit.primary("Vào phòng", func(): online.emit("join", code.text))
 	var press := func(key: String):
@@ -355,6 +352,30 @@ func _typed(key: String, most: int) -> LineEdit:
 	var e := LineEdit.new()
 	e.text = GameSettings.read(key)
 	e.max_length = most
+## The code of a room as it is typed: a place for each digit, the next one lit.
+class CodeSlots extends Control:
+	const MOST := 5
+	var text := ""
+
+	func _init() -> void:
+		custom_minimum_size.y = 64
+
+	func full() -> bool:
+		return text.length() == MOST
+
+	func type(key: String) -> void:
+		text = text.left(-1) if key == "⌫" else (text + key).left(MOST)
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := (size.x - 8.0 * (MOST - 1)) / MOST
+		for i in MOST:
+			var r := Rect2(i * (w + 8.0), 0, w, size.y)
+			draw_style_box(Slant.Box.new(UiKit.WELL, UiKit.WELL, Slant.BLUE, 0.7 if i == text.length() else 0.0).even(), r)
+			if i < text.length():
+				draw_string(UiKit.TITLE, Vector2(r.position.x, size.y * 0.5 + 17.0), text[i], HORIZONTAL_ALIGNMENT_CENTER, w, 46, UiKit.GOLD)
+
+
 	e.custom_minimum_size = Vector2(360, 50)
 	e.text_changed.connect(func(t: String):
 		t = t.strip_edges()
@@ -380,6 +401,8 @@ func dialling() -> void:
 
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
 func room(code: String, guest := false) -> void:
+	elif ev.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_root.get_meta("digits").call("ok")
 	if guest:
 		var w := _room_screen("Phòng %s" % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
