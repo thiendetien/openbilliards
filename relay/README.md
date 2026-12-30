@@ -23,6 +23,9 @@ Dùng được trong cùng một Wi-Fi. Windows hỏi tường lửa thì cho ph
 
 ## Gói miễn phí chịu được bao nhiêu
 
-Tính theo giới hạn Cloudflare công bố (tháng 12/2026): 100.000 lượt gọi và 13.000 GB-giây mỗi ngày, 20 tin nhắn tính là một lượt.
-Một phòng đang đánh chiếm 128 MB, tức khoảng 28 giờ chơi mỗi ngày cộng cả các phòng lại, hay hơn 50 trận nửa tiếng.
-Hết hạn mức thì phòng mới không mở được cho tới 7 giờ sáng giờ Việt Nam; không tự trừ tiền.
+Theo trang giá Cloudflare Durable Objects (đọc ngày 30/12/2026): 100.000 lượt gọi mỗi ngày, 20 tin nhắn gửi lên tính là một lượt,
+tin gửi xuống không tính, băng thông không tính tiền, số phòng không giới hạn. Phòng ngồi chờ (hibernation) không tính thời gian chạy.
+
+Tin nhắn là thứ hết trước. Người đang ngắm gửi tối đa khoảng 8 tin mỗi giây (`AIM_EVERY` trong `online.gd`), tức 1.500 lượt gọi
+mỗi giờ một bàn: ít nhất khoảng 66 giờ chơi mỗi ngày, cộng cả các bàn lại. Đây là tính trên giấy, chưa đo trên Cloudflare thật.
+Hết hạn mức thì việc nối và chuyển tin có thể báo lỗi cho tới 7 giờ sáng giờ Việt Nam.
