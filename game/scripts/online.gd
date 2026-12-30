@@ -10,8 +10,9 @@
 # Friends trust each other: a game for points would need a referee nobody can tamper with.
 #
 #   hello  who I am, what I play with; the host also says how far the race goes
-#   aim    the shooter's cue as it moves, to look at only
-#   shot   the stroke and the table it starts from
+#   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
+#   shot   the stroke, and the table it starts from if that is not the one of the last state.
+#          `again`: said once more after a break in the line, for whoever has missed it
 #   state  the rules, the score and the table, and what has just happened (`r`)
 #   ready  on to the next rack
 #   here   nothing to say, but still here
@@ -19,13 +20,15 @@
 class_name Online
 extends Node
 
-const VERSION := 2             # of these messages: both sides must have the same
+const VERSION := 3             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
-const HERE_EVERY := 4.0        # never quiet for longer than this [s]
+const HERE_EVERY := 5.0        # never quiet for longer than this [s]
 const SILENT := 14.0           # the friend has been: gone, though the relay may not know it yet
-const AIM_EVERY := 0.12
+const AIM_EVERY := 0.2         # (these are most of what a match sends)
+const AIM_SLOW := 0.6          # on a bad line, so that strokes do not queue behind them
+const SLOW := 600              # a bad line: there and back [ms]
 const HAND_EXTRA := 20.0       # ball in hand: longer to think [s]
 const CLOCKS := [[0, "Không"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"]]
 
@@ -56,7 +59,8 @@ var _redial := 0.0
 var _owe := false              # back on the line: say where I am
 var _aim := {}
 var _seen := false             # the friend's cue, in this turn
-var _aim_sent := {}
+var _aim_sent := []
+var _struck := {}              # my last stroke, as I told it
 var _aim_at := 0.0
 
 
@@ -147,6 +151,7 @@ func _meet(m: Dictionary) -> void:
 	_ready = [false, false]
 	_queue.clear()
 	_last = {}
+	_struck = {}
 	_owe = false
 	phase = Phase.PLAY
 	main.start_online([mine, friend] if _seat == 0 else [friend, mine], _race, 1 - _seat)
@@ -186,8 +191,9 @@ func _heard(m: Dictionary) -> void:
 			if phase == Phase.PLAY:   # (else the room stays open for the next one)
 				_stop("%s đã rời phòng" % friend)
 		"aim":
-			_aim = m
-			_left = _num(m, "l")
+			if phase == Phase.PLAY:
+				_left = _num(m, "l")
+				_see(m.get("d"))
 		"shot":
 			_wait(m)
 		"state":
@@ -213,6 +219,8 @@ func _joined(here: bool) -> void:
 		_hello()
 	else:
 		_owe = true
+		if main.state == main.State.PLAYBACK and _num(_struck, "n") == _n:   # they may have missed it
+			_say(_struck.merged({"again": true}))
 
 
 # ---- the match -----------------------------------------------------------------
@@ -228,6 +236,8 @@ func _process(delta: float) -> void:
 	if state != main.State.PLAYBACK:
 		if _owe and _queue.is_empty() and link.state == NetLink.UP and not _last.is_empty():
 			_owe = false
+			if not _struck.is_empty() and _num(_struck, "n") == _n - 1:   # let them see what led to it
+				_say(_struck.merged({"again": true}))
 			_say(_last.merged({"ready": _ready[_seat]}, true))
 		elif not _queue.is_empty():
 			var m: Dictionary = _queue.pop_front()
@@ -235,8 +245,10 @@ func _process(delta: float) -> void:
 			if m["t"] == "state" and n > _n:
 				_take(m)
 			elif m["t"] == "shot" and n == _n and state == main.State.AI:
+				if not m.has("table"):
+					m["table"] = _last.get("table")
 				main.friend_shoots(m)
-			elif m["t"] == "shot":   # from another table than the one here
+			elif m["t"] == "shot" and m.get("again") != true:   # from another table than the one here
 				_owe = true
 	if phase == Phase.PLAY:
 		if _seat == 0 and _stage == "over" and _ready[0] and _ready[1]:
@@ -286,7 +298,7 @@ func my_turn() -> bool:
 func turn() -> void:
 	_aim = {}
 	_seen = false
-	_aim_sent = {}
+	_aim_sent = []
 	_left = _secs + (HAND_EXTRA if main.hand != main.Hand.NONE else 0.0)
 
 
@@ -306,7 +318,11 @@ func _run_clock(delta: float) -> void:
 
 ## I have struck (before the balls run here).
 func struck() -> void:
-	_say({"t": "shot", "n": _n, "stroke": main.sim.stroke(), "table": main.sim.table_state(), "cue": main.cue_id, "push": main.flow.push})
+	_struck = {"t": "shot", "n": _n, "stroke": main.sim.stroke(), "cue": main.cue_id, "push": main.flow.push}
+	var table: String = main.sim.table_state()
+	if table != _last.get("table"):   # (ball in hand)
+		_struck["table"] = table
+	_say(_struck)
 
 
 ## How the table stands now, by my referee. `r`: what has just happened, `who`: whose doing.
@@ -360,7 +376,8 @@ func status() -> String:
 	if not _here:
 		return "%s mất mạng, chờ %d giây" % [friend, ceili(GIVE_UP - _apart)]
 	if main.state == main.State.AI:
-		return ("%s đang đặt bi cái" if _aim.get("h") == true else "Lượt của %s") % friend
+		var slow := "\nMạng máy này đang chậm" if link.lag() > SLOW else ""
+		return ("%s đang đặt bi cái" if _aim.get("h") == true else "Lượt của %s") % friend + slow
 	if main.state == main.State.WAIT:
 		if _stage == "push":
 			return "Chờ %s chọn ai đánh tiếp" % friend if not main.ui.dialog_open() else ""
@@ -377,22 +394,32 @@ func has_cue() -> bool:
 
 func _show_aim(delta: float) -> void:
 	_aim_at -= delta
-	if _aim_at > 0.0:
+	if _aim_at > 0.0 or link.full():
 		return
-	var at: Vector2 = main._cue_pos()
-	var now := {"t": "aim", "p": main.phi, "a": main.spin_a, "b": main.tip_b, "e": main._theta_deg(), "u": main.pull, "c": main.cue_id,
-		"x": at.x, "y": at.y, "h": main.state == main.State.PLACE}
-	if now == _aim_sent and _aim_at > -3.0:
+	var now := [snappedf(wrapf(main.phi, -PI, PI), 0.0005), snappedf(main.spin_a, 0.02), snappedf(main.tip_b, 0.02), snappedf(main._theta_deg(), 0.5),
+		snappedf(main.pull, 0.005), main.CUE_NAMES.keys().find(main.cue_id)]
+	if main.hand != main.Hand.NONE:
+		var at: Vector2 = main._cue_pos()
+		now.append_array([snappedf(at.x, 0.002), snappedf(at.y, 0.002), int(main.state == main.State.PLACE)])
+	if now == _aim_sent:
 		return
 	_aim_sent = now
-	_aim_at = AIM_EVERY
-	_say(now.merged({"l": _left}))
+	_aim_at = AIM_SLOW if link.lag() > SLOW else AIM_EVERY
+	_say({"t": "aim", "l": ceili(_left), "d": now})
+
+
+func _see(d: Variant) -> void:
+	if not d is Array or not d.size() in [6, 9] or not d.all(func(x): return (x is float or x is int) and is_finite(x)):
+		return
+	_aim = {"p": d[0], "a": d[1], "b": d[2], "e": d[3], "u": d[4], "c": main.CUE_NAMES.keys()[clampi(int(d[5]), 0, 2)]}
+	if d.size() == 9:
+		_aim.merge({"x": d[6], "y": d[7], "h": d[8] > 0.5})
 
 
 func _follow_aim(delta: float) -> void:
 	if _aim.is_empty():
 		return
-	var f := 1.0 - exp(-12.0 * delta)
+	var f := 1.0 - exp(-9.0 * delta)
 	if _aim.has("c"):   # not looked at yet
 		var id := str(_aim["c"])
 		_aim.erase("c")
@@ -402,7 +429,7 @@ func _follow_aim(delta: float) -> void:
 	main.phi = lerp_angle(main.phi, _num(_aim, "p"), f if _seen else 1.0)
 	_seen = true
 	main.pull = lerpf(main.pull, clampf(_num(_aim, "u"), 0.0, 0.4), f)
-	if main.hand != main.Hand.NONE:
+	if main.hand != main.Hand.NONE and _aim.has("x"):
 		var p: Vector2 = main._cue_pos().lerp(Vector2(_num(_aim, "x"), _num(_aim, "y")), f)
 		if main.sim.place_ball(0, p.x, p.y):
 			main._apply_samples(main.sim.rest_samples())

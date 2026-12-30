@@ -29,6 +29,6 @@ Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh 
 Theo trang giá Cloudflare Durable Objects (đọc ngày 30/12/2026): 100.000 lượt gọi mỗi ngày, 20 tin nhắn gửi lên tính là một lượt,
 tin gửi xuống không tính, băng thông không tính tiền, số phòng không giới hạn. Phòng ngồi chờ (hibernation) không tính thời gian chạy.
 
-Tin nhắn là thứ hết trước. Người đang ngắm gửi tối đa khoảng 8 tin mỗi giây (`AIM_EVERY` trong `online.gd`), tức 1.500 lượt gọi
-mỗi giờ một bàn: ít nhất khoảng 66 giờ chơi mỗi ngày, cộng cả các bàn lại. Đây là tính trên giấy, chưa đo trên Cloudflare thật.
+Tin nhắn là thứ hết trước. Người đang ngắm gửi tối đa 5 tin mỗi giây (`AIM_EVERY` trong `online.gd`), thêm tin giữ đường truyền
+của hai máy, tức khoảng 1.000 lượt gọi mỗi giờ một bàn: ít nhất khoảng 100 giờ chơi mỗi ngày, cộng cả các bàn lại. Đây là tính trên giấy, chưa đo trên Cloudflare thật.
 Hết hạn mức thì việc nối và chuyển tin có thể báo lỗi cho tới 7 giờ sáng giờ Việt Nam.
