@@ -56,10 +56,14 @@ pub fn table(sys: &SystemState) -> String {
     pack(&sys.balls.iter().flat_map(ball).collect::<Vec<_>>())
 }
 
+/// How far past the cushions a ball at rest is still believed [m].
+const MOUTH: f64 = 0.12;
+
 /// Lay the balls of `sys` like that, at rest. false: not a table of these balls, nothing is changed.
 pub fn lay_table(sys: &mut SystemState, text: &str) -> bool {
     let Some(x) = unpack(text, sys.balls.len() * 4) else { return false };
-    let (hw, hl) = (sys.table.width / 2.0, sys.table.length / 2.0);
+    // (a ball can hang in the mouth of a pocket, past the line of the cushions)
+    let (hw, hl) = (sys.table.width / 2.0 + MOUTH, sys.table.length / 2.0 + MOUTH);
     let fits = |(b, x): (&pool_core::Ball, &[f64])| {
         x[0] == f64::from(b.id.0) && (x[1] == 1.0 || x[1] == 0.0 && x[2].abs() <= hw && x[3].abs() <= hl)
     };

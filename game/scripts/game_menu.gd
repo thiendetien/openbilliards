@@ -203,7 +203,7 @@ func friends(error := "") -> void:
 	left.add_child(_heading("Tạo phòng"))
 	_race_row(left)
 	_rack_row(left)
-	_choice(left, "Giờ mỗi cú", "online/secs", Online.CLOCKS)
+	_choice(left, "Thời gian mỗi cú", "online/secs", Online.CLOCKS)
 	left.add_child(_gap(4))
 	left.add_child(UiKit.primary("Tạo phòng", func(): online.emit("host", "")))
 	var right := UiKit.vbox(12)

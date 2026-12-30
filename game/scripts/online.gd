@@ -20,7 +20,7 @@
 class_name Online
 extends Node
 
-const VERSION := 3             # of these messages: both sides must have the same
+const VERSION := 4             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -30,7 +30,11 @@ const AIM_EVERY := 0.2         # (these are most of what a match sends)
 const AIM_SLOW := 0.6          # on a bad line, so that strokes do not queue behind them
 const SLOW := 600              # a bad line: there and back [ms]
 const HAND_EXTRA := 20.0       # ball in hand: longer to think [s]
-const CLOCKS := [[0, "Không"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"]]
+const CLOCKS := [[20, "20 giây"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"], [0, "Không"]]
+# With a clock for the strokes nothing else waits for ever either:
+const CHOOSE := 15.0           # who shoots after a push-out; then the one who pushed does [s]
+const NEXT := 20.0             # until the next rack begins by itself [s]
+const ASLEEP := 15.0           # a stroke, for a player whose clock ran out the last time [s]
 
 enum Phase { OFF, ROOM, PLAY }
 
@@ -45,7 +49,8 @@ var _code := ""
 var _key := ""
 var _race := 5
 var _secs := 0                 # for each shot; 0: no clock
-var _left := 0.0               # of it, for whoever is shooting
+var _left := 0.0               # of it, for whoever is shooting (or has to choose)
+var _asleep := [false, false]  # their clock ran out the last time
 var _n := 0
 var _stage := "turn"           # turn | push: the other one decides who shoots | over: the rack
 var _last := {}                # the state as I last told it
@@ -149,6 +154,7 @@ func _meet(m: Dictionary) -> void:
 	_n = 0
 	_stage = "turn"
 	_ready = [false, false]
+	_asleep = [false, false]
 	_queue.clear()
 	_last = {}
 	_struck = {}
@@ -300,20 +306,48 @@ func turn() -> void:
 	_seen = false
 	_aim_sent = []
 	_left = _secs + (HAND_EXTRA if main.hand != main.Hand.NONE else 0.0)
+	if _asleep[main.flow.shooter()]:
+		_left = minf(_left, ASLEEP)
 
 
 func _run_clock(delta: float) -> void:
 	var shown := -1
-	if _secs > 0 and (my_turn() or main.state == main.State.AI):
+	var choosing: bool = _stage == "push" and main.state == main.State.WAIT
+	var resting := _next_by_itself()
+	if _secs > 0 and (my_turn() or main.state == main.State.AI or choosing or resting):
 		if link.state == NetLink.UP and _here:
 			_left = maxf(_left - delta, 0.0)
 		shown = ceili(_left)
 		if my_turn() and _left <= 0.0:
 			main.out_of_time()
 			return
+		if _left <= 0.0 and choosing and main.flow.shooter() != _seat:
+			main.ui.close_dialog()
+			main._answer_push(true)
+			return
+		if _left <= 0.0 and resting and not _ready[_seat]:
+			main.ui.close_dialog()
+			ready_for_next()
 	if main.flow.clock != shown:
 		main.flow.clock = shown
 		main.ui.board.queue_redraw()
+
+
+## Between two racks of a match with a clock. After the match both must want another.
+func _next_by_itself() -> bool:
+	return _secs > 0 and _stage == "over" and main.state == main.State.WAIT and main.flow.match_winner() < 0
+
+
+## What a new state means for the clock.
+func _judged(r: Dictionary, who: int) -> void:
+	_stage = "over" if r.get("winner", -1) >= 0 else ("push" if r.get("ask", false) else "turn")
+	_left = NEXT if _stage == "over" else CHOOSE   # (a turn sets its own: turn())
+	_asleep[who] = "time" in r.get("fouls", [])
+
+
+## The clock of this match in words, "" if there is none.
+func clock_rule() -> String:
+	return "mỗi cú %d giây" % _secs if playing() and _secs > 0 else ""
 
 
 ## I have struck (before the balls run here).
@@ -328,7 +362,7 @@ func struck() -> void:
 ## How the table stands now, by my referee. `r`: what has just happened, `who`: whose doing.
 func tell(r: Dictionary, who: int) -> void:
 	_n += 1
-	_stage = "over" if r.get("winner", -1) >= 0 else ("push" if r.get("ask", false) else "turn")
+	_judged(r, who)
 	var flow: MatchFlow = main.flow
 	_last = {"t": "state", "n": _n, "r": r, "who": who, "rules": flow.state, "score": flow.score.duplicate(),
 		"breaker": flow.breaker, "table": main.sim.table_state(), "ready": false}
@@ -345,11 +379,12 @@ func _take(m: Dictionary) -> void:
 		_stop("Hai máy không hiểu nhau, cập nhật game rồi thử lại")
 		return
 	_n = int(_num(m, "n"))
-	_stage = "over" if r["winner"] >= 0 else ("push" if r["ask"] else "turn")
+	var who := clampi(int(_num(m, "who")), 0, 1)
+	_judged(r, who)
 	_last = m
 	if r["rack"]:
 		_ready = [false, false]
-	main.take_table(r, clampi(int(_num(m, "who")), 0, 1))
+	main.take_table(r, who)
 
 
 func _deal() -> void:
@@ -381,6 +416,8 @@ func status() -> String:
 	if main.state == main.State.WAIT:
 		if _stage == "push":
 			return "Chờ %s chọn ai đánh tiếp" % friend if not main.ui.dialog_open() else ""
+		if _next_by_itself():
+			return "Ván sau bắt đầu sau %d giây" % ceili(_left)
 		if _stage == "over" and _ready[_seat]:
 			return "Chờ %s bấm tiếp" % friend
 	return ""

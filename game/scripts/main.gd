@@ -2371,7 +2371,9 @@ func go_on(r: Dictionary, seat: int) -> void:
 		return
 	var next: String = flow.names[flow.shooter()]
 	if r.get("rack", false):
-		ui.announce("%s phá bi" % next, "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
+		var rule := online.clock_rule()
+		ui.announce("%s phá bi" % next, "Đua %d ván, %s" % [flow.race, rule] if rule != "" and flow.score == [0, 0] \
+			else "Đua %d ván, tỉ số %d – %d" % [flow.race, flow.score[0], flow.score[1]])
 		_begin_turn(Hand.KITCHEN)
 		return
 	if not r["fouls"].is_empty():
