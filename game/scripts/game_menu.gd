@@ -83,12 +83,7 @@ func home() -> void:
 	_fit.call_deferred(v)
 	v.add_child(UiKit.label("Bida Sim", 88, UiKit.IVORY, UiKit.TITLE))
 	v.add_child(_gap(14))
-	var first := UiKit.primary("Đấu với máy", versus)
-	first.add_theme_font_size_override("font_size", 36)
-	first.custom_minimum_size.y = 70
-	v.add_child(first)
-	v.add_child(_gap(6))
-	var items := [["Đấu với bạn qua mạng", friends], ["Giải đấu", cups], ["Hai người một máy", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
+	var items := [["Đấu với máy", versus], ["Đấu với bạn qua mạng", friends], ["Giải đấu", cups], ["Hai người một máy", hotseat], ["Luyện tập", practice], ["Xưởng cơ", workshop.bind(home)],
 		["Thống kê", statistics], ["Cài đặt", settings.bind(home)]]
 	if not GameSettings.mobile():   # phone apps do not quit themselves
 		items.append(["Thoát", func(): get_tree().quit()])
