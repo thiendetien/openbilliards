@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# ui_sound.gd — every sound that no ball makes: buttons, chalk, the rack being set, fouls, wins.
+# ui_sound.gd — every sound that no ball makes: buttons, the rack being set, fouls, wins.
 # It listens to each button there is by itself; which sound a button makes follows from its kind,
-# or from its meta "sfx" ("": none). The clips are made by tools/ui_sfx.py.
+# or from its meta "sfx" ("": none). The clips are chosen and cut by tools/ui_sfx.py.
 class_name UiSound
 extends Node
 
-const NAMES := ["over", "tap", "step", "back", "no", "go", "chalk", "set", "rack", "tick", "foul", "good", "win", "lose", "match", "cup"]
-const OF_BUTTONS := ["over", "tap", "step", "back", "no", "go"]
+const NAMES := ["tap", "step", "back", "no", "go", "set", "rack", "tick", "foul", "good", "win", "lose", "match", "cup"]
+const OF_BUTTONS := ["tap", "step", "back", "no", "go"]
 const BACK := ["Quay lại", "Hủy", "Xong", "Về menu", "Về menu chính", "Rời phòng", "Bỏ giải"]
 const VOICES := 6
 
@@ -18,9 +18,9 @@ var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 
 
-static func play(what: String, wait := 0.0) -> void:
+static func play(what: String) -> void:
 	if is_instance_valid(_me):
-		_me._play(what, wait)
+		_me._play(what)
 
 
 func _init() -> void:
@@ -50,9 +50,6 @@ func _listen(n: Node) -> void:
 	var b := n as BaseButton
 	b.set_meta("heard", true)            # (one that is moved comes into the tree again)
 	b.pressed.connect(func(): _play(_kind(b)))
-	b.mouse_entered.connect(func():
-		if not UiKit.touch and not b.disabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-			_play("over"))
 
 
 static func _kind(b: BaseButton) -> String:
@@ -66,13 +63,11 @@ static func _kind(b: BaseButton) -> String:
 	return "tap"
 
 
-func _play(what: String, wait := 0.0) -> void:
+func _play(what: String) -> void:
 	if not _clips.has(what) or (what in OF_BUTTONS and not GameSettings.read("sound/ui")):
 		return
-	if wait > 0.0:
-		await get_tree().create_timer(wait).timeout
 	var p := _voices[_next]
 	_next = (_next + 1) % VOICES
 	p.stream = _clips[what]
-	p.pitch_scale = randf_range(0.97, 1.03) if what in ["tap", "step", "over", "set", "chalk", "rack"] else 1.0
+	p.pitch_scale = randf_range(0.97, 1.03) if what in ["tap", "step", "back", "set", "rack"] else 1.0
 	p.play()

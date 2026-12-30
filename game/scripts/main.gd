@@ -2442,8 +2442,6 @@ func go_on(r: Dictionary, seat: int) -> void:
 		ui.announce("Vào bi " + ", ".join(ids) + ("" if paid == "" else ": " + paid), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
 	else:
 		ui.announce("Lượt của %s" % next)
-	if next != who and r["fouls"].is_empty():
-		UiSound.play("chalk", 0.35)
 	var share := flow.new_groups()
 	if share != "" and r["fouls"].is_empty():
 		ui.announce(share, "%s đánh tiếp" % next if next == who else "Lượt của %s" % next, false, 3.5)

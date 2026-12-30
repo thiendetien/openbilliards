@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chọn tiếng cho game</title>
+<style>
+  body { margin: 0; background: #0f1a24; color: #ece6d6; font: 17px/1.45 "Barlow", system-ui, sans-serif; padding-bottom: 150px; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 18px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p { margin: 0 0 18px; color: #a9b6bf; }
+  section { display: grid; grid-template-columns: 210px 1fr; gap: 6px 18px; align-items: center; padding: 13px 0; border-top: 1px solid #24394a; }
+  h2 { font-size: 19px; margin: 0; }
+  small { color: #93a3ae; font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: 600 17px/1 inherit; font-family: inherit; min-width: 48px; height: 48px; padding: 0 14px; color: #ece6d6; background: #1b3446; border: 0; border-top: 2px solid #4fa9d0; border-bottom: 2px solid #4fa9d0; border-radius: 3px; cursor: pointer; }
+  button:hover { background: #25495f; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  button[aria-pressed=true] { background: #f0b92f; border-color: #ffdf80; color: #1a1406; }
+  footer { position: fixed; inset: auto 0 0 0; background: #0a121a; border-top: 1px solid #2d4a5e; padding: 12px 18px; }
+  footer div { max-width: 900px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  output { flex: 1; user-select: all; font-size: 15px; max-height: 68px; overflow: auto; }
+  @media (max-width: 640px) { section { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <h1>Chọn tiếng cho game</h1>
+  <p>Bấm chữ cái để nghe, nút vàng là tiếng đang chọn. Chọn xong bấm Chép rồi dán vào chat cho tao.</p>
+  <div id="list"></div>
+</main>
+<footer><div><output id="out"></output><button id="copy">Chép</button></div></footer>
+<script>
+const sounds = "SOUNDS", list = document.getElementById('list'), out = document.getElementById('out'), pick = {};
+let now;
+const tell = () => out.textContent = sounds.map(s => s.name + ': ' + (pick[s.id] || 'bỏ')).join(', ');
+for (const s of sounds) {
+  pick[s.id] = 'A';
+  const box = document.createElement('section'), head = document.createElement('div'), row = document.createElement('div');
+  head.innerHTML = '<h2></h2><small></small>';
+  head.firstChild.textContent = s.name;
+  head.lastChild.textContent = s.note;
+  row.className = 'row';
+  const add = (text, letter, clip) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.setAttribute('aria-label', s.name + ', ' + text);
+    b.setAttribute('aria-pressed', letter === 'A');
+    b.onclick = () => {
+      for (const o of row.children) o.setAttribute('aria-pressed', o === b);
+      pick[s.id] = letter;
+      tell();
+      if (now) now.pause();
+      if (clip) (now = new Audio(clip)).play();
+    };
+    row.append(b);
+  };
+  s.clips.forEach((c, i) => add('ABCDEFGH'[i], 'ABCDEFGH'[i], c));
+  add('Bỏ tiếng này', '');
+  box.append(head, row);
+  list.append(box);
+}
+tell();
+document.getElementById('copy').onclick = async e => {
+  try { await navigator.clipboard.writeText(out.textContent); e.target.textContent = 'Đã chép'; }
+  catch { getSelection().selectAllChildren(out); e.target.textContent = 'Bôi đen rồi, chép đi'; }
+};
+</script>
+</html>
