@@ -6,6 +6,7 @@ class_name ClothPicker
 extends PanelContainer
 
 signal picked(index: int)
+signal refused(index: int)         # it has still to be won
 
 # id (saved), name shown, albedo. The first is the default.
 const COLORS := [
@@ -24,11 +25,11 @@ const COLORS := [
 
 const HALLS := {"studio": "The Studio", "hanoi": "Hanoi", "emerald": "Emerald Arena", "red": "Velvet Theatre", "blue": "Blue Arena"}   # pictures: assets/halls (tools/hall_pictures.gd)
 
-const ACROSS := 6
-
+var across := 6
 var cell := Vector2(90, 48)
 
 var _swatches: Array[Button] = []
+var _chosen := -1
 
 
 func _ready() -> void:
@@ -39,19 +40,22 @@ func _ready() -> void:
 	for i in COLORS.size():
 		var b := Button.new()
 		if not unlocked(i):
-			b.text = "Khóa"
-			b.disabled = true
+			b.set_meta("sfx", "no")
+		else:
+			b.set_meta("sfx", "step")
 		b.custom_minimum_size = cell
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 18)
-		b.pressed.connect(func(): picked.emit(i))
-		if i % ACROSS == 0:
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		b.pressed.connect(func(): (picked if unlocked(i) else refused).emit(i))
+		b.draw.connect(_draw_swatch.bind(b, i))
+		if i % across == 0:
 			row = UiKit.hbox(8)
 			grid.add_child(row)
 		row.add_child(b)
 		_swatches.append(b)
-	for i in posmod(-COLORS.size(), ACROSS):          # the last row keeps the widths of the others
+	for i in posmod(-COLORS.size(), across):          # the last row keeps the widths of the others
 		var gap := Control.new()
 		gap.custom_minimum_size = cell
 		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -60,17 +64,26 @@ func _ready() -> void:
 
 ## Marks the swatch in use.
 func select(index: int) -> void:
-	for i in _swatches.size():
-		var c := shown(i)
-		if not unlocked(i):
-			c = c.darkened(0.45)
-		var box := Slant.Box.new(c.lightened(0.10), c.darkened(0.15), UiKit.IVORY, 1.0 if i == index else 0.0, 6).even()
-		var ink := UiKit.INK if c.get_luminance() > 0.42 else UiKit.IVORY
-		for part in ["font_color", "font_hover_color", "font_pressed_color"]:
-			_swatches[i].add_theme_color_override(part, ink)
-		_swatches[i].add_theme_color_override("font_disabled_color", Color(UiKit.IVORY, 0.65))
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			_swatches[i].add_theme_stylebox_override(st, box)
+	_chosen = index
+	for b in _swatches:
+		b.queue_redraw()
+
+
+## A piece of the cloth itself, the lamp on its upper half; a padlock on what has still to be won.
+func _draw_swatch(b: Button, i: int) -> void:
+	var r := Rect2(Vector2.ZERO, b.size)
+	var ci := b.get_canvas_item()
+	var c := shown(i)
+	if not unlocked(i):
+		c = c.darkened(0.5)
+	MenuTile.cover(b, TableBuilder.twill(), Slant.shape(r), Vector2(0.5, 0.5), Color(c * 1.2, 1.0), 2.2)
+	Slant.band(ci, r, 0.0, r.size.y * 0.5, Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.0))
+	Slant.band(ci, r, r.size.y * 0.4, r.size.y, Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.34))
+	if not unlocked(i):
+		var m := r.get_center() + Vector2(0, 3)
+		b.draw_arc(m + Vector2(0, -6), 6.0, PI, TAU, 16, UiKit.IVORY, 2.6, true)
+		b.draw_rect(Rect2(m + Vector2(-9, -6), Vector2(18, 14)), UiKit.IVORY)
+	Slant.edges(ci, r, Slant.BRIGHT if i == _chosen else Slant.BLUE, 1.0 if i == _chosen else 0.0)
 
 
 ## About how the lamp shows it.

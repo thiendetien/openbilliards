@@ -32,6 +32,7 @@ const POCKET_LIP := 0.006       # the slate rounds off this far before the hole 
 const BED_HEIGHT := 0.72        # floor to cloth [m] (reference model: 0.717)
 
 
+static var _weave: ImageTexture
 static var _liner: ShaderMaterial
 static var _cloth: ShaderMaterial          # bed
 static var _cushion_cloth: ShaderMaterial
@@ -41,7 +42,7 @@ static var _cushion_cloth: ShaderMaterial
 static func cloth_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/cloth.gdshader")
-	m.set_shader_parameter("weave", _twill())
+	m.set_shader_parameter("weave", twill())
 	m.set_shader_parameter("repeat_m", TWILL_SIZE)
 	return m
 
@@ -49,6 +50,12 @@ static func cloth_material() -> ShaderMaterial:
 ## Worsted cloth from close by, a twill: every thread runs over two and dives under
 ## the third, one step further along than its neighbour, which draws slanting ribs.
 ## Far away the mipmaps melt it into a plain colour.
+static func twill() -> ImageTexture:
+	if _weave == null:
+		_weave = _twill()
+	return _weave
+
+
 static func _twill() -> ImageTexture:
 	const N := 512
 	const THREADS := 30

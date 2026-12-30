@@ -200,48 +200,44 @@ func _process(_delta: float) -> void:
 		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
 
 
-## The last step before a game that has nothing else to set: which hall, which cloth. One
-## that comes with its hall (`cfg`) leaves only the cloth.
+## The last step before a game that has nothing else to set: the table as it stands, under it
+## the halls and the cloths. A game that comes with its hall (`cfg`) leaves only the cloth.
 func choose_table(cfg: Dictionary, from: Callable) -> void:
 	in_match = false
 	var given: String = cfg.get("hall", "")
-	var v := _page("Chọn nỉ" if given != "" else "Chọn bàn", from, "", true)
+	var v := _slope(_page("Chọn nỉ" if given != "" else "Chọn bàn", from, "", true), 14)
 	hall = given
 	settings_changed.emit()
-	var cols := UiKit.hbox(20)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	var left := _column(cols, 1.0)
-	var row: HBoxContainer
-	var halls := {}
-	if given != "":
-		var here := MenuTile.new(ClothPicker.HALLS[given], "Sân của giải này", "res://assets/halls/%s.webp" % given, Callable())
-		here.big = 34
-		here.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		left.add_child(here)
-	for id: String in ClothPicker.HALLS if given == "" else {}:
-		var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
-			GameSettings.write("table/hall", id)
-			for k: String in halls:
-				halls[k].chosen = k == id
-			settings_changed.emit())
-		b.big = 24
-		b.custom_minimum_size.y = 84
-		b.chosen = GameSettings.read("table/hall") == id
-		if halls.size() % 2 == 0:
-			row = UiKit.hbox(12)
-			row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			left.add_child(row)
-		halls[id] = b
-		row.add_child(b)
-	if halls.size() % 2 == 1:
-		var gap := Control.new()
-		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(gap)
+	_look_at_table(v)
+	var where := given if given != "" else GameSettings.read("table/hall") as String
+	var words := _caption(_pane, ClothPicker.HALLS[where],
+		"%s, gặp %s, đua %d ván" % [Cup.ROUNDS[Cup.current()["round"]], cfg["names"][1], cfg["race"]] if given != "" else "")
+	if given == "":
+		var row := UiKit.hbox(12)
+		v.add_child(row)
+		var halls := {}
+		for id: String in ClothPicker.HALLS:
+			var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
+				GameSettings.write("table/hall", id)
+				for k: String in halls:
+					halls[k].chosen = k == id
+				words.text = ClothPicker.HALLS[id]
+				settings_changed.emit())
+			b.big = 24
+			b.custom_minimum_size.y = 104
+			b.size_flags_vertical = Control.SIZE_FILL
+			b.chosen = where == id
+			halls[id] = b
+			row.add_child(b)
+	var foot := UiKit.hbox(20)
+	v.add_child(foot)
+	var left := _column(foot, 1.0)
+	left.add_theme_constant_override("separation", 8)
 	var cloth := _heading("")
 	left.add_child(cloth)
 	var pick := ClothPicker.new()
-	pick.cell = Vector2(78, 50 if UiKit.touch else 44)
+	pick.across = ClothPicker.COLORS.size()
+	pick.cell = Vector2(58, 60)
 	left.add_child(pick)
 	var pick_out := func(i: int):
 		pick.select(i)
@@ -250,9 +246,30 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	pick.picked.connect(func(i):
 		pick_out.call(i)
 		cloth_picked.emit(i))
-	var right := _column(cols, 1.0)
-	_look_at_table(right)
-	right.add_child(UiKit.primary("Vào bàn", func(): play.emit(cfg)))
+	pick.refused.connect(func(i): cloth.text = "%s: thắng %s để mở" % [ClothPicker.COLORS[i][1], Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"]])
+	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
+	go.custom_minimum_size = Vector2(270, 60)
+	go.size_flags_horizontal = Control.SIZE_FILL
+	go.size_flags_vertical = Control.SIZE_SHRINK_END
+	foot.add_child(go)
+
+
+## Words in the lower left corner of the window; gives back the first line.
+func _caption(on: Control, title: String, about: String) -> Label:
+	var shade := func():
+		Slant.band(on.get_canvas_item(), Rect2(Vector2.ZERO, on.size), on.size.y - 130.0, on.size.y, Color(0.02, 0.05, 0.08, 0.0), Color(0.02, 0.05, 0.08, 0.80))
+	on.draw.connect(shade)
+	var box := UiKit.vbox(0)
+	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.offset_left = 22
+	box.offset_bottom = -12
+	on.add_child(box)
+	var l := UiKit.label(title, 38, UiKit.IVORY, UiKit.TITLE)
+	box.add_child(l)
+	if about != "":
+		box.add_child(UiKit.label(about, 21, UiKit.IVORY))
+	return l
 
 
 func hotseat() -> void:
