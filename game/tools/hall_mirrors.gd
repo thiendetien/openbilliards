@@ -3,7 +3,7 @@
 # hall_mirrors.gd — what the balls mirror of each hall: six pictures taken from the middle
 # of the bed with the table, the balls and the lamp away (ball.gdshader draws the lamp).
 # Again after a change to a hall:
-#   godot --path . --script res://tools/hall_mirrors.gd      -> assets/halls/around_*.webp
+#   godot --path . --script res://tools/hall_mirrors.gd [-- hall ...]      -> assets/halls/around_*.webp
 extends "res://tools/hall_pictures.gd"
 
 const SIZE := 256
@@ -19,7 +19,7 @@ func _init() -> void:
 	await build()
 	main.kroot.visible = false
 	cam.fov = 90.0
-	for id: String in SHOTS:
+	for id: String in wanted():
 		enter(id)
 		model.visible = false
 		if hall is Studio:

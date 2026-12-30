@@ -22,7 +22,7 @@ const COLORS := [
 	["teal", "Xanh ngọc", Color(0.02, 0.215, 0.225)],
 ]
 
-const HALLS := {"studio": "The Studio", "hanoi": "Hanoi", "red": "Velvet Theatre", "blue": "Blue Arena"}   # pictures: assets/halls (tools/hall_pictures.gd)
+const HALLS := {"studio": "The Studio", "hanoi": "Hanoi", "emerald": "Emerald Arena", "red": "Velvet Theatre", "blue": "Blue Arena"}   # pictures: assets/halls (tools/hall_pictures.gd)
 
 var _swatches: Array[Button] = []
 

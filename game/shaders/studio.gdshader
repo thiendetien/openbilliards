@@ -11,6 +11,7 @@ uniform float gain = 1.0;
 uniform vec3 haze = vec3(0.0065, 0.0085, 0.0155);
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform float grain_scale = 0.0;      // per metre of floor, 0: none
+uniform float grain_depth = 0.20;     // how far it goes either way
 uniform float sheen = 0.0;            // the floor gives back a little of the hall, 0: nothing does
 
 varying vec3 p;
@@ -44,7 +45,7 @@ void fragment() {
 		c *= COLOR.rgb * COLOR.rgb * 2.0;     // stored as sqrt(light / 2)
 	}
 	if (grain_scale > 0.0) {
-		c *= mix(0.80, 1.20, texture(grain, p.xz * grain_scale).r);
+		c *= 1.0 + grain_depth * (2.0 * texture(grain, p.xz * grain_scale).r - 1.0);
 	}
 	if (sheen > 0.0) {
 		vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

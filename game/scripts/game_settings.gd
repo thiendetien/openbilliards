@@ -26,7 +26,7 @@ const DEFAULTS := {
 	"cue/sleeve": "",
 	"cue/ring": "",
 	"cue/weight": "",
-	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | red: theatre.gd | blue: arena_room.gd
+	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | blue: arena_room.gd
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/prepared": false,        # has been started once: the shaders are compiled (curtain.gd)
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball

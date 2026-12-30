@@ -45,7 +45,7 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
-var hall: Node3D                # Studio | Hanoi | Theatre | ArenaRoom
+var hall: Node3D                # Studio | Hanoi | Emerald | Theatre | ArenaRoom
 var intro := Intro.new()
 var _hall_id := ""
 var table_model: Node3D
@@ -328,8 +328,8 @@ func _ready() -> void:
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
-const OWN_LAMP := ["studio", "hanoi"]   # halls that bring their own lamp: two rows of panels
-const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+const OWN_LAMP := ["studio", "hanoi", "emerald"]   # halls that bring their own lamp: two rows of panels
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -506,6 +506,7 @@ func _set_hall() -> void:
 			table_model = _load_table_model()
 	match id:
 		"hanoi": hall = Hanoi.new()
+		"emerald": hall = Emerald.new()
 		"red": hall = Theatre.new()
 		"blue": hall = ArenaRoom.new()
 		_: hall = Studio.new()
@@ -522,7 +523,7 @@ func _mirror_hall(id: String) -> void:
 	for n in _all_balls:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("hall", BallTextures.hall(id))
-		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}[id])
+		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}[id])
 		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
 
 
@@ -2056,7 +2057,7 @@ func _play(cfg: Dictionary) -> void:
 	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", " + flow.target().to_lower()), who)
 
 
-const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "red": 6.0, "blue": 6.4}   # how far back a film may start [m]
+const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "blue": 6.4}   # how far back a film may start [m]
 var _after_film := Callable()
 var _film_break := false       # the break of the opening film has been struck
 

@@ -1,12 +1,13 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # hall_pictures.gd — takes the picture of each hall for the "Chọn bàn" screen:
-#   godot --path . --script res://tools/hall_pictures.gd      -> assets/halls/*.webp
+#   godot --path . --script res://tools/hall_pictures.gd [-- hall ...]      -> assets/halls/*.webp
 extends SceneTree
 
 const SHOTS := {   # eye, what it looks at, fov
 	"studio": [Vector3(3.1, 0.62, 3.0), Vector3(-0.35, 0.36, -0.3), 46.0],
 	"hanoi": [Vector3(3.3, 0.95, 3.6), Vector3(-0.45, 0.62, -0.6), 52.0],
+	"emerald": [Vector3(2.5, 1.00, 4.3), Vector3(-0.30, 0.10, -0.9), 54.0],
 	"red": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
 	"blue": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
 }
@@ -26,7 +27,7 @@ func _init() -> void:
 	root.size = Vector2i(960, 540)
 	await build()
 	DirAccess.make_dir_recursive_absolute("res://assets/halls")
-	for id: String in SHOTS:
+	for id: String in wanted():
 		enter(id)
 		cam.look_at_from_position(SHOTS[id][0], SHOTS[id][1])
 		cam.fov = SHOTS[id][2]
@@ -35,6 +36,11 @@ func _init() -> void:
 		img.save_webp("res://assets/halls/%s.webp" % id, true, 0.88)
 	main.free()
 	quit()
+
+
+## The halls named on the command line, or all of them.
+static func wanted() -> Array:
+	return Array(OS.get_cmdline_user_args()) if OS.get_cmdline_user_args() else SHOTS.keys()
 
 
 func shot() -> Image:
@@ -47,7 +53,7 @@ func shot() -> Image:
 func enter(id: String) -> void:
 	if hall:
 		hall.free()
-	hall = {"studio": Studio, "hanoi": Hanoi, "red": Theatre, "blue": ArenaRoom}[id].new()
+	hall = {"studio": Studio, "hanoi": Hanoi, "emerald": Emerald, "red": Theatre, "blue": ArenaRoom}[id].new()
 	hall.position.y = -TableBuilder.BED_HEIGHT
 	top.add_child(hall)
 	lamp.set_shell_visible(not id in main.OWN_LAMP)

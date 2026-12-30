@@ -213,6 +213,11 @@ logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet T
 `ball_skins.py <thư mục>` → `hanoi_scenes.py -- <thư mục>` (Blender) → `hanoi_art.py <thư mục>` → `hanoi.py` (Blender) → `studio_pack.py <thư mục> hanoi`.
 Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
 
+**Emerald Arena** – `scripts/emerald.gd` + `assets/emerald/`: sân truyền hình tối, thảm gân xám nâu, vành bàn có màn hình LED xanh lá và
+nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối. Tên và hình trên màn hình tự đặt, tự vẽ. Gân thảm vẽ bằng code
+(`Emerald._ribs`). Làm lại: `emerald_art.py` → `emerald.py -- bake` (Blender, có `BAKE_TMP`) → `studio_pack.py <thư mục> emerald`.
+Sửa phòng nào thì chụp lại ảnh của phòng đó: `tools/hall_mirrors.gd -- emerald`, rồi `tools/hall_pictures.gd -- emerald`.
+
 **Velvet Theatre** – `scripts/theatre.gd` + `assets/theatre/`: nhà hát nhung đỏ tám cạnh, thảm đỏ rượu viền vàng, thành gỗ óc chó
 có đèn dưới nẹp, lan can đồng, bảy hàng ghế nhung chìm trong tối, rèm có đèn hắt, vành đèn đồng treo cao. Làm như The Studio:
 dựng và nướng ánh sáng bằng Blender, chạy trong `game/`:
