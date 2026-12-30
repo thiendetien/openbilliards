@@ -394,7 +394,7 @@ trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
 
 Nút và ô là hình bình hành nghiêng nhẹ, mép trên và mép dưới phát sáng: `scripts/slant.gd`. Độ nghiêng của cả game
-là một số, `Slant.LEAN` (0.18, khoảng 10 độ; `lean` trong `menu_back.gdshader` phải bằng nó). `Slant.Box` là mặt nút
+là một số, `Slant.LEAN` (0.0875: cạnh đứng 85 độ; `GameMenu._page` đưa nó cho `menu_back.gdshader`). `Slant.Box` là mặt nút
 trong theme, `Slant.Shine` là vệt sáng khi rê và bấm, `Slant.Column` xếp các hàng lệch dần để mép thẳng một đường.
 
 Hình trong `assets/menu/` chụp từ chính bi, cơ, phòng của game bằng `tools/menu_pictures.gd` (tên hình sau `--` để chụp

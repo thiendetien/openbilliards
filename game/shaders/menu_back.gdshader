@@ -6,8 +6,7 @@ shader_type canvas_item;
 
 uniform vec2 size = vec2(1280.0, 720.0);
 uniform vec4 window = vec4(0.0);       // x, y, width, height; none: 0
-uniform float lean = 0.18;             // of the window and the blades (slant.gd)
-uniform float cover = 1.0;             // how much of the table behind it hides
+uniform float lean = 0.0875;           // of the window and the blades (game_menu.gd: Slant.LEAN)
 uniform vec3 low : source_color = vec3(0.047, 0.086, 0.114);
 uniform vec3 high : source_color = vec3(0.098, 0.180, 0.239);
 uniform vec3 blade : source_color = vec3(0.310, 0.639, 0.780);
@@ -26,5 +25,5 @@ void fragment() {
 	vec2 q = p - window.xy - window.zw * 0.5;
 	q.x += q.y * lean;
 	q = abs(q) - window.zw * 0.5;
-	COLOR = vec4(c, max(q.x, q.y) < 0.0 && window.z > 0.0 ? 0.0 : cover);
+	COLOR = vec4(c, max(q.x, q.y) < 0.0 && window.z > 0.0 ? 0.0 : 1.0);
 }

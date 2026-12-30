@@ -38,6 +38,7 @@ func close() -> void:
 		_root = null
 		_pane = null
 
+		get_viewport().disable_3d = false
 
 func back() -> void:
 	if _back.is_valid():
@@ -192,6 +193,8 @@ func _process(_delta: float) -> void:
 	var w := window()
 	if w.has_area():
 		var m := (_root as ColorRect).material as ShaderMaterial
+	# a page without a window hides all of the table: spare the GPU
+	get_viewport().disable_3d = _root != null and (not in_match or _root is Workshop) and not w.has_area()
 		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
 
 
@@ -680,7 +683,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	var ground := ColorRect.new()
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/menu_back.gdshader")
-	m.set_shader_parameter("cover", 1.0 if live else 0.90)
+	m.set_shader_parameter("lean", Slant.LEAN)
 	ground.material = m
 	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ground.theme = UiKit.theme()

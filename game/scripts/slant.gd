@@ -6,7 +6,7 @@
 class_name Slant
 extends RefCounted
 
-const LEAN := 0.18                 # across for one down (10 degrees): the whole menu hangs on it
+const LEAN := 0.0875               # across for one down (5 degrees off upright): the whole menu hangs on it
 const BLUE := Color("58c4ee")      # the light
 const BRIGHT := Color("9be8ff")    # of the one that is on
 const SUN := Color("ffc93e")       # of the main button

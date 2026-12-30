@@ -60,7 +60,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	get_viewport().disable_3d = true          # nothing of the table shows: spare the GPU
 	_backdrop()
 	_build_view()
 	var side := maxf(48.0, UiKit.safe_inset().x + 12.0)
@@ -116,10 +115,6 @@ func _ready() -> void:
 	row.call(_strip)
 	_show(_slot)
 	_at = _to * Vector4(1.0, 1.25, 1.0, 1.0)
-
-
-func _exit_tree() -> void:
-	get_viewport().disable_3d = false
 
 
 # ---- the bench ------------------------------------------------------------------
