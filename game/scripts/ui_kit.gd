@@ -130,6 +130,7 @@ static func theme() -> Theme:
 		return b
 	_button(t, "Primary", sun.call("ffd566", "e39c0a", 0.7), sun.call("ffe28e", "f2ad1c", 1.0), sun.call("fff0bd", "ffc93e", 1.0), INK, INK, INK)
 	t.set_font("font", "Primary", TITLE)
+	t.set_stylebox("disabled", "Primary", Slant.Box.new(Color(RAISED, 0.45), Color(RAISED, 0.30), Slant.BLUE, 0.12, 22))
 
 	# the tabs over the pages of the menu, and the one that is open
 	_kind(t, "Tab", 25)
@@ -163,8 +164,10 @@ static func theme() -> Theme:
 
 	# one of a few, side by side in a Track
 	_kind(t, "Segment", 21)
-	_button(t, "Segment", box(Color.TRANSPARENT), Slant.Box.new(RAISED, RAISED, Slant.BLUE, 0.0).even(), on, DIM, IVORY, IVORY)
-	t.set_stylebox("disabled", "Segment", box(Color.TRANSPARENT))
+	# (the same margins as the one that is on: a button does not grow when it is pressed, its text would be cut)
+	var bare := box(Color.TRANSPARENT, 4, Color.TRANSPARENT, 16)
+	_button(t, "Segment", bare, Slant.Box.new(RAISED, RAISED, Slant.BLUE, 0.0).even(), on, DIM, IVORY, IVORY)
+	t.set_stylebox("disabled", "Segment", bare)
 
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 6, Color.TRANSPARENT, 36))
 	t.set_type_variation("Track", "PanelContainer")
