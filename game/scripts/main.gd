@@ -54,6 +54,10 @@ var env: Environment
 var ball_nodes: Array[Node3D] = []
 var ball_shadows: Array[Node3D] = []   # contact shadows on the cloth
 var ball_ids: PackedInt32Array
+var _all_balls: Array[Node3D] = []     # by number, 0..15; ball_nodes are those of this rack, in the order of ball_ids
+var _all_shadows: Array[Node3D] = []
+var picker: CallPicker
+var call_btn: IconButton
 var film := RackFilm.new()     # under a fresh rack until the break is over
 var sound: SoundBank
 var _last_samples := PackedFloat64Array()   # previous playback frame, for the rolling rumble
@@ -256,7 +260,7 @@ func _ready() -> void:
 	await _reach(0.3)
 	_build_env()
 	await _reach(0.45)
-	var tex: Texture2DArray = await BallTextures.make(self, ball_ids)
+	var tex: Texture2DArray = await BallTextures.make(self, PackedInt32Array(range(16)))
 	_build_balls(tex)
 	await _reach(0.55)
 	film.visible = false
@@ -345,6 +349,7 @@ const TABLE_ID := "pool_pro_9ft"
 
 func _new_rack(seed: int) -> void:
 	sim.rack_high(GameSettings.read("match/rack") == "high")
+	sim.rack_balls(flow.balls() if flow else 9)
 	if not _use_ref():
 		var e: String = sim.new_rack_on(TABLE_ID, seed)
 		if e == "":
@@ -514,7 +519,7 @@ func _set_hall() -> void:
 func _mirror_hall(id: String) -> void:
 	if not id in ClothPicker.HALLS:
 		id = "studio"
-	for n in ball_nodes:
+	for n in _all_balls:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("hall", BallTextures.hall(id))
 		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}[id])
@@ -527,33 +532,48 @@ func _build_balls(tex: Texture2DArray) -> void:
 	mesh.height = ball_r * 2.0
 	mesh.radial_segments = 48
 	mesh.rings = 24
-	for id in ball_ids:
+	for id in 16:
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/ball.gdshader")
 		m.set_shader_parameter("paints", tex)
-		m.set_shader_parameter("layer", ball_nodes.size())
+		m.set_shader_parameter("layer", id)
 		m.set_shader_parameter("lamp_y", kroot.to_global(lamp.position).y)
 		m.set_shader_parameter("radius", ball_r)
 		n.material_override = m
 		kroot.add_child(n)
-		ball_nodes.append(n)
+		_all_balls.append(n)
 	# contact shadow: a soft dark place on the cloth under each ball. The renderer
 	# has no ambient occlusion on mobile, and without this a ball reads as
 	# floating however exact its height is.
 	var sm := BallTextures.shadow()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * ball_r * 2.0 * BallTextures.SHADOW
-	for i in ball_nodes.size():
+	for i in 16:
 		var sh := MeshInstance3D.new()
 		sh.mesh = pm
 		sh.material_override = sm
 		sh.rotation = Vector3(PI * 0.5, 0, 0)   # plane normal Y → kernel Z
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		kroot.add_child(sh)
-		ball_shadows.append(sh)
+		_all_shadows.append(sh)
+	_take_balls()
 	_mirror_hall(_hall_id)
+
+
+## The balls of the rack that is up; the others stay in their box.
+func _take_balls() -> void:
+	ball_ids = sim.ball_ids()
+	ball_nodes.clear()
+	ball_shadows.clear()
+	for id in ball_ids:
+		ball_nodes.append(_all_balls[id])
+		ball_shadows.append(_all_shadows[id])
+	for id in 16:
+		if not id in ball_ids:
+			_all_balls[id].visible = false
+			_all_shadows[id].visible = false
 
 
 # ---- HUD ------------------------------------------------------------------
@@ -682,6 +702,11 @@ func _build_hud() -> void:
 	hand_btn = IconButton.new("place", "Đặt bi", func(): _toggle_place())
 	push_btn = IconButton.new("push", "Đẩy bi", func(): _toggle_push())
 	push_btn.toggle_mode = true
+	picker = CallPicker.new(self)
+	layer.add_child(picker)
+	layer.move_child(picker, 0)      # under the buttons
+	call_btn = IconButton.new("call", "Gọi lỗ", picker.toggle)
+	call_btn.toggle_mode = true
 	spot_btn = IconButton.new("spot", "Điểm chết", func(): marks.flip("spot"))
 	laser_btn = IconButton.new("laser", "Laser", func(): marks.flip("laser"))
 	for b: IconButton in [spot_btn, laser_btn]:
@@ -693,7 +718,7 @@ func _build_hud() -> void:
 	for block: ToolBlock in [left_tools, right_tools]:
 		block.visible = touch_ui
 		frame.add_child(block)
-	for b: IconButton in [menu_btn, view_btn, replay_btn, skip_btn, undo_btn, hand_btn, push_btn, spot_btn, laser_btn]:
+	for b: IconButton in [menu_btn, view_btn, replay_btn, skip_btn, undo_btn, hand_btn, push_btn, call_btn, spot_btn, laser_btn]:
 		left_tools.take(b)
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		right_tools.take(b)
@@ -909,6 +934,8 @@ func _rerack() -> void:
 
 func _fresh_rack(seed := -1) -> void:
 	_new_rack(seed if seed >= 0 else randi())
+	if sim.ball_ids() != ball_ids:
+		_take_balls()
 	_past.clear()
 	_racked = true
 	_new_shot = true
@@ -920,6 +947,9 @@ func _fresh_rack(seed := -1) -> void:
 
 ## The template goes under the rack as it stands now.
 func _lay_film() -> void:
+	if flow and flow.balls() != 9:   # (it is cut for nine)
+		film.visible = false
+		return
 	film.lay(ball_nodes[ball_ids.find(1)].position, ball_nodes[ball_ids.find(2)].position)   # (rack.rs: the 2 is last)
 
 
@@ -1046,6 +1076,7 @@ func _process(delta: float) -> void:
 	var may_place := state == State.AIM and hand != Hand.NONE and not watching
 	var may_push := state == State.AIM and flow != null and flow.can_push()
 	_lay_tools(may_place, may_push)
+	call_btn.set_pressed_no_signal(picker.visible or (flow != null and not flow.called.is_empty()))
 	spot_btn.set_pressed_no_signal(marks.spot_on)
 	laser_btn.set_pressed_no_signal(marks.laser_on)
 	placed_btn.visible = touch_ui and state == State.PLACE
@@ -1082,6 +1113,9 @@ func _lay_tools(may_place: bool, may_push: bool) -> void:
 	right_tools.lay([[cue_btn], [elev_btn], [face_btn]])
 	if marks.allowed():
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
+	elif flow and flow.may_call() and state in [State.AIM, State.PLACE]:
+		call_btn.disabled = state != State.AIM
+		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [call_btn, push_btn if may_push else hand_btn]])
 	elif may_place and may_push:
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, push_btn]])
 	else:
@@ -1250,6 +1284,7 @@ func _mirror_balls() -> void:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("balls", at)
 		m.set_shader_parameter("lies", lies)
+		m.set_shader_parameter("paint", ball_ids)
 		m.set_shader_parameter("count", at.size())
 		m.set_shader_parameter("cloth_tint", tint)
 
@@ -1337,6 +1372,8 @@ func _mode_hint() -> String:
 		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
 	if state == State.EDIT:
 		return "Kéo bi để xếp"
+	if picker.visible:
+		return picker.hint()
 	if ai.step != AiPlayer.Step.IDLE:
 		return ai.hint()
 	if state == State.WAIT or state == State.MENU:
@@ -1357,6 +1394,8 @@ func _keys_now() -> String:
 			lines.append("B: đặt lại bi cái")
 		if flow != null and flow.can_push():
 			lines.append("P: thôi đẩy bi" if flow.push else "P: gọi đẩy bi")
+		if flow != null and flow.may_call():
+			lines.append("K: gọi lỗ" if flow.called.is_empty() else "K: bỏ gọi lỗ")
 		if marks.allowed():
 			lines.append("D: điểm chết")
 			lines.append("G: tia laser")
@@ -1816,6 +1855,8 @@ func _on_key(ev: InputEventKey) -> void:
 		KEY_P:
 			if state == State.AIM:
 				_toggle_push()
+		KEY_K:
+			picker.toggle()
 		KEY_D:
 			marks.flip("spot")
 		KEY_G:
@@ -2246,6 +2287,7 @@ func _start_rack() -> void:
 
 func _begin_turn(h: Hand) -> void:
 	hand = h
+	picker.close()
 	push_btn.set_pressed_no_signal(false)
 	_capture_mouse()
 	var was := watching
@@ -2256,7 +2298,7 @@ func _begin_turn(h: Hand) -> void:
 		state = State.AI
 		_take_cue(_usual_cue())
 		if online.playing():
-			_aim_at_ball(flow.on_ball())
+			_aim_at_ball(flow.aim_ball())
 			show_ai_aim(PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0]))
 			pull = 0.02
 		else:
@@ -2266,7 +2308,7 @@ func _begin_turn(h: Hand) -> void:
 		spin_widget.set_spin(0.0, 0.0)
 		elev_deg = elev_slider.value
 		pull = 0.0
-	_aim_at_ball(flow.on_ball())
+	_aim_at_ball(flow.aim_ball())
 	if hand != Hand.NONE:
 		_begin_place()
 	else:
@@ -2348,6 +2390,8 @@ func _settle() -> void:
 			stats.match_over(flow.match_winner() == 0, flow.ai[1])
 	if in_cup and flow.match_winner() >= 0:
 		Cup.report(flow.score[0], flow.score[1])
+	if "bad-break" in r["fouls"]:   # all over again
+		_fresh_rack()
 	_return_cue_ball()
 	_apply_samples(sim.rest_samples())
 	if online.playing():
@@ -2367,7 +2411,7 @@ func go_on(r: Dictionary, seat: int) -> void:
 		_rack_over(r)
 		return
 	if r["ask"]:
-		_ask_push(who)
+		_ask_push(who, r)
 		return
 	var next: String = flow.names[flow.shooter()]
 	if r.get("rack", false):
@@ -2380,6 +2424,8 @@ func go_on(r: Dictionary, seat: int) -> void:
 	if not r["fouls"].is_empty():
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
 		var sub := ("" if paid == "" else "Đền bi: %s. " % paid) + ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
+		if "bad-break" in r["fouls"]:
+			sub = "%s phá lại" % next
 		if flow.fouls_of(1 - flow.shooter()) == 2:
 			sub += ". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
 		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
@@ -2388,7 +2434,10 @@ func go_on(r: Dictionary, seat: int) -> void:
 		ui.announce("Vào bi " + ", ".join(ids) + ("" if paid == "" else ": " + paid), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
 	else:
 		ui.announce("Lượt của %s" % next)
-	if "time" in r["fouls"] and flow.is_break():   # nobody has broken yet
+	var share := flow.new_groups()
+	if share != "" and r["fouls"].is_empty():
+		ui.announce(share, "%s đánh tiếp" % next if next == who else "Lượt của %s" % next, false, 3.5)
+	if flow.is_break():   # nobody has broken yet
 		_begin_turn(Hand.KITCHEN)
 		return
 	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
@@ -2449,11 +2498,9 @@ func new_solo_rack() -> void:
 func _rack_over(r: Dictionary) -> void:
 	var champion := flow.match_winner()
 	var w: String = flow.names[champion if champion >= 0 else r["winner"]]   # (for points they can differ)
-	var how: String = {
-		"nine-ball-pocketed": "Bi 9 vào lỗ hợp lệ",
-		"three-consecutive-fouls": "%s phạm ba lỗi liên tiếp" % flow.names[1 - r["winner"]],
-		"nine-on-foul": "%s làm rơi bi 9 khi phạm lỗi" % flow.names[1 - r["winner"]],
-	}.get(r["by"], "")
+	var how: String = MatchFlow.ENDS.get(r["by"], "")
+	if "%s" in how:
+		how = how % flow.names[1 - r["winner"]]
 	if flow.paid(r) != "":
 		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
@@ -2489,14 +2536,17 @@ func _rematch() -> void:
 	_start_rack()
 
 
-func _ask_push(pusher: String) -> void:
+func _ask_push(pusher: String, r: Dictionary) -> void:
 	if online.playing() and flow.shooter() != flow.remote:   # I have pushed out: the friend decides
 		return
 	if flow.ai[1 - flow.shooter()] > 0:
 		ai.judge_push()
 		return
 	var other: String = flow.names[1 - flow.shooter()]
-	ui.ask("%s đã đẩy bi" % pusher, "%s chọn: tự đánh, hay bắt %s đánh tiếp?" % [other, pusher], [
+	var what := "%s đã đẩy bi" % pusher
+	if flow.asked() == "wrongful_pot":
+		what = "%s vào bi %s không gọi" % [pusher, ", ".join(r["potted"].map(func(b): return str(b)))]
+	ui.ask(what, "%s chọn: tự đánh, hay bắt %s đánh tiếp?" % [other, pusher], [
 		["%s đánh" % other, _answer_push.bind(false)],
 		["%s đánh tiếp" % pusher, _answer_push.bind(true)],
 	])
@@ -2515,6 +2565,8 @@ func _toggle_push() -> void:
 	if (state != State.AIM and state != State.AI) or flow == null or not flow.can_push():
 		return
 	flow.push = not flow.push
+	flow.called = {}
+	picker.close()
 	push_btn.set_pressed_no_signal(flow.push)
 	if flow.push:
 		ui.announce("Đẩy bi", "Cú này không cần chạm bi hay băng, đối thủ chọn ai đánh tiếp")
@@ -2620,7 +2672,7 @@ func _begin_place() -> void:
 func _toggle_place() -> void:
 	if state == State.PLACE:
 		if flow:
-			_aim_at_ball(flow.on_ball())
+			_aim_at_ball(flow.aim_ball())
 		_begin_aim()
 	elif state == State.AIM and hand != Hand.NONE and not _stroking:
 		_begin_place()

@@ -106,6 +106,8 @@ pub struct PoolSim {
     struck_with: cues::Cue,
     /// The next racks go up with the 9 on the spot, not the 1.
     high_rack: bool,
+    /// How many balls go up: 9, 10 or 15.
+    rack_of: i64,
     thinking: Option<Thinking>,
     base: Base<RefCounted>,
 }
@@ -209,6 +211,7 @@ impl IRefCounted for PoolSim {
             struck: ShotParams { v0: 0.0, phi: 0.0, theta: 0.0, a: 0.0, b: 0.0, seed: 0 },
             struck_with: cues::Cue::Play,
             high_rack: false,
+            rack_of: 9,
             thinking: None,
             base,
         }
@@ -228,11 +231,21 @@ impl PoolSim {
         self.high_rack = high;
     }
 
-    /// Fresh seeded 9-ball rack, set down by hand (rack.rs), cue ball 0 behind the
+    /// How many balls go up from the next rack on: 9, 10 or 15.
+    #[func]
+    fn rack_balls(&mut self, n: i64) {
+        self.rack_of = n;
+    }
+
+    /// Fresh seeded rack, set down by hand (rack.rs), cue ball 0 behind the
     /// head string. Same seed → bit-identical rack.
     #[func]
     fn new_rack(&mut self, seed: i64) {
-        let mut s = SystemState::nine_ball_rack(seed as u64);
+        let mut s = match self.rack_of {
+            10 => SystemState::ten_ball_rack(seed as u64),
+            15 => SystemState::fifteen_ball_rack(seed as u64),
+            _ => SystemState::nine_ball_rack(seed as u64),
+        };
         rack::by_hand(&mut s, seed as u64, self.high_rack);
         self.system = Some(s);
         self.options = SimOptions::realistic();
@@ -240,14 +253,18 @@ impl PoolSim {
         self.shot_seed = seed as u64;
     }
 
-    /// Fresh 9-ball rack on a catalog table (e.g. "pool_pro_8ft"), composed by
+    /// Fresh rack on a catalog table (e.g. "pool_pro_8ft"), composed by
     /// the kernel's own equipment resolve (rack, table geometry, options).
     /// Returns "" or the kernel's error.
     #[func]
     fn new_rack_on(&mut self, table_id: GString, seed: i64) -> GString {
         match equip(&table_id.to_string()) {
             Ok(r) => {
-                let mut s = r.nine_ball_rack(seed as u64);
+                let mut s = match self.rack_of {
+                    10 => r.ten_ball_rack(seed as u64),
+                    15 => r.fifteen_ball_rack(seed as u64),
+                    _ => r.nine_ball_rack(seed as u64),
+                };
                 rack::by_hand(&mut s, seed as u64, self.high_rack);
                 self.system = Some(s);
                 self.options = r.options;
@@ -348,6 +365,19 @@ impl PoolSim {
     #[func]
     fn rules_start(&self, ruleset: GString, breaker: i64) -> GString {
         rules_out(pool_rules::initial_state_json(&ruleset.to_string(), breaker as u8))
+    }
+
+    /// The same for a ruleset with options: `task` is its `task-config-v1` JSON.
+    #[func]
+    fn rules_start_with(&self, task: GString, breaker: i64) -> GString {
+        rules_out(pool_rules::task_initial_state_json(&task.to_string(), breaker as u8))
+    }
+
+    /// The pocket `ball` went into straight off the cue ball in the last shot (before
+    /// commit_shot), so plainly that nobody has to call it (ai.rs). -1: none.
+    #[func]
+    fn obvious_pocket(&self, ball: i64) -> i64 {
+        self.record.as_ref().and_then(|r| ai::obvious(r, ball as u8)).map_or(-1, |k| k as i64)
     }
 
     /// Judge the last shot (before commit_shot). `call` is JSON, "null" for none.
@@ -566,7 +596,7 @@ impl PoolSim {
     }
 
     /// Let the computer choose a shot for the table as it lies (ai.rs). `goal`:
-    /// `{"first": [ids], "keep": [ids], "money": id, "money_on": bool, "rotation": bool}`;
+    /// `{"first": [ids], "keep": [ids], "money": id, "money_on": bool, "rotation": bool, "called": bool}`;
     /// hand: 0 none, 1 anywhere, 2 behind the head string; level 1..5.
     /// Works in the background: ask ai_poll for the answer.
     #[func]
@@ -587,6 +617,7 @@ impl PoolSim {
                 money: goal["money"].as_f64().unwrap_or(0.0) as u8,
                 money_on: goal["money_on"] == true,
                 rotation: goal["rotation"] == true,
+                called: goal["called"] == true,
             },
             hand: [ai::Hand::None, ai::Hand::Anywhere, ai::Hand::Kitchen][hand.clamp(0, 2) as usize],
             is_break,

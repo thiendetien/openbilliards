@@ -7,7 +7,7 @@ render_mode unshaded, cull_disabled;
 
 uniform float radius = 0.028575;
 uniform int count = 0;
-uniform vec4 balls[10];      // world centre, 1 = there
+uniform vec4 balls[16];      // world centre, 1 = there
 
 #include "pocket.gdshaderinc"
 

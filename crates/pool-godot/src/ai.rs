@@ -46,6 +46,9 @@ pub struct Goal {
     pub money_on: bool,
     /// The lowest ball on the table is always the one to hit (9-ball, 10-ball).
     pub rotation: bool,
+    /// Only a ball that goes where anybody sees it is meant to go counts (`obvious`): every one in
+    /// 10-ball, in 8-ball the 8.
+    pub called: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -231,6 +234,52 @@ pub fn see(rec: &ShotRecord) -> Seen {
     s
 }
 
+/// How near its pocket a ball may brush a cushion or a jaw and still have gone straight in [m].
+const AT_THE_POCKET: f64 = 0.3;
+/// A ball that runs along a rail may graze it: how far it may turn there [rad].
+const GRAZE: f64 = 0.35;
+
+/// The pocket `ball` went into straight off the cue ball: no bank, no other ball on the way,
+/// for either. Nobody has to call such a shot. None: it stayed up, or went in some other way.
+pub fn obvious(rec: &ShotRecord, ball: u8) -> Option<usize> {
+    let pocket = rec.events.iter().find_map(|e| match e.kind {
+        EventKind::BallPocket { ball: b, pocket } if b.0 == ball => Some(usize::from(pocket)),
+        _ => None,
+    })?;
+    let hole = rec.initial.table.pockets.get(pocket)?.center;
+    let hole = (hole.x, hole.y);
+    let from = balls(&rec.initial).iter().find(|b| b.0 == ball)?.1;
+    let on_the_way = |at: P| {
+        let (come, go) = (sub(at, from), sub(hole, at));
+        len(go) < AT_THE_POCKET || len(come) < 0.01 || wrap(angle(come) - angle(go)).abs() < GRAZE
+    };
+    let mut met = false;
+    for e in &rec.events {
+        match e.kind {
+            EventKind::BallBall { b1, b2 } => {
+                let (a, b) = (b1.0.min(b2.0), b1.0.max(b2.0));
+                if (a, b) == (0, ball) {
+                    met = true;
+                } else if !met || a == ball || b == ball {
+                    return None;
+                }
+            }
+            EventKind::BallLinearCushion { ball: b, .. } | EventKind::BallCircularCushion { ball: b, .. } => {
+                if b.0 == 0 && !met {
+                    return None;
+                }
+                let here = e.post.iter().find(|p| p.0 == b).map(|p| (p.1.pos.x, p.1.pos.y));
+                if b.0 == ball && !here.is_some_and(on_the_way) {
+                    return None;
+                }
+            }
+            EventKind::BallPocket { ball: b, .. } if b.0 == ball => return met.then_some(pocket),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The goal once this shot is over, for whoever shoots next.
 fn after(goal: &Goal, sys: &SystemState, same_player: bool) -> Goal {
     let mut g = goal.clone();
@@ -240,7 +289,8 @@ fn after(goal: &Goal, sys: &SystemState, same_player: bool) -> Goal {
         g.keep = left;
         return g;
     }
-    if same_player {
+    let open = g.first.iter().any(|&b| b < goal.money) && g.first.iter().any(|&b| b > goal.money);
+    if same_player || open {   // (8-ball, nobody has a group yet)
         g.first.retain(|b| left.contains(b));
     } else {
         g.first = left.into_iter().filter(|b| !goal.first.contains(b) && *b != goal.money).collect();
@@ -258,18 +308,19 @@ fn worth(rec: &ShotRecord, goal: &Goal, l: &Level) -> f64 {
         && !s.potted.contains(&0)
         && !s.off
         && (s.rail || !s.potted.is_empty());
-    let money = s.potted.contains(&goal.money);
-    if money && !goal.rotation && !(legal && goal.money_on) {
+    let counts = |b: u8| s.potted.contains(&b) && (!goal.called || obvious(rec, b).is_some());
+    let won = goal.money_on && counts(goal.money);
+    if s.potted.contains(&goal.money) && !goal.rotation && !(legal && won) {
         return 0.0;
     }
     if !legal {
         return 0.08;
     }
-    if money {
+    if won {
         return 1.0;
     }
     let rest = rest_state(rec, &rec.sampler());
-    let mine = s.potted.iter().any(|b| goal.keep.contains(b));
+    let mine = goal.keep.iter().any(|&b| if goal.rotation { counts(b) } else { s.potted.contains(&b) });
     let p = prospect(&rest, &after(goal, &rest, mine), l.aim_deg.clamp(0.12, 0.5).to_radians());
     // a planner feels the difference, a beginner only sees "potted" and "missed"
     let p = 0.5 + (p - 0.5) * l.plan;

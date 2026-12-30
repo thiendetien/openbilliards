@@ -107,7 +107,7 @@ func _decided(got: PackedFloat64Array) -> void:
 		return
 	_shot = got
 	if got.size() < 10:   # nothing found: just play at the ball
-		main._aim_at_ball(main.flow.on_ball())
+		main._aim_at_ball(main.flow.aim_ball())
 		_shot = PackedFloat64Array([0.0, 0.0, 0.0, 2.5, main.phi, 0.05, 0.0, 0.0, 0.0, 0.0])
 	if _shot[8] > 0.0:
 		main._toggle_push()

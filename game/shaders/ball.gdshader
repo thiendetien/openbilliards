@@ -15,8 +15,9 @@ uniform float radius = 0.028575;
 uniform vec3 cloth_tint : source_color = vec3(0.3);
 uniform vec2 bed_half = vec2(0.635, 1.27);      // nose to nose, along world x, z
 uniform int count = 0;                          // balls to mirror
-uniform vec4 balls[10];                         // world centre, 1 = on the table
-uniform vec4 lies[10];                          // how each is turned: a quaternion, own frame to world
+uniform vec4 balls[16];                         // world centre, 1 = on the table
+uniform vec4 lies[16];                          // how each is turned: a quaternion, own frame to world
+uniform int paint[16];                          // and its layer in `paints`
 uniform samplerCube hall : source_color, filter_linear_mipmap;   // from the middle of the bed (tools/hall_mirrors.gd)
 uniform vec2 hall_half = vec2(4.7, 5.5);        // about how far off its walls are
 uniform bool ring_lamp = false;                 // ArenaLamp's frame, or the studio's two rows of panels
@@ -29,7 +30,7 @@ vec3 paint_of(int i, vec3 d, float lod) {
 	vec3 u = -lies[i].xyz;
 	d += 2.0 * cross(u, cross(u, d) + lies[i].w * d);
 	vec2 uv = vec2(fract(atan(d.x, d.z) / TAU), acos(clamp(d.y, -1.0, 1.0)) / PI);
-	return textureLod(paints, vec3(uv, float(i)), lod).rgb;
+	return textureLod(paints, vec3(uv, float(paint[i])), lod).rgb;
 }
 
 // what the ball mirrors, worked out ray by ray (world space, y up, cloth at y = 0);

@@ -21,7 +21,7 @@
 class_name Online
 extends Node
 
-const VERSION := 6             # of these messages: both sides must have the same
+const VERSION := 7             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -58,6 +58,7 @@ var _left := 0.0               # of it, for whoever is shooting (or has to choos
 var _asleep := [false, false]  # their clock ran out the last time
 var _exts := 1                 # extensions in a rack
 var _ext := [0, 0]             # still to be had, by seat
+var _pushed := false           # ... or, in 10-ball, has potted what was not called
 var _pusher := -1              # who has pushed out and waits for the answer
 var _taken_over := false       # the table after that push-out
 var _n := 0
@@ -368,10 +369,11 @@ func _next_by_itself() -> bool:
 
 ## What a new state means for the clock.
 func _judged(r: Dictionary, who: int) -> void:
-	_taken_over = _stage == "push" and main.flow.shooter() != _pusher
+	_taken_over = _stage == "push" and _pushed and main.flow.shooter() != _pusher
 	_stage = "over" if r.get("winner", -1) >= 0 else ("push" if r.get("ask", false) else "turn")
 	if _stage == "push":
 		_pusher = main.flow.shooter()
+		_pushed = main.flow.asked() == "pushout_response"
 	if r.get("rack", false):
 		_ext = [_exts, _exts]
 		main.flow.extras = _ext if _secs > 0 and _exts > 0 else []
@@ -413,7 +415,7 @@ func _take(m: Dictionary) -> void:
 	var flow: MatchFlow = main.flow
 	var r := _result(m.get("r"))
 	main.sim.commit_shot()   # (nothing after the last shot has been watched, and none before a state without one)
-	if r["rack"]:
+	if r["rack"] or main.sim.ball_count() != flow.balls() + 1:   # (the first rack may have passed me by)
 		main.deal()
 	if not flow.take_over(m) or not main.sim.lay_table(str(m.get("table"))):
 		_stop("Hai máy không hiểu nhau, cập nhật game rồi thử lại")

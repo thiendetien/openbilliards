@@ -38,7 +38,7 @@ fn game(levels: [Level; 2], breaker: usize, seed: u64, tally: &mut [Tally; 2]) -
         let task = Task {
             system: sys.clone(),
             options,
-            goal: Goal { first, keep: on, money: 9, money_on: true, rotation: true },
+            goal: Goal { first, keep: on, money: 9, money_on: true, rotation: true, called: false },
             hand,
             is_break: v["phase"] == "break",
             can_push: v["phase"] == "pushout",
@@ -96,7 +96,7 @@ fn the_best_beats_the_worst() {
 #[test]
 fn told_to_stop_it_stops() {
     let (system, options) = rack(1);
-    let goal = Goal { first: vec![1], keep: (1..10).collect(), money: 9, money_on: true, rotation: true };
+    let goal = Goal { first: vec![1], keep: (1..10).collect(), money: 9, money_on: true, rotation: true, called: false };
     let level = LEVELS[4];
     let task = Task { system, options, goal, hand: Hand::None, is_break: false, can_push: false, level, seed: 1 };
     assert!(think(&task, &AtomicBool::new(true)).is_none());

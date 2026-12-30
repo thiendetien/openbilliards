@@ -71,6 +71,10 @@ func _draw() -> void:
 			draw_circle(c + Vector2(-10, 0), 9.0, ink, true, -1, true)
 			_line(c + Vector2(4, 0), c + Vector2(15, 0), ink, 4.0)
 			_head(c + Vector2(22, 0), Vector2.RIGHT, ink)
+		"call":      # a pocket with an arrow into it
+			draw_arc(c + Vector2(0, 8), 13.0, 0.0, TAU, 40, ink, 4.0, true)
+			_line(c + Vector2(0, -20), c + Vector2(0, -2), ink, 4.0)
+			_head(c + Vector2(0, 8), Vector2.DOWN, ink)
 		"spot":      # a ball with the dead spot on it
 			draw_arc(c, 17.0, 0.0, TAU, 40, ink, 3.0, true)
 			draw_circle(c + Vector2(7, 3), 4.0, Color("d8261c"), true, -1, true)

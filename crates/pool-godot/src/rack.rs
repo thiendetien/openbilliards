@@ -28,36 +28,79 @@ impl Dice {
     }
 }
 
-/// Shuffle a fresh nine-ball rack (the 1 in front, the 9 in the middle, the 2 at the back) and
-/// set it down slightly off. Balls that touch keep touching: the rack moves whole.
-/// `high`: the 9 stands on the foot spot instead of the 1, the rack two rows nearer the breaker.
+/// Where ball `id` is in the list.
+fn at(sys: &SystemState, id: u8) -> Option<usize> {
+    sys.balls.iter().position(|b| b.id.0 == id)
+}
+
+fn swap(sys: &mut SystemState, i: usize, j: usize) {
+    let (p, q) = (sys.balls[i].state.pos, sys.balls[j].state.pos);
+    sys.balls[i].state.pos = q;
+    sys.balls[j].state.pos = p;
+}
+
+/// Shuffle a fresh rack and set it down slightly off. Balls that touch keep touching: the rack
+/// moves whole. Nine balls: the 1 in front, the 9 in the middle, the 2 at the back. Ten: the 1 in
+/// front, the 10 in the middle. Fifteen: the 8 in the middle, a solid and a stripe at the corners.
+/// `high` (nine balls): the 9 stands on the foot spot instead of the 1, the rack two rows nearer
+/// the breaker.
 pub fn by_hand(sys: &mut SystemState, seed: u64, high: bool) {
     let mut dice = Dice(seed ^ 0x9_ba11);
-    let at = |sys: &SystemState, id: u8| sys.balls.iter().position(|b| b.id.0 == id);
     let Some(apex) = at(sys, 1).map(|i| sys.balls[i].state.pos) else { return };
-    let back = (1..=9).filter_map(|id| at(sys, id)).max_by(|a, b| {
-        let y = |i: usize| (sys.balls[i].state.pos.y - apex.y).abs();
-        y(*a).total_cmp(&y(*b))
-    });
-    if let (Some(two), Some(back)) = (at(sys, 2), back) {
-        let (p, q) = (sys.balls[two].state.pos, sys.balls[back].state.pos);
-        sys.balls[two].state.pos = q;
-        sys.balls[back].state.pos = p;
+    match sys.balls.len() {
+        10 => nine(sys, &mut dice, apex),
+        11 => shuffle(sys, &mut dice, |id| !matches!(id, 1 | 10)),
+        _ => fifteen(sys, &mut dice),
     }
-    let loose: Vec<usize> = (3..=8).filter_map(|id| at(sys, id)).collect();
-    for i in (1..loose.len()).rev() {
-        let j = (dice.next() % (i as u64 + 1)) as usize;
-        let (p, q) = (sys.balls[loose[i]].state.pos, sys.balls[loose[j]].state.pos);
-        sys.balls[loose[i]].state.pos = q;
-        sys.balls[loose[j]].state.pos = p;
-    }
-    let up = at(sys, 9).filter(|_| high).map_or(0.0, |i| apex.y - sys.balls[i].state.pos.y);
+    let up = at(sys, 9).filter(|_| high && sys.balls.len() == 10).map_or(0.0, |i| apex.y - sys.balls[i].state.pos.y);
     let (dx, dy) = (dice.spread() * OFF_SPOT, dice.spread() * OFF_SPOT + up);
     let (sin, cos) = (dice.spread() * TURNED).sin_cos();
     for b in sys.balls.iter_mut().filter(|b| b.id.0 != 0) {
         let (x, y) = (b.state.pos.x - apex.x, b.state.pos.y - apex.y);
         b.state.pos = Vec3::new(apex.x + dx + x * cos - y * sin, apex.y + dy + x * sin + y * cos, b.state.pos.z);
     }
+}
+
+/// Every object ball that is `loose` ends up in the place of another.
+fn shuffle(sys: &mut SystemState, dice: &mut Dice, loose: impl Fn(u8) -> bool) {
+    let top = sys.balls.len() as u8;
+    let loose: Vec<usize> = (1..top).filter(|&id| loose(id)).filter_map(|id| at(sys, id)).collect();
+    for i in (1..loose.len()).rev() {
+        let j = (dice.next() % (i as u64 + 1)) as usize;
+        swap(sys, loose[i], loose[j]);
+    }
+}
+
+fn nine(sys: &mut SystemState, dice: &mut Dice, apex: Vec3) {
+    let back = (1..=9).filter_map(|id| at(sys, id)).max_by(|a, b| {
+        let y = |i: usize| (sys.balls[i].state.pos.y - apex.y).abs();
+        y(*a).total_cmp(&y(*b))
+    });
+    if let (Some(two), Some(back)) = (at(sys, 2), back) {
+        swap(sys, two, back);
+    }
+    shuffle(sys, dice, |id| (3..=8).contains(&id));
+}
+
+fn fifteen(sys: &mut SystemState, dice: &mut Dice) {
+    shuffle(sys, dice, |id| id != 8);
+    let (left, right) = corners(sys);
+    let solid = |sys: &SystemState, i: usize| sys.balls[i].id.0 < 8;
+    if solid(sys, left) == solid(sys, right) {
+        let other = |&i: &usize| !matches!(sys.balls[i].id.0, 0 | 8) && solid(sys, i) != solid(sys, right);
+        let others: Vec<usize> = (0..sys.balls.len()).filter(other).collect();
+        swap(sys, right, others[(dice.next() % others.len() as u64) as usize]);
+    }
+}
+
+/// The two balls at the back corners of a triangle.
+fn corners(sys: &SystemState) -> (usize, usize) {
+    // (the corner to the left is the farthest back and to the left, and so on)
+    let far = |side: f64| {
+        let reach = |i: &usize| sys.balls[*i].state.pos.y + side * sys.balls[*i].state.pos.x;
+        (0..sys.balls.len()).filter(|&i| sys.balls[i].id.0 != 0).max_by(|a, b| reach(a).total_cmp(&reach(b))).unwrap_or(0)
+    };
+    (far(-1.0), far(1.0))
 }
 
 #[cfg(test)]
@@ -78,6 +121,30 @@ mod tests {
             orders.insert(row.iter().map(|r| r.0).collect::<Vec<_>>());
         }
         assert!(orders.len() > 100, "only {} orders", orders.len());
+    }
+
+    #[test]
+    fn ten_and_fifteen_have_their_money_ball_in_the_middle() {
+        for seed in 0..200 {
+            let place = |sys: &SystemState, id: u8| sys.balls[at(sys, id).unwrap()].state.pos;
+            let mut ten = SystemState::ten_ball_rack(seed);
+            let (front, middle) = (place(&ten, 1), place(&ten, 10));
+            by_hand(&mut ten, seed, true);
+            assert!((place(&ten, 1) - front).norm() < 0.003 && (place(&ten, 10) - middle).norm() < 0.003);
+            let mut all = SystemState::fifteen_ball_rack(seed);
+            let middle = place(&all, 8);
+            by_hand(&mut all, seed, false);
+            assert!((place(&all, 8) - middle).norm() < 0.003);
+            let (l, r) = corners(&all);
+            assert_ne!(all.balls[l].id.0 < 8, all.balls[r].id.0 < 8);
+            for sys in [&ten, &all] {   // nobody inside another
+                for (i, a) in sys.balls.iter().enumerate() {
+                    for b in &sys.balls[..i] {
+                        assert!((a.state.pos - b.state.pos).norm() > 2.0 * a.params.r - 1e-6);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -669,16 +669,22 @@ func _row(v: Container, title: String, c: Control) -> void:
 
 ## Which game, how far, and how the balls are racked. `again` draws the screen anew: each game has its own rows.
 func _game_rows(v: Container, again: Callable) -> void:
-	_choice(v, "Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"]], again)
+	_choice(v, "Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"], ["ten", "10 bi"], ["eight", "8 bi"]], again)
 	if GameSettings.read("match/game") == "den":
 		_choice(v, "Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, "%d điểm" % n]))
 		_choice(v, "Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n]))
 		_choice(v, "Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván, đền bi 9"]])
 	else:
 		_choice(v, "Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n]))
-	_rack_row(v)
-	if GameSettings.read("match/game") == "den":
-		v.add_child(UiKit.label("Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.", 18, UiKit.DIM))
+	if GameSettings.read("match/game") in ["nine", "den"]:
+		_rack_row(v)
+	var about: String = {
+		"den": "Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.",
+		"ten": "Đánh từ bi nhỏ, bi 10 vào cuối cùng là thắng. Bi vào thẳng thì khỏi gọi,\nđánh băng hay bi đẩy bi thì bấm Gọi lỗ trước.",
+		"eight": "Bi trơn hoặc bi sọc, hết bi của mình rồi mới đánh bi 8. Ăn rùa vẫn tính,\nriêng bi 8 phải vào thẳng hoặc đúng lỗ đã gọi.",
+	}.get(GameSettings.read("match/game"), "")
+	if about != "":
+		v.add_child(UiKit.label(about, 18, UiKit.DIM))
 
 
 ## What those rows say (MatchFlow.play_as).

@@ -133,6 +133,12 @@ cũng tính. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm; b
 trọn cả ba. Phạm lỗi mà rơi bi 9: đặt lại, hoặc thua ván và đền bi 9 (tùy chọn). Hết ván mà có người đủ điểm thì xong trận,
 bằng điểm thì đánh thêm ván. Chỉ có điểm, không có tiền. Có ở đấu máy, hai người một máy và chơi mạng.
 
+**10 bi** (`tenball-v1`, luật WPA): đánh từ bi nhỏ, bi 10 vào cuối cùng mới thắng, vào sớm thì đặt lại. Mọi cú phải gọi lỗ.
+**8 bi** (`eightball-v2`, tùy chọn trong `MatchFlow.EIGHT`): ăn rùa vẫn tính, riêng bi 8 phải đúng lỗ; bi 8 vào ngay cú phá là
+thắng; phá quá nhẹ thì phá lại; hết giờ ba lần liên tiếp thì thua ván. Bi vào thẳng thì khỏi gọi, trọng tài tự hiểu
+(`ai::obvious`: không dội băng, không qua bi khác). Còn lại bấm *Gọi lỗ* (`scripts/call_picker.gd`, phím K) rồi chạm bi và lỗ.
+10 bi mà vào bi không gọi thì đối thủ chọn ai đánh tiếp. Các thể thức khai báo ở `MatchFlow.GAMES`.
+
 **Đánh lại** (nút, phím Z) có trong mọi chế độ luyện tập: bàn, lượt, lỗi, điểm về như trước cú đánh, và ván hay
 bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi chế độ: bi chạy nốt trong 0,3 giây rồi dừng.
 

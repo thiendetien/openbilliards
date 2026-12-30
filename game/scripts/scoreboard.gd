@@ -110,9 +110,20 @@ func _draw_balls(mid: float) -> void:
 	var ids: Array = flow.on_table().map(func(b): return int(b))
 	ids.sort()
 	var on := flow.on_ball()
-	var x0 := mid - (ids.size() - 1) * 15.0
+	var gap := 30.0 if ids.size() < 12 else 26.0
+	var at := {}      # ball: where
+	if flow.group_of(0) == "":
+		for i in ids.size():
+			at[ids[i]] = mid + (i - (ids.size() - 1) * 0.5) * gap
+	else:             # 8-ball: each side's own balls under its name, the 8 between them
+		for s in 2:
+			var own := ids.filter(func(b): return b != 8 and (b < 8) == (flow.group_of(s) == "solids"))
+			for i in own.size():
+				at[own[i]] = mid + (i - own.size() - 0.4 if s == 0 else i + 1.4) * 26.0
+		if 8 in ids:
+			at[8] = mid
 	for i in ids.size():
-		var c := Vector2(x0 + i * 30.0, H + 20)
+		var c := Vector2(at[ids[i]], H + 20)
 		if ids[i] == on:
 			draw_circle(c, 16.5, UiKit.IVORY, true, -1, true)
 			draw_circle(c, 14.5, UiKit.PANEL, true, -1, true)
