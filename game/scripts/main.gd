@@ -2378,7 +2378,7 @@ func go_on(r: Dictionary, seat: int) -> void:
 		return
 	if not r["fouls"].is_empty():
 		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
-		var sub := "%s được đặt bi tự do" % next
+		var sub := ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
 		if flow.fouls_of(1 - flow.shooter()) == 2:
 			sub += ". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
 		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)

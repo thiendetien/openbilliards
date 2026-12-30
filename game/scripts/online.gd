@@ -13,6 +13,7 @@
 #   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
 #   shot   the stroke, and the table it starts from if that is not the one of the last state.
 #          `again`: said once more after a break in the line, for whoever has missed it
+#   ext    my time was up: I take more of it
 #   state  the rules, the score and the table, and what has just happened (`r`)
 #   ready  on to the next rack
 #   here   nothing to say, but still here
@@ -20,7 +21,7 @@
 class_name Online
 extends Node
 
-const VERSION := 4             # of these messages: both sides must have the same
+const VERSION := 5             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -29,12 +30,17 @@ const SILENT := 14.0           # the friend has been: gone, though the relay may
 const AIM_EVERY := 0.2         # (these are most of what a match sends)
 const AIM_SLOW := 0.6          # on a bad line, so that strokes do not queue behind them
 const SLOW := 600              # a bad line: there and back [ms]
-const HAND_EXTRA := 20.0       # ball in hand: longer to think [s]
-const CLOCKS := [[20, "20 giây"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"], [0, "Không"]]
+# The clock is the World Nineball Tour's (Shot Clock Rules, July 2024): 30 s, 60 s for the first
+# stroke after the break or after a push-out, one extension of 30 s for each player in a rack, and a
+# standard foul when it runs out. Only that here the extension is taken by itself.
+const CLOCKS := [[30, "30 giây"], [60, "60 giây"], [120, "120 giây"], [0, "Không"]]
+const EXTS := [[1, "1 lần"], [2, "2 lần"], [0, "Không"]]
+const FIRST := 60.0
+const MORE := 30.0
 # With a clock for the strokes nothing else waits for ever either:
 const CHOOSE := 15.0           # who shoots after a push-out; then the one who pushed does [s]
 const NEXT := 20.0             # until the next rack begins by itself [s]
-const ASLEEP := 15.0           # a stroke, for a player whose clock ran out the last time [s]
+const ASLEEP := 30.0           # a stroke at most, for a player whose clock ran out the last time [s]
 
 enum Phase { OFF, ROOM, PLAY }
 
@@ -51,6 +57,10 @@ var _race := 5
 var _secs := 0                 # for each shot; 0: no clock
 var _left := 0.0               # of it, for whoever is shooting (or has to choose)
 var _asleep := [false, false]  # their clock ran out the last time
+var _exts := 1                 # extensions in a rack
+var _ext := [0, 0]             # still to be had, by seat
+var _pusher := -1              # who has pushed out and waits for the answer
+var _taken_over := false       # the table after that push-out
 var _n := 0
 var _stage := "turn"           # turn | push: the other one decides who shoots | over: the rack
 var _last := {}                # the state as I last told it
@@ -136,7 +146,7 @@ func _say(what: Dictionary) -> void:
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_say({"t": "hello", "again": again, "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"build": CueParts.chosen(), "race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")})
+		"build": CueParts.chosen(), "race": GameSettings.read("match/race"), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
@@ -148,9 +158,10 @@ func _meet(m: Dictionary) -> void:
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = "Đối thủ"
-	var rules: Dictionary = m if _seat == 1 else {"race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")}
+	var rules: Dictionary = m if _seat == 1 else {"race": GameSettings.read("match/race"), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
 	_race = clampi(int(_num(rules, "race")), 1, 25)
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
+	_exts = clampi(int(_num(rules, "exts")), 0, 5)
 	_n = 0
 	_stage = "turn"
 	_ready = [false, false]
@@ -200,6 +211,10 @@ func _heard(m: Dictionary) -> void:
 			if phase == Phase.PLAY:
 				_left = _num(m, "l")
 				_see(m.get("d"))
+		"ext":
+			if playing() and main.flow.shooter() != _seat and _ext[1 - _seat] > 0:
+				_extend(1 - _seat)
+				_left = _num(m, "l")
 		"shot":
 			_wait(m)
 		"state":
@@ -305,7 +320,8 @@ func turn() -> void:
 	_aim = {}
 	_seen = false
 	_aim_sent = []
-	_left = _secs + (HAND_EXTRA if main.hand != main.Hand.NONE else 0.0)
+	var flow: MatchFlow = main.flow
+	_left = maxf(_secs, FIRST) if flow.is_break() or flow.can_push() or _taken_over else float(_secs)
 	if _asleep[main.flow.shooter()]:
 		_left = minf(_left, ASLEEP)
 
@@ -319,6 +335,10 @@ func _run_clock(delta: float) -> void:
 			_left = maxf(_left - delta, 0.0)
 		shown = ceili(_left)
 		if my_turn() and _left <= 0.0:
+			if _ext[_seat] > 0:
+				_say({"t": "ext", "l": _left + MORE})
+				_extend(_seat)
+				return
 			main.out_of_time()
 			return
 		if _left <= 0.0 and choosing and main.flow.shooter() != _seat:
@@ -333,6 +353,14 @@ func _run_clock(delta: float) -> void:
 		main.ui.board.queue_redraw()
 
 
+func _extend(seat: int) -> void:
+	_ext[seat] -= 1
+	_left += MORE
+	main.flow.extras = _ext
+	main.ui.announce("%s thêm %d giây" % [main.flow.names[seat], int(MORE)], "Còn %d lần trong ván này" % _ext[seat] if _ext[seat] > 0 else "Hết lượt thêm giờ trong ván này")
+	main.ui.board.queue_redraw()
+
+
 ## Between two racks of a match with a clock. After the match both must want another.
 func _next_by_itself() -> bool:
 	return _secs > 0 and _stage == "over" and main.state == main.State.WAIT and main.flow.match_winner() < 0
@@ -340,7 +368,13 @@ func _next_by_itself() -> bool:
 
 ## What a new state means for the clock.
 func _judged(r: Dictionary, who: int) -> void:
+	_taken_over = _stage == "push" and main.flow.shooter() != _pusher
 	_stage = "over" if r.get("winner", -1) >= 0 else ("push" if r.get("ask", false) else "turn")
+	if _stage == "push":
+		_pusher = main.flow.shooter()
+	if r.get("rack", false):
+		_ext = [_exts, _exts]
+		main.flow.extras = _ext if _secs > 0 and _exts > 0 else []
 	_left = NEXT if _stage == "over" else CHOOSE   # (a turn sets its own: turn())
 	_asleep[who] = "time" in r.get("fouls", [])
 
@@ -348,6 +382,12 @@ func _judged(r: Dictionary, who: int) -> void:
 ## The clock of this match in words, "" if there is none.
 func clock_rule() -> String:
 	return "mỗi cú %d giây" % _secs if playing() and _secs > 0 else ""
+
+
+## What the host has chosen (an older version had other times).
+static func wanted_secs() -> int:
+	var secs := int(GameSettings.read("online/secs"))
+	return secs if CLOCKS.any(func(c): return c[0] == secs) else 30
 
 
 ## I have struck (before the balls run here).
@@ -365,7 +405,7 @@ func tell(r: Dictionary, who: int) -> void:
 	_judged(r, who)
 	var flow: MatchFlow = main.flow
 	_last = {"t": "state", "n": _n, "r": r, "who": who, "rules": flow.state, "score": flow.score.duplicate(),
-		"breaker": flow.breaker, "table": main.sim.table_state(), "ready": false}
+		"breaker": flow.breaker, "table": main.sim.table_state(), "ready": false, "ext": _ext.duplicate()}
 	_say(_last)
 
 
@@ -381,6 +421,10 @@ func _take(m: Dictionary) -> void:
 	_n = int(_num(m, "n"))
 	var who := clampi(int(_num(m, "who")), 0, 1)
 	_judged(r, who)
+	var e: Variant = m.get("ext")
+	if e is Array and e.size() == 2:   # (one may have been taken while I was cut off)
+		for s in 2:
+			_ext[s] = clampi(int(e[s]), 0, _ext[s]) if e[s] is float or e[s] is int else _ext[s]
 	_last = m
 	if r["rack"]:
 		_ready = [false, false]

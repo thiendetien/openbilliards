@@ -31,6 +31,7 @@ var solo := false           # one player, the full rules: seat 0 always shoots, 
 var rack := 1               # solo: which one this is
 var remote := -1            # the seat of a friend on another device (online.gd); -1: nobody
 var clock := -1             # seconds left for this shot, -1: no clock
+var extras := []            # how often each seat can still have more time in this rack; empty: no such thing
 var visits := 1             # solo: times at the table in this rack, a miss or a foul ends one
 var fouls := 0              # solo: in this rack
 
@@ -130,12 +131,22 @@ func answer_push(pusher_shoots: bool) -> void:
 	_take(sim.rules_decide(ruleset, state, 12, 1 if pusher_shoots else 2))
 
 
-## The shooter took too long: the other one gets the table, ball in hand. As settle() returns it.
+## The shooter took too long, a foul like any other: the other one gets the table, ball in hand,
+## and the third in a row loses the rack. As settle() returns it.
 func time_out() -> Dictionary:
 	var seat := shooter()
+	var row := [fouls_of(0), fouls_of(1)]
+	var was := '"1":%d,"2":%d' % row
+	row[seat] += 1
 	push = false
-	_take(state.replace('"shooter":%d' % (seat + 1), '"shooter":%d' % (2 - seat)).replace('"phase":"pushout"', '"phase":"play"'))
-	return {"fouls": ["time"], "potted": [], "respot": [], "hand": true, "ask": false, "winner": -1, "by": ""}
+	_take(state.replace('"shooter":%d' % (seat + 1), '"shooter":%d' % (2 - seat)).replace('"phase":"pushout"', '"phase":"play"') \
+		.replace(was, '"1":%d,"2":%d' % row))
+	var out := {"fouls": ["time"], "potted": [], "respot": [], "hand": true, "ask": false, "winner": -1, "by": ""}
+	if row[seat] >= 3:
+		out.merge({"winner": 1 - seat, "by": "three-consecutive-fouls"}, true)
+		score[1 - seat] += 1
+		breaker = 1 - breaker
+	return out
 
 
 ## Rules and score as another device has them. false: that makes no sense, nothing is changed.

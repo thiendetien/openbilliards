@@ -98,6 +98,11 @@ func _draw_seats(mid: float) -> void:
 			w, 26, UiKit.IVORY if turn else UiKit.DIM)
 		for k in flow.fouls_of(s):   # fouls in a row: the third loses the rack
 			draw_circle(Vector2(mid + out * 104.0, H * 0.5 - 8 + k * 16.0), 5.0, UiKit.RED, true, -1, true)
+		if flow.clock >= 0 and not flow.extras.is_empty():   # more time, still to be had in this rack
+			var left: int = flow.extras[s]
+			var at := Vector2(0.0 if s == 0 else W - 112.0, H + 7)
+			draw_style_box(_off, Rect2(at, Vector2(112, 26)))
+			draw_string(UiKit.BODY, at + Vector2(0, 18), "Thêm giờ: %d" % left, HORIZONTAL_ALIGNMENT_CENTER, 112, 15, UiKit.GOLD if left > 0 else UiKit.DIM)
 
 
 func _draw_balls(mid: float) -> void:

@@ -37,7 +37,8 @@ const DEFAULTS := {
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",
-	"online/secs": 45,             # for each shot against a friend; 0: no clock
+	"online/secs": 30,             # for each shot against a friend; 0: no clock
+	"online/exts": 1,              # how often each may have more time in a rack (online.gd)
 }
 const LEVELS := ["low", "medium", "high"]
 

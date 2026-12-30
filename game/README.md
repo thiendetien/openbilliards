@@ -298,8 +298,10 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
 - Mạng chỉ chở cú đánh (`crates/pool-godot/src/wire.rs`, từng số đủ 64 bit). Cả hai máy tự chạy lõi từ cùng những con số đó.
 - **Ai đánh thì máy người đó làm trọng tài cú đó**, xong gửi luật, tỉ số và thế bi (`state`); máy kia lấy theo, nên
   hai máy không lệch nhau được. Rớt mạng thì có 60 giây để vào lại, bên nào biết trạng thái mới hơn (`n`) thì theo bên đó.
-- Có đồng hồ mỗi cú (chọn lúc tạo phòng, mặc định 45 giây, được đặt bi thì thêm 20): hết giờ là lỗi, bên kia đặt bi tự do.
-  Vừa hết giờ xong thì lượt sau chỉ còn 15 giây. Chọn sau cú đẩy bi: 15 giây. Ván sau tự bắt đầu sau 20 giây.
+- Đồng hồ theo luật World Nineball Tour: 30 giây mỗi cú (chọn được 60, 120 hoặc không), 60 giây cho cú phá, cú đầu sau khi
+  phá và sau đẩy bi, mỗi người mỗi ván được thêm 30 giây 1 lần (chọn được 2 hoặc không). Khác luật: hết giờ thì tự gọi thêm giờ.
+  Hết hẳn là lỗi thường: bên kia đặt bi tự do, ba lỗi liên tiếp mất ván. Vừa để hết giờ thì lượt sau tối đa 30 giây.
+  Chọn sau cú đẩy bi: 15 giây. Ván sau tự bắt đầu sau 20 giây.
 - Mạng yếu: cơ đang ngắm chỉ gửi khi có thay đổi (chậm quá 600 ms thì gửi thưa hơn), im 10 giây thì tự nối lại, cú đánh
   lỡ lúc rớt mạng được gửi lại để bên kia vẫn xem được. Một trận đo được khoảng 0,5 KB/giây mỗi máy.
 - Bạn bè tin nhau thì được. Đánh rank thì **phải** có máy chủ tự chạy lõi và làm trọng tài, đừng dùng cách này.
