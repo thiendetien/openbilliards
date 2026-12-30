@@ -2,7 +2,7 @@
 #
 # ui_kit.gd — the look of every panel and button, and small builders for them.
 # The colours are the table's: slate, chalk, ivory and the yellow of the nine-ball,
-# which is also what the main button of a screen is made of.
+# which is also what the main button of a screen is made of. What one presses leans (slant.gd).
 class_name UiKit
 extends RefCounted
 
@@ -116,24 +116,32 @@ static func theme() -> Theme:
 	t.default_font_size = 20
 	t.set_color("font_color", "Label", IVORY)
 
-	_button(t, "Button", box(RAISED), box(LINE), box(CHALK), IVORY, IVORY, INK)
+	_button(t, "Button", Slant.Box.new(Color("284b5e"), Color("12293a")), Slant.Box.new(Color("356481"), Color("1a3d54"), Slant.BLUE, 1.0),
+		Slant.Box.new(Color("4aa0c6"), Color("256a8c"), Slant.BRIGHT, 1.0), IVORY, IVORY, IVORY)
 	t.set_font("font", "Button", HEAD)
 	t.set_font_size("font_size", "Button", 23)
-	t.set_stylebox("disabled", "Button", box(Color(RAISED, 0.35)))
+	t.set_stylebox("disabled", "Button", Slant.Box.new(Color(RAISED, 0.45), Color(RAISED, 0.30), Slant.BLUE, 0.12))
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
 
 	_kind(t, "Primary", 26)
-	_button(t, "Primary", NineBall.new(), NineBall.new(GOLD.lightened(0.3)), NineBall.new(GOLD.darkened(0.15)), INK, INK, INK)
+	var sun := func(high: String, low: String, power: float) -> StyleBox:
+		var b := Slant.Box.new(Color(high), Color(low), Slant.SUN, power, 22)
+		b.hollow = 0.0
+		return b
+	_button(t, "Primary", sun.call("ffd566", "e39c0a", 0.7), sun.call("ffe28e", "f2ad1c", 1.0), sun.call("fff0bd", "ffc93e", 1.0), INK, INK, INK)
 	t.set_font("font", "Primary", TITLE)
 
 	# the tabs over the pages of the menu, and the one that is open
 	_kind(t, "Tab", 25)
-	_button(t, "Tab", box(RAISED, 0), box(LINE, 0), box(LINE, 0), IVORY, IVORY, IVORY)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		t.set_stylebox(st, "Tab", t.get_stylebox(st, "Button"))
 	_kind(t, "TabOn", 25)
-	_button(t, "TabOn", box(CHALK, 0), box(CHALK, 0), box(CHALK, 0), INK, INK, INK)
+	var on := Slant.Box.new(Color("4aa7cd"), Color("1f6385"), Slant.BRIGHT, 1.0)
+	on.hollow = 0.15
+	_button(t, "TabOn", on, on, on, IVORY, IVORY, IVORY)
 	# a key to type a number with
 	_kind(t, "Key", 26)
-	_button(t, "Key", box(LINE, 4), box(Color("3d5c70"), 4), box(CHALK, 4), IVORY, IVORY, INK)
+	_button(t, "Key", Slant.Box.new(Color("30576c"), Color("1a3747"), Slant.BLUE, 0.25), Slant.Box.new(Color("3f7089"), Color("23495d"), Slant.BLUE, 0.8), on, IVORY, IVORY, IVORY)
 
 	# an icon over the table (icon_button.gd)
 	_kind(t, "Tool", 18)
@@ -155,12 +163,12 @@ static func theme() -> Theme:
 
 	# one of a few, side by side in a Track
 	_kind(t, "Segment", 21)
-	_button(t, "Segment", box(Color.TRANSPARENT), box(RAISED), box(CHALK), DIM, IVORY, INK)
+	_button(t, "Segment", box(Color.TRANSPARENT), Slant.Box.new(RAISED, RAISED, Slant.BLUE, 0.0).even(), on, DIM, IVORY, IVORY)
 	t.set_stylebox("disabled", "Segment", box(Color.TRANSPARENT))
 
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 6, Color.TRANSPARENT, 36))
 	t.set_type_variation("Track", "PanelContainer")
-	t.set_stylebox("panel", "Track", box(WELL, 5, Color.TRANSPARENT, 0))
+	t.set_stylebox("panel", "Track", Slant.Box.new(WELL, WELL, Slant.BLUE, 0.0, 0).even())
 
 	for kind in ["HSlider", "VSlider"]:
 		var groove := box(WELL, 4, Color.TRANSPARENT, 4)   # the margins are its thickness
@@ -174,8 +182,8 @@ static func theme() -> Theme:
 		t.set_icon("grabber", kind, _knob(IVORY))
 		t.set_icon("grabber_highlight", kind, _knob(Color.WHITE))
 
-	t.set_stylebox("normal", "LineEdit", box(WELL, 5))
-	t.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, 5, CHALK))
+	t.set_stylebox("normal", "LineEdit", Slant.Box.new(WELL, WELL, Slant.BLUE, 0.0).even())
+	t.set_stylebox("focus", "LineEdit", Slant.Box.new(Color.TRANSPARENT, Color.TRANSPARENT, Slant.BRIGHT, 0.8))
 	t.set_color("font_color", "LineEdit", IVORY)
 	t.set_color("caret_color", "LineEdit", GOLD)
 	_theme = t
@@ -222,6 +230,8 @@ static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> B
 	b.theme_type_variation = kind
 	if cb.is_valid():
 		b.pressed.connect(cb)
+	if kind in ["", "Primary", "Tab", "TabOn", "Key"]:
+		Slant.Shine.on(b, Slant.SUN if kind == "Primary" else Slant.BLUE)
 	return b
 
 

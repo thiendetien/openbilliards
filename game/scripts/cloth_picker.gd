@@ -24,16 +24,16 @@ const COLORS := [
 
 const HALLS := {"studio": "The Studio", "hanoi": "Hanoi", "emerald": "Emerald Arena", "red": "Velvet Theatre", "blue": "Blue Arena"}   # pictures: assets/halls (tools/hall_pictures.gd)
 
+const ACROSS := 6
+
 var cell := Vector2(90, 48)
 
 var _swatches: Array[Button] = []
 
 
 func _ready() -> void:
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	var grid := Slant.Column.new(8)
+	var row: HBoxContainer
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(grid)
 	for i in COLORS.size():
@@ -46,8 +46,16 @@ func _ready() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): picked.emit(i))
-		grid.add_child(b)
+		if i % ACROSS == 0:
+			row = UiKit.hbox(8)
+			grid.add_child(row)
+		row.add_child(b)
 		_swatches.append(b)
+	for i in posmod(-COLORS.size(), ACROSS):          # the last row keeps the widths of the others
+		var gap := Control.new()
+		gap.custom_minimum_size = cell
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(gap)
 
 
 ## Marks the swatch in use.
@@ -56,8 +64,7 @@ func select(index: int) -> void:
 		var c := shown(i)
 		if not unlocked(i):
 			c = c.darkened(0.45)
-		var box := UiKit.box(c, 4, UiKit.IVORY)
-		box.set_border_width_all(3 if i == index else 0)
+		var box := Slant.Box.new(c.lightened(0.10), c.darkened(0.15), UiKit.IVORY, 1.0 if i == index else 0.0, 6).even()
 		var ink := UiKit.INK if c.get_luminance() > 0.42 else UiKit.IVORY
 		for part in ["font_color", "font_hover_color", "font_pressed_color"]:
 			_swatches[i].add_theme_color_override(part, ink)

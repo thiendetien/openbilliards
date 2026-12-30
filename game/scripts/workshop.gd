@@ -221,7 +221,7 @@ func _show(slot: String) -> void:
 		b.button_group = group
 		b.set_pressed_no_signal(o["id"] == now)
 		for st in ["pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(st, UiKit.box(UiKit.LINE, 4, UiKit.GOLD))
+			b.add_theme_stylebox_override(st, Slant.Box.new(Color("2f86ab"), Color("174f6a"), Slant.BRIGHT, 1.0))
 		b.mouse_filter = Control.MOUSE_FILTER_PASS          # a finger on it can also drag the row
 		b.draw.connect(_draw_part.bind(b, slot, o, _pictures(slot, o["id"])))
 		row.add_child(b)

@@ -13,9 +13,9 @@ const SPOT_BALL := 1                      # the ball to pot in one-shot drills
 ## run: "" one shot a try · "any" pot in any order · "order" lowest ball first · "ghost" break, then in order
 const DRILLS := [
 	{"id": "straight", "name": "Bi thẳng", "tries": 10, "run": "",
-		"about": "Bi nằm trên đường chéo bàn, càng về sau càng xa. Vào lỗ là được điểm."},
+		"about": "Bi nằm trên đường chéo bàn, càng về sau càng xa."},
 	{"id": "stop", "name": "Đứng bi", "tries": 10, "run": "",
-		"about": "Vào lỗ và bi cái đứng lại trong vòng tròn. Đánh thấp hơn tâm một chút."},
+		"about": "Vào lỗ, bi cái đứng lại trong vòng tròn. Đánh hơi thấp."},
 	{"id": "follow", "name": "Cu-lê", "tries": 10, "run": "",
 		"about": "Vào lỗ và bi cái lăn theo tới vòng tròn. Đánh trên tâm."},
 	{"id": "draw", "name": "Rê-trô", "tries": 10, "run": "",
@@ -23,11 +23,11 @@ const DRILLS := [
 	{"id": "cut", "name": "Cắt góc", "tries": 10, "run": "",
 		"about": "Cắt bi từ 15 đến 60 độ, đổi bên liên tục."},
 	{"id": "row", "name": "Dọn hàng bi", "tries": 3, "run": "any",
-		"about": "Đặt bi cái chỗ nào cũng được, ăn theo thứ tự tùy ý. Trượt là hết lượt."},
+		"about": "Đặt bi cái tùy ý, ăn bi nào trước cũng được. Trượt là hết."},
 	{"id": "ell", "name": "Chữ L", "tries": 3, "run": "order",
 		"about": "Ăn lần lượt từ bi 1. Mỗi cú phải lo chỗ đứng cho cú sau."},
 	{"id": "ghost", "name": "Đấu bóng ma", "tries": 5, "run": "ghost",
-		"about": "Phá bi, đặt bi cái tự do rồi dọn sạch bàn. Trượt là bóng ma thắng."},
+		"about": "Phá bi, đặt bi cái tự do rồi dọn bàn. Trượt là thua ván."},
 ]
 const ELL := [Vector2(-0.3, -0.1), Vector2(-0.3, 0.15), Vector2(-0.3, 0.4), Vector2(-0.3, 0.65),
 	Vector2(-0.05, 0.65), Vector2(0.2, 0.65), Vector2(0.42, 0.65)]

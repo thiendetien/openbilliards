@@ -16,6 +16,7 @@ game/
   scripts/online.gd         đấu với bạn qua mạng (net_link.gd: đường truyền; máy chủ ở relay/)
   scripts/game_menu.gd      menu chính, cài đặt trận, tạm dừng, cài đặt
   scripts/menu_tile.gd      ô có hình của menu; option_tile.gd: ô chỉnh một thứ bằng hai mũi tên
+  scripts/slant.gd          hình bình hành phát sáng của mọi nút và ô
   scripts/game_settings.gd  lưu lựa chọn (user://settings.cfg), mức đồ họa Thấp/Vừa/Cao
 crates/pool-godot/     cầu nối Rust ↔ Godot (không sửa pool-core)
 ```
@@ -388,6 +389,10 @@ Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; bốn
 Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi tên, bên phải là bàn thật. Chỗ đó là một lỗ thủng trên
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
+
+Nút và ô là hình bình hành nghiêng nhẹ, mép trên và mép dưới phát sáng: `scripts/slant.gd`. Độ nghiêng của cả game
+là một số, `Slant.LEAN` (0.18, khoảng 10 độ; `lean` trong `menu_back.gdshader` phải bằng nó). `Slant.Box` là mặt nút
+trong theme, `Slant.Shine` là vệt sáng khi rê và bấm, `Slant.Column` xếp các hàng lệch dần để mép thẳng một đường.
 
 Hình trong `assets/menu/` chụp từ chính bi, cơ, phòng của game bằng `tools/menu_pictures.gd` (tên hình sau `--` để chụp
 lại vài cái), cúp vàng dựng bằng `tools/blender/trophy.py`. Chụp xong chạy `--import`.

@@ -1,29 +1,28 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # menu_tile.gd — a tile of the menu: one thing to do, with a picture of it, so that nobody
-# has to read to find their way. Two kinds: the picture all over it (`photo`), or on paper,
-# where it fills the right end behind a slanting cut.
+# has to read to find their way. It leans, and its edges are lit (slant.gd).
 class_name MenuTile
 extends Button
-
-const LEAN := 0.5                 # the slant of every cut: across for one down
 
 var title := ""
 var about := ""
 var fact := ""                    # a number worth knowing, large
-var photo := true
 var picture: Texture2D
 var focus := Vector2(0.5, 0.5)    # what must stay in sight when the picture is cropped
-var share := 0.46                 # paper: how much of it the picture takes
 var big := 30
 var small := 18
-var note := ""                    # the same, beside the title
-var below := 0.0                  # paper: the picture under the words instead, this much of the height
+var narrow := 0.0                 # the words keep to this width, clear of what the picture shows; 0: all of it
+var note := ""                    # the same as fact, beside the title
+var below := 0.0                  # the picture under the words, this much of the height; 0: all over
 var tint := Color.WHITE
-var chosen := false:              # one of a few: framed
+var chosen := false:              # one of a few: this one
 	set(v):
 		chosen = v
 		queue_redraw()
+var _zoom := 1.0
+var _in := 1.0                    # how far it has come in
+var _tween: Tween
 
 
 func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -> void:
@@ -34,84 +33,107 @@ func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -
 	focus_mode = Control.FOCUS_NONE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	clip_contents = true
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	if act.is_valid():
 		pressed.connect(act)
-	for s: Signal in [mouse_entered, mouse_exited, button_down, button_up]:
+	for s: Signal in [button_down, button_up]:
 		s.connect(queue_redraw)
+	mouse_entered.connect(_go_to.bind(1.06))
+	mouse_exited.connect(_go_to.bind(1.0))
+	Slant.Shine.on(self)
 
 
-## On paper instead: ink on ivory, the picture at one end.
-func paper(p_share := 0.46) -> MenuTile:
-	photo = false
-	share = p_share
+## Slides in when the page opens, `wait` seconds after it.
+func arrive(wait: float) -> MenuTile:
+	_in = 0.0
+	modulate.a = 0.0
+	ready.connect(func():
+		var t := create_tween().set_parallel()
+		t.tween_method(func(u: float):
+			_in = u
+			queue_redraw(), 0.0, 1.0, 0.38).set_delay(wait).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(self, "modulate:a", 1.0, 0.25).set_delay(wait))
 	return self
 
 
-func _lit() -> bool:
-	return not disabled and (button_pressed or get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED] or (is_hovered() and not UiKit.touch))
+func _go_to(zoom: float) -> void:
+	if UiKit.touch or disabled or picture == null:
+		queue_redraw()
+		return
+	if _tween:
+		_tween.kill()
+	_tween = create_tween()
+	_tween.tween_method(func(z: float):
+		_zoom = z
+		queue_redraw(), _zoom, zoom, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## The corners it does not fill belong to its neighbours.
+func _has_point(p: Vector2) -> bool:
+	var x := p.x - _over(p.y)
+	return p.y >= 0.0 and p.y < size.y and x >= 0.0 and x < size.x
+
+
+## Where its left edge is at a height.
+func _over(y: float) -> float:
+	return (size.y * 0.5 - y) * Slant.LEAN
 
 
 func _draw() -> void:
-	var lit := _lit()
-	var ink := UiKit.IVORY if photo or lit else UiKit.INK
-	var soft := Color(UiKit.IVORY, 0.82) if photo or lit else Color(UiKit.INK, 0.72)
-	var pad := 18.0
-	var room := size.x - pad * 2.0
-	if photo:
-		draw_rect(Rect2(Vector2.ZERO, size), UiKit.WELL)
-		if picture:
-			cover(self, picture, PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), focus, tint * (1.12 if lit else 1.0))
-		var deep := Color(0.02, 0.05, 0.07, 0.90)      # dark under the words, then the picture
-		var none := Color(deep, 0.0)
-		var words := pad + big + (0.0 if about == "" else 34.0 + 22.0 * about.count("\n"))
-		var end := minf(words + maxf(size.y * 0.3, 40.0), size.y)
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, words), Vector2(0, words)]), PackedColorArray([deep, deep, Color(deep, 0.72), Color(deep, 0.80)]))
-		draw_polygon(PackedVector2Array([Vector2(0, words), Vector2(size.x, words), Vector2(size.x, end), Vector2(0, end)]), PackedColorArray([Color(deep, 0.80), Color(deep, 0.72), none, none]))
-		if lit:
-			draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.CHALK, 0.22))
-			draw_rect(Rect2(0, 0, 7, size.y), UiKit.CHALK)
-	else:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("2b7fa6") if lit else UiKit.IVORY)
-		if picture and below > 0.0:
-			var top := size.y * (1.0 - below)
-			var drop := size.x * 0.22
-			cover(self, picture, PackedVector2Array([Vector2(0, top + drop), Vector2(size.x, top), size, Vector2(0, size.y)]), focus, tint)
-			draw_line(Vector2(0, top + drop), Vector2(size.x, top), UiKit.CHALK, 4.0, true)
-			draw_rect(Rect2(0, size.y - 52, size.x, 52), Color(UiKit.WELL, 0.82))
-		elif picture:
-			var wide := size.x * share
-			var lean := size.y * LEAN
-			var x := size.x - wide
-			cover(self, picture, PackedVector2Array([Vector2(x + lean, 0), Vector2(size.x, 0), size, Vector2(x, size.y)]), focus, tint)
-			draw_line(Vector2(x + lean, 0), Vector2(x, size.y), UiKit.CHALK, 4.0, true)
-			room = x + lean * 0.25 - pad - 6.0
-	var y := pad + big * 0.86
-	draw_string(UiKit.TITLE, Vector2(pad, y), title, HORIZONTAL_ALIGNMENT_LEFT, room, big, ink)
+	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
+	var lit := not disabled and (down or (is_hovered() and not UiKit.touch))
+	var scale_ := 0.985 if down else 1.0
+	draw_set_transform(size * 0.5 * (1.0 - scale_) + Vector2(46.0 * (1.0 - _in), 0), 0.0, Vector2(scale_, scale_))
+	var ci := get_canvas_item()
+	var r := Rect2(Vector2.ZERO, size)
+	var pad := 20.0
+	var deep := Color(0.02, 0.05, 0.07, 0.93)
+	var none := Color(deep, 0.0)
+	Slant.band(ci, Rect2(Vector2(-(size.y + 12.0) * Slant.LEAN * 0.5, size.y), Vector2(size.x, 12)), 0.0, 12.0, Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.0))
+	Slant.band(ci, r, 0.0, size.y, Color("1d3a4b"), Color("0d1e29"))
+	if picture:
+		var top := size.y * (1.0 - below) if below > 0.0 else 0.0
+		cover(self, picture, PackedVector2Array([Vector2(_over(top), top), Vector2(size.x + _over(top), top), Vector2(size.x + _over(size.y), size.y), Vector2(_over(size.y), size.y)]), focus, tint, _zoom)
+		if below > 0.0:
+			Slant.band(ci, r, top - 0.5, top + size.y * 0.16, Color("152b39"), Color("152b3900"))
+		else:
+			var words := pad + big + (0.0 if about == "" else 34.0 + 22.0 * about.count("\n"))
+			var end := minf(words + maxf(size.y * 0.34, 40.0), size.y)
+			Slant.band(ci, r, 0.0, words, deep, Color(deep, 0.74))
+			Slant.band(ci, r, words, end, Color(deep, 0.74), none)
+		if fact != "":
+			Slant.band(ci, r, size.y - 84.0, size.y - 34.0, none, Color(deep, 0.72))
+			Slant.band(ci, r, size.y - 34.0, size.y, Color(deep, 0.72), Color(deep, 0.80))
+	if lit:
+		Slant.band(ci, r, 0.0, size.y, Color(Slant.BLUE, 0.16), Color(Slant.BLUE, 0.10))
+	if disabled:
+		Slant.band(ci, r, 0.0, size.y, Color(UiKit.PANEL, 0.66), Color(UiKit.PANEL, 0.66))
+	var room := (narrow if narrow > 0.0 else size.x) - pad * 2.0
+	var y := pad + big * 0.80
+	draw_string(UiKit.TITLE, Vector2(pad + _over(y), y), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - pad * 2.0, big, UiKit.DIM if disabled else UiKit.IVORY)
+	if note != "":
+		draw_string(UiKit.TITLE, Vector2(pad + _over(y), y), note, HORIZONTAL_ALIGNMENT_RIGHT, size.x - pad * 2.0, big, UiKit.GOLD)
 	if about != "":
 		var px := 20 if big >= 40 else small
-		draw_multiline_string(UiKit.BODY, Vector2(pad, y + px + 9), about, HORIZONTAL_ALIGNMENT_LEFT, minf(room, 460.0), px, -1, soft)
-	if note != "":
-		draw_string(UiKit.TITLE, Vector2(pad, y), note, HORIZONTAL_ALIGNMENT_RIGHT, size.x - pad * 2.0, big, Color("1f6f94") if not lit else UiKit.GOLD)
-	if disabled:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.PANEL, 0.62))
+		draw_multiline_string(UiKit.BODY, Vector2(pad + _over(y + px + 22.0), y + px + 9), about, HORIZONTAL_ALIGNMENT_LEFT, minf(room, 460.0), px, -1, Color(UiKit.DIM if disabled else UiKit.IVORY, 0.86))
 	if fact != "":
-		draw_string(UiKit.TITLE, Vector2(pad, size.y - 15), fact, HORIZONTAL_ALIGNMENT_LEFT, size.x - pad * 2.0 if photo or below > 0.0 else room, 28, UiKit.DIM if disabled else UiKit.GOLD if photo or lit or below > 0.0 else Color("1f6f94"))
-	if chosen:
-		draw_rect(Rect2(Vector2.ONE * 2.0, size - Vector2.ONE * 4.0), UiKit.CHALK, false, 4.0)
+		draw_string(UiKit.TITLE, Vector2(pad + _over(size.y - 16), size.y - 16), fact, HORIZONTAL_ALIGNMENT_LEFT, size.x - pad * 2.0, 28, UiKit.DIM if disabled else UiKit.GOLD)
+	var p := Slant.shape(r)
+	for i in [1, 3]:
+		draw_line(p[i], p[(i + 1) % 4], Color(Slant.BLUE, 0.7 if chosen else 0.22), 3.0 if chosen else 1.4, true)
+	Slant.edges(ci, r, Slant.BRIGHT if chosen else Slant.BLUE, 0.12 if disabled else 1.0 if lit or chosen else 0.62)
 
 
-## A picture filling a shape, cropped, never stretched.
-static func cover(on: CanvasItem, tex: Texture2D, shape: PackedVector2Array, at: Vector2, color := Color.WHITE) -> void:
+## A picture filling a shape, cropped, never stretched. `zoom`: closer than it needs to be.
+static func cover(on: CanvasItem, tex: Texture2D, shape: PackedVector2Array, at: Vector2, color := Color.WHITE, zoom := 1.0) -> void:
 	var r := Rect2(shape[0], Vector2.ZERO)
 	for p in shape:
 		r = r.expand(p)
 	if not r.has_area():
 		return
 	var t := tex.get_size()
-	var k := maxf(r.size.x / t.x, r.size.y / t.y)
+	var k := maxf(r.size.x / t.x, r.size.y / t.y) * zoom
 	var seen := r.size / k / t                    # of the picture, 0..1
 	var from := (at - seen * 0.5).clamp(Vector2.ZERO, Vector2.ONE - seen)
 	var uv := PackedVector2Array()
