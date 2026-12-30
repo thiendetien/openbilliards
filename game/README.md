@@ -301,11 +301,8 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
 - Bạn bè tin nhau thì được. Đánh rank thì **phải** có máy chủ tự chạy lõi và làm trọng tài, đừng dùng cách này.
 - Hai máy phải cùng `Online.VERSION` và cùng phiên bản lõi. Đổi tin nhắn hay cách đánh thì tăng `VERSION`.
 
-Chạy thử trên máy tính (chỉ cần Node), rồi gõ địa chỉ nó in ra vào ô Máy chủ trong game:
-```bash
-node relay/local.mjs
-```
-Đưa lên Cloudflare (tài khoản miễn phí): xem `relay/README.md`. Có địa chỉ rồi thì điền vào `Online.RELAY`, ô Máy chủ sẽ biến mất.
+Game nối tới `Online.RELAY`, đang chạy trên Cloudflare (đưa bản mới lên: xem `relay/README.md`). Muốn thử với máy chủ trên máy tính
+(chỉ cần Node) thì chạy `node relay/local.mjs` rồi mở game kèm `-- --relay=ws://127.0.0.1:8787`.
 
 ## Giấy phép và chính sách
 

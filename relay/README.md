@@ -8,7 +8,7 @@
 node relay/local.mjs
 ```
 
-Dùng được trong cùng một Wi-Fi. Windows hỏi tường lửa thì cho phép mạng riêng (Private).
+Mở game kèm `-- --relay=ws://127.0.0.1:8787` để nối vào đó. Dùng được trong cùng một Wi-Fi. Windows hỏi tường lửa thì cho phép mạng riêng (Private).
 
 ## Đưa lên Cloudflare
 
@@ -20,6 +20,9 @@ Dùng được trong cùng một Wi-Fi. Windows hỏi tường lửa thì cho ph
    ```
 3. Nó in ra địa chỉ kiểu `https://bida-relay.<tên>.workers.dev`. Mở bằng trình duyệt thấy chữ `Bida relay` là được.
 4. Điền vào `RELAY` ở đầu `game/scripts/online.gd`, dạng `wss://bida-relay.<tên>.workers.dev`.
+   Đang dùng: `wss://bida-relay.bidasim9.workers.dev` (đưa lên lần đầu 30/12/2026).
+
+Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh lúc đó bị đứt, game tự nối lại.
 
 ## Gói miễn phí chịu được bao nhiêu
 

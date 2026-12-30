@@ -37,7 +37,6 @@ const DEFAULTS := {
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",
-	"online/relay": "",            # where the relay is, while the game has none built in (online.gd)
 	"online/secs": 45,             # for each shot against a friend; 0: no clock
 }
 const LEVELS := ["low", "medium", "high"]

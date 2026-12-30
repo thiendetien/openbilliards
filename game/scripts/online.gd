@@ -14,14 +14,17 @@
 #   shot   the stroke and the table it starts from
 #   state  the rules, the score and the table, and what has just happened (`r`)
 #   ready  on to the next rack
+#   here   nothing to say, but still here
 #   bye    I am leaving
 class_name Online
 extends Node
 
-const VERSION := 1             # of these messages: both sides must have the same
-const RELAY := ""              # the address of our relay; empty: the player types one (online/relay)
+const VERSION := 2             # of these messages: both sides must have the same
+const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
+const HERE_EVERY := 4.0        # never quiet for longer than this [s]
+const SILENT := 14.0           # the friend has been: gone, though the relay may not know it yet
 const AIM_EVERY := 0.12
 const HAND_EXTRA := 20.0       # ball in hand: longer to think [s]
 const CLOCKS := [[0, "Không"], [30, "30 giây"], [45, "45 giây"], [60, "60 giây"]]
@@ -47,6 +50,8 @@ var _queue: Array[Dictionary] = []   # their strokes and states, until the balls
 var _ready := [false, false]
 var _here := false             # the friend is on the line
 var _apart := 0.0              # one of us has been away this long [s]
+var _quiet := 0.0              # since the friend was last heard [s]
+var _said := 0.0               # since I last said something [s]
 var _redial := 0.0
 var _owe := false              # back on the line: say where I am
 var _aim := {}
@@ -63,11 +68,10 @@ func playing() -> bool:
 
 
 static func relay() -> String:
-	var at: String = (RELAY if RELAY != "" else str(GameSettings.read("online/relay"))).strip_edges().trim_suffix("/")
-	if at == "" or at.begins_with("ws://") or at.begins_with("wss://"):
-		return at
-	var own := at.begins_with("localhost") or at.split(":")[0].is_valid_ip_address()
-	return ("ws://" if own else "wss://") + at.trim_prefix("https://").trim_prefix("http://")
+	for a in OS.get_cmdline_user_args():
+		if a.trim_prefix("--").begins_with("relay="):
+			return a.get_slice("=", 1).trim_suffix("/")
+	return RELAY
 
 
 # ---- the room -------------------------------------------------------------------
@@ -80,9 +84,6 @@ func join(code: String) -> void:
 
 
 func _enter(path: String) -> void:
-	if relay() == "":
-		main.menu.friends("Chưa có địa chỉ máy chủ")
-		return
 	phase = Phase.ROOM
 	_path = path
 	_seat = 0
@@ -96,7 +97,7 @@ func _enter(path: String) -> void:
 ## Out of the room, whatever is going on. Safe at any time.
 func leave() -> void:
 	if phase != Phase.OFF:
-		link.send({"t": "bye"})
+		_say({"t": "bye"})
 	_end()
 
 
@@ -117,8 +118,14 @@ func _stop(why: String) -> void:
 		main.online_over(why)
 
 
-func _hello() -> void:
-	link.send({"t": "hello", "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
+func _say(what: Dictionary) -> void:
+	_said = 0.0
+	link.send(what)
+
+
+## `again`: said once more, to a friend who was cut off before they had heard it.
+func _hello(again := false) -> void:
+	_say({"t": "hello", "again": again, "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
 		"build": CueParts.chosen(), "race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")})
 
 
@@ -130,7 +137,7 @@ func _meet(m: Dictionary) -> void:
 	build = _cue(m.get("build"))
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
-		friend += " (bạn)"
+		friend = "Đối thủ"
 	var rules: Dictionary = m if _seat == 1 else {"race": GameSettings.read("match/race"), "secs": GameSettings.read("online/secs")}
 	_race = clampi(int(_num(rules, "race")), 1, 25)
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
@@ -138,6 +145,7 @@ func _meet(m: Dictionary) -> void:
 	_stage = "turn"
 	_ready = [false, false]
 	_queue.clear()
+	_last = {}
 	_owe = false
 	phase = Phase.PLAY
 	main.start_online([mine, friend] if _seat == 0 else [friend, mine], _race, 1 - _seat)
@@ -148,21 +156,31 @@ func _meet(m: Dictionary) -> void:
 
 # ---- what comes in -----------------------------------------------------------------
 func _heard(m: Dictionary) -> void:
-	match str(m.get("t", "")):
+	var t := str(m.get("t", ""))
+	if not t in ["room", "peer", "no"]:   # the friend's own words
+		_quiet = 0.0
+		_here = true
+	match t:
 		"room":
 			_seat = 1 if _num(m, "seat") == 1.0 else 0
 			_code = str(m.get("code")).left(8)
 			_key = str(m.get("key")).left(64)
 			_joined(m.get("peer") == true)
 			if phase == Phase.ROOM and not _here:
-				main.menu.room(_code)
+				main.menu.room(_code, _seat == 1)
 		"peer":
 			_joined(m.get("on") == true)
 		"no":
+			if _key != "":   # I was in it
+				_stop("Phòng đã đóng vì không còn ai trong đó")
+				return
 			_stop({"no-room": "Không có phòng này, xem lại mã", "full": "Phòng này đủ hai người rồi"}.get(str(m.get("why")), "Không vào được phòng"))
 		"hello":
 			if phase == Phase.ROOM:
 				_meet(m)
+			elif m.get("again") != true:   # cut off before they heard mine: they are still at the door
+				_hello(true)
+				_owe = true
 		"bye":
 			if phase == Phase.PLAY:   # (else the room stays open for the next one)
 				_stop("%s đã rời phòng" % friend)
@@ -172,7 +190,7 @@ func _heard(m: Dictionary) -> void:
 		"shot":
 			_wait(m)
 		"state":
-			if phase == Phase.PLAY and m.get("ready") == true:
+			if phase == Phase.PLAY and m.get("ready") == true and _num(m, "n") >= _n:
 				_ready[1 - _seat] = true
 			_wait(m)
 		"ready":
@@ -187,6 +205,7 @@ func _wait(m: Dictionary) -> void:
 
 func _joined(here: bool) -> void:
 	_here = here
+	_quiet = 0.0
 	if not here:
 		return
 	if phase == Phase.ROOM:
@@ -208,7 +227,7 @@ func _process(delta: float) -> void:
 	if state != main.State.PLAYBACK:
 		if _owe and _queue.is_empty() and link.state == NetLink.UP and not _last.is_empty():
 			_owe = false
-			link.send(_last.merged({"ready": _ready[_seat]}, true))
+			_say(_last.merged({"ready": _ready[_seat]}, true))
 		elif not _queue.is_empty():
 			var m: Dictionary = _queue.pop_front()
 			var n := int(_num(m, "n"))
@@ -231,7 +250,14 @@ func _process(delta: float) -> void:
 
 
 func _hold_the_line(delta: float) -> void:
-	if link.state == NetLink.UP and (_here or phase == Phase.ROOM):
+	_said += delta
+	if link.state == NetLink.UP and phase == Phase.PLAY:
+		if _said > HERE_EVERY:
+			_say({"t": "here"})
+		_quiet += delta
+		if _quiet > SILENT:
+			_here = false
+	if link.state == NetLink.UP and (_here or (phase == Phase.ROOM and _seat == 0)):
 		_apart = 0.0
 		return
 	_apart += delta
@@ -245,7 +271,10 @@ func _hold_the_line(delta: float) -> void:
 			_here = false
 			link.dial("%s/join/%s" % [relay(), _code], _key)
 	if _apart > GIVE_UP:
-		_stop("Mất mạng quá lâu, trận đấu dừng ở đây" if link.state != NetLink.UP else "%s mất mạng và không quay lại" % friend)
+		if link.state != NetLink.UP:
+			_stop("Mất mạng quá lâu, trận đấu dừng ở đây" if phase == Phase.PLAY else "Mất mạng quá lâu")
+		else:
+			_stop("%s mất mạng và không quay lại" % friend if phase == Phase.PLAY else "Người tạo phòng không còn ở đó")
 
 
 func my_turn() -> bool:
@@ -275,7 +304,7 @@ func _run_clock(delta: float) -> void:
 
 ## I have struck (before the balls run here).
 func struck() -> void:
-	link.send({"t": "shot", "n": _n, "stroke": main.sim.stroke(), "table": main.sim.table_state(), "cue": main.cue_id, "push": main.flow.push})
+	_say({"t": "shot", "n": _n, "stroke": main.sim.stroke(), "table": main.sim.table_state(), "cue": main.cue_id, "push": main.flow.push})
 
 
 ## How the table stands now, by my referee. `r`: what has just happened, `who`: whose doing.
@@ -285,7 +314,7 @@ func tell(r: Dictionary, who: int) -> void:
 	var flow: MatchFlow = main.flow
 	_last = {"t": "state", "n": _n, "r": r, "who": who, "rules": flow.state, "score": flow.score.duplicate(),
 		"breaker": flow.breaker, "table": main.sim.table_state(), "ready": false}
-	link.send(_last)
+	_say(_last)
 
 
 func _take(m: Dictionary) -> void:
@@ -317,7 +346,7 @@ func _deal() -> void:
 ## The button after a rack.
 func ready_for_next() -> void:
 	_ready[_seat] = true
-	link.send({"t": "ready", "n": _n})
+	_say({"t": "ready", "n": _n})
 
 
 ## What there is to say about it, "" if nothing.
@@ -354,7 +383,7 @@ func _show_aim(delta: float) -> void:
 		return
 	_aim_sent = now
 	_aim_at = AIM_EVERY
-	link.send(now.merged({"l": _left}))
+	_say(now.merged({"l": _left}))
 
 
 func _follow_aim(delta: float) -> void:

@@ -196,10 +196,6 @@ func friends(error := "") -> void:
 	var v := _screen("Đấu với bạn qua mạng", home, 0.35, false)
 	var who := _typed("match/name1", 16)
 	_row(v, "Tên bạn", who)
-	if Online.RELAY == "":
-		var at := _typed("online/relay", 80)
-		at.placeholder_text = "ws://192.168.1.10:8787"
-		_row(v, "Máy chủ", at)
 	var cols := UiKit.hbox(72)
 	v.add_child(cols)
 	var left := UiKit.vbox(12)
@@ -262,8 +258,12 @@ func dialling() -> void:
 	v.add_child(UiKit.label("Đang nối máy chủ…", 22, UiKit.DIM))
 
 
-## My room is open: its code is all the friend needs.
-func room(code: String) -> void:
+## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
+func room(code: String, guest := false) -> void:
+	if guest:
+		var w := _room_screen("Phòng %s" % code)
+		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
+		return
 	var v := _room_screen("Phòng của bạn")
 	v.add_child(UiKit.label("Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
 	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.TITLE))
