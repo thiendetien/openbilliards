@@ -540,6 +540,7 @@ func _set_hall() -> void:
 func _mirror_hall(id: String) -> void:
 	if not id in ClothPicker.HALLS:
 		id = "studio"
+	BallTextures.shadow().set_shader_parameter("shades", id in SHADES)
 	for n in _all_balls:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("hall", BallTextures.hall(id))

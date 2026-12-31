@@ -84,10 +84,10 @@ void fragment() {
 	vec3 base = texture(paints, vec3(UV, float(layer))).rgb;
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 
-	// lamp above, light thrown back by the cloth below
-	float lit = smoothstep(-0.95, 0.75, dot(n, normalize(vec3(0.1, 1.0, 0.2))));
+	// The lamp above leaves the belly dark but for what the cloth throws back: that makes it round.
+	float lit = smoothstep(-0.55, 0.52, n.y);
 	vec3 cloth = 1.0 - exp(-6.0 * cloth_tint);
-	vec3 col = base * mix(vec3(0.12) + 0.18 * cloth, vec3(1.08), lit);
+	vec3 col = base * (vec3(0.025) + 0.42 * cloth * (0.5 - 0.5 * n.y) + 1.02 * lit);
 	// no light gets in where it touches the cloth or a neighbour
 	col *= mix(0.12, 1.0, smoothstep(-1.0, -0.4, n.y + max(c0.y - radius, 0.0) * 40.0));
 	for (int i = 0; i < count; i++) {
@@ -122,13 +122,13 @@ void fragment() {
 		float soft = clamp(fwidth(max(a.x, a.y)), 0.006, 0.3);
 		col = mix(col, vec3(1.0), lamps * 0.93 * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.05) * exp(-max(max(a.x, a.y), 0.0) * 6.0);   // haze round them
-		// and the little spots under the ceiling
+		// and the little spots under the ceiling of the halls with a frame (arena_room.gd, theatre.gd)
 		vec2 up = w.xz + r.xz * (4.5 - w.y) / r.y;
 		vec2 cell = abs(fract(up / 2.6) - 0.5) * 2.6;
 		float spot = length(cell);
 		float px = max(fwidth(up.x) + fwidth(up.y), 0.01);
 		float inside = step(3.0, abs(up.x)) * step(abs(up.x), 5.2) * step(abs(up.y), 5.2);
-		col += (shades ? 0.0 : lamps) * vec3(0.9) * inside * (1.0 - smoothstep(0.05, 0.05 + px, spot)) * min(0.25 / px, 1.0);
+		col += (ring_lamp ? lamps : 0.0) * vec3(0.9) * inside * (1.0 - smoothstep(0.05, 0.05 + px, spot)) * min(0.25 / px, 1.0);
 	}
 
 	// down a pocket the light only comes from above, through a hole that gets smaller: what

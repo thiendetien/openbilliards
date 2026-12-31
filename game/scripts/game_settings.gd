@@ -106,7 +106,7 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25])[n]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	env.glow_enabled = n > 0
-	BallTextures.shadow().set_shader_parameter("cast", 0.30 if n > 0 else 0.0)
+	BallTextures.shadow().set_shader_parameter("cast", 0.80 if n > 0 else 0.0)
 
 
 ## "auto" is too heavy here: one level down, remembered. False at the bottom.
