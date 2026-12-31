@@ -21,7 +21,7 @@ uniform int paint[16];                          // and its layer in `paints`
 uniform samplerCube hall : source_color, filter_linear_mipmap;   // from the middle of the bed (tools/hall_mirrors.gd)
 uniform vec2 hall_half = vec2(4.7, 5.5);        // about how far off its walls are
 uniform float lamps = 1.0;                       // how bright the lamps show on it (0: the app's icon)
-uniform bool shades = false;                    // three round lamps
+uniform bool shades = false;                    // two round lamps
 uniform bool ring_lamp = false;                 // ArenaLamp's frame, or the studio's two rows of panels
 
 #include "tonemap.gdshaderinc"
@@ -115,7 +115,7 @@ void fragment() {
 			bar = a.x;
 		}
 		if (shades) {
-			hit.y -= 0.8 * clamp(round(hit.y / 0.8), -1.0, 1.0);
+			hit.y -= hit.y < 0.0 ? -0.62 : 0.62;
 			a = vec2(length(hit) - 0.19);
 			bar = a.x;
 		}

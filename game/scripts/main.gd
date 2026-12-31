@@ -334,7 +334,7 @@ const OWN_LAMP := ["studio", "hanoi", "emerald", "street"]   # halls that bring 
 const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its wood
 const LIT := {"studio": ["arch", "arch", Vector3.ONE], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85)]}
-const SHADES := ["street"]              # halls with three round lamps over the table
+const SHADES := ["street"]              # halls with two round lamps over the table
 const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
 # about how far off the walls of each hall are, for what mirrors them
 const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3), "street": Vector2(3.4, 6.5)}

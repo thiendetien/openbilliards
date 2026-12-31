@@ -5,6 +5,8 @@
 # shop signs and a tangle of wires across. Metres; z up, the long side of the table along
 # y, the street at +y, floor at 0. Run from game/, after street_art.py:
 #   blender -b --python tools/blender/street.py -- look out.png [camera ...]   pictures
+#   blender -b --python tools/blender/street.py -- film <dir>                  what film.gd needs: how the picture is
+#                                                                             developed, and what the wet ground mirrors
 #   blender -b --python tools/blender/street.py -- bake                        assets/street/ (BAKE_TMP: the raw pictures)
 import math
 import os
@@ -12,26 +14,32 @@ import random
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hall_kit
 from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, export, look, material, only, paints, scene, unfold
+from motorbike import Bike, helmet
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "street"))
 ART = os.path.join(OUT, "art.webp")
 X, Y, H = 3.4, 4.9, 3.8            # half width, half depth and height of the room
 ACROSS = Y + 9.6                   # the shop fronts across
 LAMP = 1.80                        # mouth of the lamp shades (table_light.py: shades)
-SHADES = (-0.8, 0.0, 0.8)
+SHADES = (-0.62, 0.62)
+WARM = (1.0, 0.72, 0.42)
+TILE = (0.318, 0.271, 0.184)       # the mean of tile.webp, by which street_wet.gdshader divides
+hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
 V = Vector
 random.seed(4)
 rot = lambda a, ax="Z": Matrix.Rotation(a, 3, ax)
 
 MAT.update({
-    "tile": material("tile", (0.40, 0.33, 0.24)),
-    "plaster": material("plaster", (0.330, 0.325, 0.165), 0.34, 1.1),
-    "dado": material("dado", (0.050, 0.125, 0.108), 0.32, 1.6),
+    "tile": material("tile", TILE),
+    "plaster": material("plaster", (0.350, 0.345, 0.185), 0.72, 1.1),
+    "dado": material("dado", (0.050, 0.130, 0.112), 0.55, 1.6),
     "ceiling": material("ceiling", (0.300, 0.285, 0.240), 0.30, 1.0),
     "wood": material("wood", (0.105, 0.040, 0.016), 0.30, 9.0),
     "shutter": material("shutter", (0.085, 0.140, 0.155), 0.35, 3.0),
@@ -43,6 +51,9 @@ MAT.update({
     "red": material("red", (0.50, 0.022, 0.018)),
     "blue": material("blue", (0.022, 0.095, 0.38)),
     "green": material("green", (0.028, 0.110, 0.060)),
+    "wine": material("wine", (0.26, 0.016, 0.014)),
+    "teal": material("teal", (0.020, 0.085, 0.175)),
+    "amber": material("amber", (0.60, 0.17, 0.015)),
     "leaf": material("leaf", (0.030, 0.105, 0.024)),
     "clay": material("clay", (0.220, 0.082, 0.040)),
     "cord": material("cord", (0.008, 0.008, 0.009)),
@@ -50,19 +61,22 @@ MAT.update({
     "maple": material("maple", (0.42, 0.28, 0.13)),
     "table": material("table", (0.03, 0.03, 0.03)),
     "dark": material("dark", (0.030, 0.032, 0.040)),
-    "panel": material("panel", (1.0, 0.76, 0.46), emit=85.0),
-    "tube": material("tube", (0.70, 0.90, 1.0), emit=16.0),
+    "panel": material("panel", (1.0, 0.76, 0.46), emit=14.0),
+    "tube": material("tube", (0.70, 0.90, 1.0), emit=9.0),
     "window": material("window", (1.0, 0.56, 0.24), emit=0.9),
     "window2": material("window2", (0.50, 0.72, 1.0), emit=0.55),
     "art": art_material("art", 0.0, ART),
     "sign": art_material("sign", 3.2, ART),
     "shop": art_material("shop", 0.9, ART),
 })
-FRONTS = [(0.30, 0.200, 0.065), (0.26, 0.085, 0.055), (0.10, 0.185, 0.170), (0.31, 0.215, 0.090), (0.30, 0.260, 0.190), (0.15, 0.175, 0.110), (0.25, 0.10, 0.08)]
+FRONTS = [(0.10, 0.20, 0.21), (0.32, 0.27, 0.20), (0.34, 0.23, 0.075), (0.36, 0.115, 0.060), (0.19, 0.225, 0.14), (0.34, 0.26, 0.10), (0.27, 0.10, 0.07)]
 for i, c in enumerate(FRONTS):
     MAT["front%d" % i] = material("front%d" % i, c, 0.40, 1.3)
-GLOW = {"art": 0.0, "sign": 1.7, "shop": 0.42}
-SHINE = {"panel": (2.0, 1.75, 1.30), "tube": (1.55, 1.9, 2.0), "window": (0.62, 0.36, 0.16), "window2": (0.20, 0.29, 0.42)}
+GLOW = {"art": 0.0, "sign": 3.2, "shop": 0.9}
+SHINE = {"panel": (4.0, 3.0, 1.9), "tube": (3.2, 3.8, 4.0)}
+# how rough each thing is, and so how much it shines back; what is not here is dull
+ROUGH = {"tile": 0.28, "dado": 0.40, "wood": 0.30, "shutter": 0.42, "road": 0.30, "kerb": 0.40, "iron": 0.35, "steel": 0.28, "cream": 0.35, "red": 0.30, "wine": 0.16, "teal": 0.16, "amber": 0.2,
+    "blue": 0.30, "green": 0.32, "leaf": 0.42, "clay": 0.6, "cord": 0.45, "coffee": 0.15, "maple": 0.25, "art": 0.45}
 
 
 # ---- the room ------------------------------------------------------------------
@@ -85,9 +99,9 @@ def room():
     b.face([(X, -Y + 0.012, 0), (-X, -Y + 0.012, 0), (-X, -Y + 0.012, 1.10), (X, -Y + 0.012, 1.10)], "dado")
     b.box((0, -Y + 0.018, 1.11), (2 * X, 0.036, 0.035), "wood", skip="-y")
     b.face([(-X, Y, H), (X, Y, H), (X, -Y, H), (-X, -Y, H)], "ceiling")
-    b.box((0, Y - 0.02, 3.52), (2 * X, 0.44, 0.56), "shutter", skip="+z")           # the box of the shutter, its last slats
-    for i in range(6):
-        b.box((0, Y, 3.21 - i * 0.045), (2 * X - 0.2, 0.022, 0.036), "shutter")
+    b.box((0, Y - 0.02, 3.58), (2 * X, 0.44, 0.44), "shutter", skip="+z")           # the box of the shutter, its last slats
+    for i in range(3):
+        b.box((0, Y, 3.33 - i * 0.045), (2 * X - 0.2, 0.022, 0.036), "shutter")
     # the door to the kitchen at the back
     b.box((-1.9, -Y + 0.05, 1.05), (1.0, 0.10, 2.1), "wood", skip="-y")
     b.box((-1.9, -Y + 0.105, 1.05), (0.84, 0.02, 1.94), "green", skip="-y")
@@ -195,56 +209,6 @@ def plant(b, x, y, high, n, z=0.0):
             prev = ring
 
 
-def loft(b, at, rings, mat, n=12):
-    """A skin over ellipses: (x, z, half width, half height), along x."""
-    pts = [[at((x, w * math.cos(TAU * i / n), z + h * math.sin(TAU * i / n))) for i in range(n)] for x, z, w, h in rings]
-    for p, q in zip(pts, pts[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            b.face([p[i], q[i], q[j], p[j]][::-1], mat, smooth=True)
-    b.face(pts[0], mat)
-    b.face(pts[-1][::-1], mat)
-
-
-def motorbike(b, x, y, a, mat, z):
-    """A step-through, on its stand and leaning a little."""
-    r = rot(a) @ rot(math.radians(-7), "X")
-    at = lambda p: V((x, y, z)) + r @ V(p)
-    for wx in (-0.60, 0.62):
-        for i in range(20):                # tyre, rim and spokes
-            t0, t1 = TAU * i / 20, TAU * (i + 1) / 20
-            for k in range(6):
-                u0, u1 = TAU * k / 6, TAU * (k + 1) / 6
-                p = lambda t, u: at((wx + math.cos(t) * (0.262 + 0.034 * math.cos(u)), 0.034 * math.sin(u), 0.296 + math.sin(t) * (0.262 + 0.034 * math.cos(u))))
-                b.face([p(t0, u0), p(t0, u1), p(t1, u1), p(t1, u0)][::-1], "cord", smooth=True)
-            if i % 2 == 0:
-                b.tube(at((wx, 0, 0.296)), at((wx + math.cos(t0) * 0.235, 0, 0.296 + math.sin(t0) * 0.235)), 0.0035, "steel", 4)
-        b.tube(at((wx, -0.05, 0.296)), at((wx, 0.05, 0.296)), 0.055, "steel", 10, caps=True)
-    loft(b, at, [(-0.92, 0.66, 0.03, 0.02), (-0.80, 0.66, 0.095, 0.07), (-0.50, 0.62, 0.125, 0.10), (-0.20, 0.58, 0.110, 0.10), (-0.02, 0.50, 0.070, 0.08)], mat)
-    loft(b, at, [(-0.78, 0.755, 0.08, 0.02), (-0.66, 0.77, 0.115, 0.035), (-0.38, 0.75, 0.125, 0.040), (-0.10, 0.70, 0.095, 0.035), (0.0, 0.66, 0.05, 0.02)], "cord")
-    loft(b, at, [(-0.08, 0.42, 0.055, 0.045), (0.15, 0.40, 0.050, 0.045), (0.34, 0.50, 0.050, 0.05), (0.42, 0.68, 0.050, 0.07)], mat)
-    loft(b, at, [(-0.20, 0.33, 0.09, 0.09), (0.02, 0.32, 0.11, 0.10), (0.20, 0.33, 0.07, 0.07)], "steel")
-    for s in (-1, 1):                      # the leg shields
-        for k in range(5):
-            f = lambda t, q: at((0.40 + 0.10 * q - 0.16 * (1 - t) ** 2, s * (0.05 + 0.17 * q), 0.40 + 0.46 * t))
-            q = [f(k / 5, 0), f(k / 5, 1), f((k + 1) / 5, 1), f((k + 1) / 5, 0)]
-            b.face(q, mat, smooth=True)
-            b.face([v + r @ V((-0.004, 0, 0)) for v in q[::-1]], "cream", smooth=True)
-    loft(b, at, [(0.36, 0.93, 0.05, 0.05), (0.42, 0.94, 0.095, 0.075), (0.50, 0.95, 0.085, 0.070), (0.54, 0.95, 0.05, 0.05)], mat)
-    b.tube(at((0.535, 0, 0.95)), at((0.552, 0, 0.95)), 0.055, "cream", 14, caps=True)
-    b.tube(at((0.36, -0.33, 1.00)), at((0.42, 0, 0.99)), 0.013, "steel", 6)
-    b.tube(at((0.36, 0.33, 1.00)), at((0.42, 0, 0.99)), 0.013, "steel", 6)
-    for s in (-1, 1):
-        b.tube(at((0.36, s * 0.33, 1.00)), at((0.375, s * 0.22, 0.997)), 0.019, "cord", 7, caps=True)
-        b.tube(at((0.40, s * 0.15, 0.99)), at((0.40, s * 0.27, 1.17)), 0.005, "steel", 5)
-        b.tube(at((0.395, s * 0.27, 1.19)), at((0.405, s * 0.27, 1.19)), 0.048, "iron", 10, caps=True)
-        b.tube(at((0.44, s * 0.062, 0.86)), at((0.62, s * 0.062, 0.296)), 0.018, "steel", 7, 0.3)
-    loft(b, at, [(0.38, 0.55, 0.03, 0.02), (0.50, 0.62, 0.055, 0.03), (0.66, 0.625, 0.055, 0.03), (0.84, 0.52, 0.045, 0.025)], mat)
-    b.tube(at((0.0, -0.10, 0.25)), at((-0.80, -0.13, 0.36)), 0.030, "steel", 9, 0.3, True, 0.040)
-    b.tube(at((-0.10, 0.09, 0.27)), at((-0.16, 0.24, 0.0)), 0.010, "steel", 5)
-    b.tube(at((-0.90, 0, 0.62)), at((-0.94, 0, 0.60)), 0.04, "red", 8, caps=True)
-
-
 def furniture():
     b = Build("furniture")
     for x, y, a, m in ((-2.75, 1.35, 0.2, "red"), (-2.80, 2.05, -0.1, "blue"), (-2.05, 3.75, 0.5, "red"), (2.80, 0.55, 0.1, "red"),
@@ -261,7 +225,7 @@ def furniture():
     frame(b, (-X + 0.02, 2.3, 1.95), 0.56, 0.80, (1520, 1200, 420, 600), (1, 0, 0), edge="iron", rim=0.012, deep=0.02)
     frame(b, (0.0, -Y + 0.02, 2.75), 0.36, 0.36, (1200, 640, 300, 300), (0, 1, 0), edge="iron", rim=0.015)
     counter(b, 0.95, -Y + 0.75)
-    for s, y in ((1, 2.0), (-1, -1.4)):    # neon tubes
+    for s, y in ((1, 2.0), (-1, -3.0)):    # neon tubes
         b.box((s * (X - 0.03), y, 2.78), (0.06, 1.26, 0.07), "cream", cut=0.3)
         b.tube((s * (X - 0.085), y - 0.59, 2.78), (s * (X - 0.085), y + 0.59, 2.78), 0.016, "tube", 8, caps=True)
     plant(b, -2.95, 4.40, 0.95, 15)
@@ -343,7 +307,7 @@ def fronts():
             for k in range(22):
                 b.box((c, yy - 0.02, 0.10 + k * 0.115), (w - 0.6, 0.04, 0.098), "shutter", skip="+y")
         else:                              # the one that is open
-            lit.sheet((c + (w - 0.7) / 2, yy - 0.03, 0.10), (-(w - 0.7), 0, 0), (0, 0, 2.45), "shop", (100, 1280, 700, 760), 5, 5)
+            lit.sheet((c - (w - 0.7) / 2, yy - 0.03, 0.10), (w - 0.7, 0, 0), (0, 0, 2.45), "shop", (100, 1280, 700, 760), 5, 5)
         b.box((c, yy - 0.55, 2.98), (w - 0.1, 1.1, 0.05), ("green", "red", "blue")[i % 3], rot(0.16, "X"), cut=0.6)       # awning
         for f in range(1, 3):
             z = 0.25 + f * 3.0
@@ -390,8 +354,13 @@ def wires():
             for i in range(14):
                 p = lambda t: V((x + 0.05 * k - 0.1, y - 0.16 - 0.02 * k, 4.45)) + V((math.cos(t) * r, 0.02 * k, math.sin(t) * r * 0.9))
                 b.tube(p(TAU * i / 14), p(TAU * (i + 1) / 14), 0.010, "cord", 4)
-    motorbike(b, 1.75, Y + 0.95, math.radians(158), "red", -0.02)
-    motorbike(b, -2.15, Y + 1.05, math.radians(20), "blue", -0.02)
+    return b.done()
+
+
+def bikes():
+    b = Build("bikes")
+    Bike(b, 1.75, Y + 0.95, -0.02, math.radians(158), "wine")
+    helmet(Bike(b, -2.15, Y + 1.05, -0.02, math.radians(20), "teal"), "cream")
     return b.done()
 
 
@@ -412,14 +381,16 @@ def light(kind, at, watts, color, size=0.1, size_y=None, to=None):
 
 def lights():
     """What the lit things alone would not do. (The tubes and signs shine by themselves too.)"""
-    for s, y in ((1, 2.0), (-1, -1.4)):
-        light("AREA", (s * (X - 0.12), y, 2.78), 26, (0.72, 0.90, 1.0), 0.06, 1.15, (0, y, 1.6))
+    for y in SHADES:                       # the bulbs, just under their shades
+        light("POINT", (0, y, LAMP - 0.05), 93, WARM, 0.06)
+    for s, y in ((1, 2.0), (-1, -3.0)):
+        light("AREA", (s * (X - 0.12), y, 2.78), 14 if s > 0 else 8, (0.72, 0.90, 1.0), 0.06, 1.15, (0, y, 1.6))
     for x in (-8.4, 3.0, 11.8):
-        light("POINT", (x, ACROSS - 2.6, 6.75), 620, (1.0, 0.60, 0.26), 0.12)
-    light("POINT", (-3.0, ACROSS - 1.7, 3.5), 60, (1.0, 0.20, 0.08), 0.4)
-    light("POINT", (0.85, ACROSS - 1.7, 3.5), 42, (0.15, 0.65, 1.0), 0.4)
-    light("POINT", (4.6, ACROSS - 1.7, 3.5), 46, (1.0, 0.62, 0.12), 0.4)
-    light("POINT", (0.75, -Y + 0.7, 2.05), 16, (0.12, 0.95, 0.55), 0.3)
+        light("POINT", (x, ACROSS - 2.6, 5.6), 420, (1.0, 0.62, 0.28), 0.15)
+    light("POINT", (-3.0, ACROSS - 1.7, 3.5), 110, (1.0, 0.20, 0.08), 0.4)
+    light("POINT", (0.85, ACROSS - 1.7, 3.5), 60, (0.15, 0.65, 1.0), 0.4)
+    light("POINT", (4.6, ACROSS - 1.7, 3.5), 80, (1.0, 0.62, 0.12), 0.4)
+    light("POINT", (0.75, -Y + 0.7, 2.05), 5, (0.12, 0.95, 0.55), 0.3)
     light("AREA", (-0.72, -Y + 0.80, 0.95), 7, (0.80, 0.92, 1.0), 0.5, 1.2, (-0.72, 0, 0.6))
 
 
@@ -444,16 +415,19 @@ def table():
 
 FLOOR, ROOM, FURNITURE, RIG, BULBS = floor(), room(), furniture(), rig(), bulbs()
 RODS, SPIN = fans()
-ROAD, (HOUSES, SIGNS), WIRES = road(), fronts(), wires()
+ROAD, (HOUSES, SIGNS), WIRES, BIKES = road(), fronts(), wires(), bikes()
 TABLE = table()
 lights()
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs[0].default_value = (0.20, 0.30, 0.58, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.10
+world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.08, 0.16, 1)
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.25
 
 CAMERAS = {
+    "bike1": ((2.5, 3.9, 1.15), (1.72, 5.85, 0.50), 34),
+    "bike2": ((-1.6, 4.1, 0.95), (-2.15, 5.95, 0.50), 36),
+    "draft": ((-1.35, -4.25, 1.62), (0.22, 1.6, 1.02), 24),
     "wide": ((-1.55, -4.55, 1.62), (0.22, 1.6, 1.05), 24),
     "back": ((1.7, 4.3, 1.62), (-0.35, -2.0, 1.05), 24),
     "bikes": ((-0.4, 2.6, 1.35), (0.3, 6.4, 0.55), 26),
@@ -461,24 +435,115 @@ CAMERAS = {
 }
 args = sys.argv[sys.argv.index("--") + 1:]
 print("tris", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects if o.type == "MESH"})
-if args[0] == "look":
+
+
+def develop():
+    """How the picture is developed; film.res does the same in the game."""
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.exposure = float(os.environ.get("EV", "0"))
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.exposure = 0.8
+
+
+def shiny():
+    """The real thing, with what each surface mirrors, to compare the game with."""
+    for name, m in MAT.items():
+        nt = m.node_tree
+        d = nt.nodes.get("Diffuse BSDF")
+        if d is None or name not in ROUGH or name == "art":
+            continue
+        p = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        p.inputs["Roughness"].default_value = ROUGH[name]
+        p.inputs["Base Color"].default_value = d.inputs[0].default_value
+        for l in d.inputs[0].links:
+            nt.links.new(l.from_socket, p.inputs["Base Color"])
+        nt.links.new(p.outputs[0], nt.nodes["Material Output"].inputs[0])
+        if name == "tile":
+            pos, by, tex = nt.nodes.new("ShaderNodeNewGeometry"), nt.nodes.new("ShaderNodeMapping"), nt.nodes.new("ShaderNodeTexImage")
+            by.inputs["Scale"].default_value = (2.5, 2.5, 2.5)
+            tex.image = bpy.data.images.load(os.path.join(OUT, "tile.webp"))
+            nt.links.new(pos.outputs["Position"], by.inputs[0])
+            nt.links.new(by.outputs[0], tex.inputs[0])
+            nt.links.new(tex.outputs[0], p.inputs["Base Color"])
+        if name in ("tile", "road"):
+            pos, n, k = nt.nodes.new("ShaderNodeNewGeometry"), nt.nodes.new("ShaderNodeTexNoise"), nt.nodes.new("ShaderNodeMapRange")
+            n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = 2.2, 8
+            nt.links.new(pos.outputs["Position"], n.inputs["Vector"])
+            for i, v in enumerate((0.40, 0.62, ROUGH[name] * 0.35, ROUGH[name] * 1.3)):
+                k.inputs[i + 1].default_value = v
+            nt.links.new(n.outputs[0], k.inputs[0])
+            nt.links.new(k.outputs[0], p.inputs["Roughness"])
+
+
+def film(folder):
+    """lut.png: a cube of light, log2 from -12 to 5, developed. seen.npy: the hall from its
+    middle, six faces of light as in hall_mirrors.gd, without the table and its lamps."""
+    n = 48
+    axis = 2.0 ** (np.arange(n) / (n - 1) * 17 - 12) - 2.0 ** -12
+    px = np.ones((n * n, n, 4), np.float32)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    px[..., :3] = np.stack([r, g, b], -1).reshape(n * n, n, 3)
+    im = bpy.data.images.new("lut", n, n * n, float_buffer=True)
+    im.colorspace_settings.name = "Linear Rec.709"
+    im.pixels.foreach_set(px.ravel())
+    develop()
+    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "PNG", "16"
+    im.save_render(os.path.join(folder, "lut.png"), scene=scene)
+    for ob in (RIG, BULBS, TABLE, *TABLE.children):
+        ob.visible_camera = False
+    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
+    scene.render.resolution_x = scene.render.resolution_y = 256
+    scene.cycles.samples, scene.cycles.use_denoising = 400, True
+    cd = bpy.data.cameras.new("seen")
+    cd.angle, cd.clip_start = math.pi / 2, 0.02
+    cam = bpy.data.objects.new("seen", cd)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    faces = []
+    for to, up in (((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 0, 1), (0, 1, 0)), ((0, 0, -1), (0, -1, 0)), ((0, -1, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, 1))):
+        to, up = V(to), V(up)
+        cam.matrix_world = Matrix.Translation((0, 0, 1.30)) @ Matrix((to.cross(up), up, -to)).transposed().to_4x4()
+        scene.render.filepath = os.path.join(folder, "face.exr")
+        bpy.ops.render.render(write_still=True)
+        f = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        px = np.empty(256 * 256 * 4, np.float32)
+        f.pixels.foreach_get(px)
+        faces.append(px.reshape(256, 256, 4)[::-1, ::-1, :3])
+        bpy.data.images.remove(f)
+    np.save(os.path.join(folder, "seen.npy"), np.stack(faces))
+
+
+if args[0] == "film":
+    film(os.path.abspath(args[1]))
+if args[0] == "look":
+    develop()
+    shiny()
     for w in args[2:] or ["wide"]:
         look(os.path.abspath(args[1]).replace(".png", "_%s.png" % w), *CAMERAS[w])
+
+
+def shine_back(ob):
+    """How rough each corner is goes along in the alpha of its light: 1 for dull."""
+    me = ob.data
+    col = me.color_attributes["Light"].data
+    for p in me.polygons:
+        r = ROUGH.get(me.materials[p.material_index].name, 1.0)
+        for i in p.loop_indices:
+            c = col[i].color
+            col[i].color = (c[0], c[1], c[2], r)
+
 
 if args[0] == "bake":
     k = float(os.environ.get("BAKE_K", "1"))
     big = 2048 if k >= 1 else 1024
     for ob in (ROOM, ROAD, HOUSES):
         unfold(ob)
-    if "CORNERS" not in os.environ:        # (set: only what is baked by its corners, the pictures are still good)
-        bake_picture(FLOOR, big, int(400 * k), OUT)
-        bake_picture(ROOM, big, int(400 * k), OUT)
-        bake_picture(ROAD, 1024, int(400 * k), OUT)
-        bake_picture(HOUSES, big, int(250 * k), OUT)
-    for ob in (FURNITURE, RIG, RODS, *SPIN, SIGNS, WIRES):
+    todo = os.environ.get("PICTURES", "floor room road fronts").split()      # (fewer, or "none": the others are still good)
+    for ob, size, samples in ((FLOOR, big, 400), (ROOM, big, 400), (ROAD, 1024, 400), (HOUSES, big, 250)):
+        if ob.name in todo:
+            bake_picture(ob, size, int(samples * k), OUT)
+    for ob in (FURNITURE, RIG, RODS, *SPIN, SIGNS, WIRES, BIKES):
         bake_corners(ob, int(600 * k), paints(), GLOW, SHINE)
+        shine_back(ob)
     for o in [*TABLE.children, TABLE]:
         bpy.data.objects.remove(o)
     export(os.path.join(OUT, "street.glb"))

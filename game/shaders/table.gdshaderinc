@@ -24,7 +24,7 @@ uniform sampler2D touch : repeat_enable, filter_linear_mipmap_anisotropic;   // 
 uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished strip, 3 lacquered body, 4 foot, 5 black wood, 6 chrome
 uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
-uniform bool shades = false;              // three round lamps instead of the two rows of panels
+uniform bool shades = false;              // two round lamps instead of the two rows of panels
 uniform vec3 stain = vec3(1.0);           // what the black wood is stained with
 
 varying vec3 at;
@@ -170,7 +170,7 @@ void fragment() {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
 		float bar = max(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
 		if (shades) {
-			hit.y -= 0.8 * clamp(round(hit.y / 0.8), -1.0, 1.0);
+			hit.y -= hit.y < 0.0 ? -0.62 : 0.62;
 			bar = length(hit) - 0.17;
 		}
 		float soft = max(fwidth(bar), blur);

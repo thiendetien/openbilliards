@@ -6,13 +6,11 @@
 class_name Street
 extends Hall
 
-const EXPOSURE := 1.0
 const HIDE_LAMP := 1.76                    # the mouths of the shades above the floor: from higher up they hide the table
 const HIDE_FANS := 2.6
 const BACKDROP := Color(0.0060, 0.0085, 0.0170)
-const HAZE := Vector3(0.0035, 0.0036, 0.0040)
 const DIR := "res://assets/street/"
-const LIFT := {"floor": 3.4, "room": 7.0, "road": 9.0, "fronts": 1.6}      # studio_pack.py
+const BRIGHT := {"floor": 0.30, "room": 0.70, "road": 0.12, "fronts": 2.0}      # studio_pack.py
 const RAIN := [5.6, 6.7, 8.6, 11.0]        # sheets of it, this far along the street side [m]
 const TURN := 1.9                          # of the fans [rad/s]
 
@@ -21,14 +19,12 @@ var _fans: Array[Node3D] = []
 
 func _ready() -> void:   # origin: the floor under the middle of the table
 	var set_scene: Node3D = (load(DIR + "street.glb") as PackedScene).instantiate()
-	var things := _shown("art", true, EXPOSURE * 1.9)
-	var signs := _shown("art", true, EXPOSURE * 0.62)
-	var outside := _shown("art", true, EXPOSURE * 1.2)
-	var lamp := _shown("art", true, EXPOSURE * 2.4)
+	var things := _shown("")
+	var outside := _shown("", true)
 	wear(set_scene, {
 		"floor": _wet("floor", false), "road": _wet("road", true),
-		"room": _shown("room", false, EXPOSURE * 1.5 / LIFT["room"]), "fronts": _shown("fronts", false, EXPOSURE * 0.80 / LIFT["fronts"]),
-		"furniture": things, "rods": things, "fan0": things, "fan1": things, "wires": outside, "signs": signs, "rig": lamp,
+		"room": _shown("room"), "fronts": _shown("fronts", true),
+		"furniture": things, "rods": things, "fan0": things, "fan1": things, "rig": things, "wires": outside, "bikes": things, "signs": outside,
 		"panels": Studio.lit(Color(2.3, 2.0, 1.5)),
 	}, {"rig": HIDE_LAMP, "panels": HIDE_LAMP, "rods": HIDE_FANS, "fan0": HIDE_FANS, "fan1": HIDE_FANS})
 	for i in 2:                            # each turns about its own rod
@@ -80,21 +76,65 @@ func _process(delta: float) -> void:
 		f.rotation.y -= TURN * delta
 
 
-func _shown(picture: String, per_vertex: bool, gain: float) -> ShaderMaterial:
-	var m := Studio.shown(DIR + picture + ".webp", per_vertex, gain)
-	m.set_shader_parameter("haze", HAZE)
+## A picture of the light, or without one: what has its light at its corners.
+func _shown(picture: String, outside := false) -> ShaderMaterial:
+	var m := _film("res://shaders/film_hall.gdshader")
+	m.set_shader_parameter("outside", outside)
+	if picture == "":
+		m.set_shader_parameter("per_vertex", true)
+		m.set_shader_parameter("art", load(DIR + "art.webp"))
+	else:
+		m.set_shader_parameter("picture", load(DIR + picture + ".webp"))
+		m.set_shader_parameter("bright", BRIGHT[picture])
+	if picture == "room":
+		m.set_shader_parameter("dado", 0.38)
+	return m
+
+
+static var _film_cube: ImageTexture3D
+static var _around: Cubemap
+
+static func _squares(file: String) -> Array[Image]:
+	var strip: Image = load(DIR + file)
+	var n := strip.get_width()
+	var out: Array[Image] = []
+	for i in strip.get_height() / n:
+		out.append(strip.get_region(Rect2i(0, i * n, n, n)))
+	return out
+
+
+static func _lut() -> ImageTexture3D:
+	if _film_cube == null:
+		var slices := _squares("film.res")
+		_film_cube = ImageTexture3D.new()
+		_film_cube.create(slices[0].get_format(), slices[0].get_width(), slices[0].get_width(), slices.size(), false, slices)
+	return _film_cube
+
+
+static func _seen() -> Cubemap:
+	if _around == null:
+		var faces := _squares("seen.res")
+		for f in faces:
+			f.generate_mipmaps()
+		_around = Cubemap.new()
+		_around.create_from_images(faces)
+	return _around
+
+
+func _film(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(shader)
+	m.set_shader_parameter("film", _lut())
+	m.set_shader_parameter("seen", _seen())
 	return m
 
 
 func _wet(picture: String, road: bool) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/street_wet.gdshader")
+	var m := _film("res://shaders/street_wet.gdshader")
 	m.set_shader_parameter("light", load(DIR + picture + ".webp"))
+	m.set_shader_parameter("bright", BRIGHT[picture])
 	m.set_shader_parameter("road", road)
 	m.set_shader_parameter("noise", _noise())
-	m.set_shader_parameter("gain", EXPOSURE * (1.9 if road else 1.75) / LIFT[picture])
 	if not road:
 		m.set_shader_parameter("tile", load(DIR + "tile.webp"))
-	if ResourceLoader.exists("res://assets/halls/around_street.webp"):      # (not while that picture is taken)
-		m.set_shader_parameter("hall", BallTextures.hall("street"))
 	return m

@@ -35,7 +35,6 @@ MAT.update({
     "dark": material("dark", (0.03,) * 3),
     "wall": material("wall", (0.05,) * 3),
     "panel": material("panel", (1.0,) * 3, emit=3.6),
-    "bulb": material("bulb", (1.0,) * 3, emit=30.0),
     "white": material("white", (0.45,) * 3),
 })
 for n in GROUPS["shell"]:
@@ -52,12 +51,16 @@ def surroundings():
                 x, y = s * 0.545, -1.065 + i * 0.71
                 b.face([(x - 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y - 0.345, LAMP - 0.004), (x - 0.275, y - 0.345, LAMP - 0.004)], "panel")
         b.face([(s * 5.0, -5.8 * s, -BED), (s * 5.0, 5.8 * s, -BED), (s * 5.0, 5.8 * s, 0.25), (s * 5.0, -5.8 * s, 0.25)], "wall")
-    if LAMPS == "shades":          # three round ones, as in street.py
-        for y in (-0.8, 0.0, 0.8):
+    if LAMPS == "shades":          # two round ones, the bulb just under each, as in street.py
+        for y in (-0.62, 0.62):
             z = 1.08
             for r0, r1, z0, z1 in ((0.23, 0.155, 0.0, 0.10), (0.155, 0.045, 0.10, 0.165)):
                 b.tube((0, y, z + z0), (0, y, z + z1), r0, "white", 28, r2=r1)
-            b.face([(math.cos(-math.tau * i / 24) * 0.148, y + math.sin(-math.tau * i / 24) * 0.148, z + 0.055) for i in range(24)], "bulb")
+            li = bpy.data.lights.new("bulb", "POINT")
+            li.energy, li.shadow_soft_size = 39, 0.06
+            ob = bpy.data.objects.new("bulb", li)
+            ob.location = (0, y, z - 0.05)
+            bpy.context.scene.collection.objects.link(ob)
     b.done()
 
 
