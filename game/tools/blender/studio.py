@@ -5,6 +5,7 @@
 # (the kernel's axes, only lower). Run from game/:
 #   blender -b --python tools/blender/studio.py -- look out.png [camera]   one picture
 #   blender -b --python tools/blender/studio.py -- bake                    assets/studio/
+#   blender -b --python tools/blender/studio.py -- film <folder>           what shines mirrors: film.py, film.gd
 import math
 import os
 import random
@@ -15,7 +16,8 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, chair, export, look, material, paints, scene, spot, tip_up, unfold
+import hall_kit
+from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, chair, develop, export, film, look, material, paints, scene, shine_back, spot, tip_up, unfold
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "studio"))
 FX, FY = 4.7, 5.5                  # half size of the stage
@@ -25,6 +27,10 @@ GRID = 5.3                         # height of the truss
 LAMP = 1.82                        # underside of the lamp: bed 0.77 + 1.05 (ArenaLamp)
 random.seed(4)
 ART = os.path.join(OUT, "art.webp")
+hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
+PRINT, SCREEN, LED, STEP = 0.12, 0.18, 1.6, 2.0      # how much these shine by themselves
+METAL = {"steel": (0.95, 0.96, 1.0)}      # more than it scatters: what it mirrors
+ROUGH = {"steel": 0.30, "chair": 0.60, "dark": 0.50}
 
 
 MAT.update({
@@ -38,16 +44,16 @@ MAT.update({
     "shell": material("shell", (0.030, 0.031, 0.036)),
     "red": material("red", (0.27, 0.021, 0.022), 0.35, 1.5),
     "drape": material("drape", (0.17, 0.18, 0.22), 0.35, 1.5),
-    "led": material("led", (0.20, 0.42, 1.0), emit=7.0),
-    "step_led": material("step_led", (1.0, 0.74, 0.44), emit=5.0),
+    "led": material("led", (0.20, 0.42, 1.0), emit=LED),
+    "step_led": material("step_led", (1.0, 0.74, 0.44), emit=STEP),
     "steel": material("steel", (0.42, 0.43, 0.46)),
     "dark": material("dark", (0.030, 0.031, 0.036)),
-    "chair": material("chair", (0.120, 0.128, 0.145), 0.35, 9.0),
+    "chair": material("chair", (0.204, 0.218, 0.247), 0.35, 9.0),
     "table": material("table", (0.03, 0.03, 0.03)),
-    "panel": material("panel", (1.0, 0.965, 0.92), emit=11.0),
+    "panel": material("panel", (1.0, 0.965, 0.92), emit=8.0),
     "lens": material("lens", (1.0, 0.80, 0.46), emit=14.0),
-    "art": art_material("art", 0.35, ART),
-    "screen": art_material("screen", 0.9, ART),
+    "art": art_material("art", PRINT, ART),
+    "screen": art_material("screen", SCREEN, ART),
 })
 
 
@@ -173,26 +179,26 @@ def truss(b, a, c, w=0.30, bay=0.42, r=0.022):
 
 
 TOWERS = [(sx * (FX + 0.75), sy * (FY + 0.85)) for sx, sy in CORNERS]
-CANS = []                      # where, aimed at, watts, colour, angle, length of its beam
+CANS = []                      # where, aimed at, watts, colour, angle
 
 
 def cans():
     warm, amber, blue, white = (1.0, 0.72, 0.42), (1.0, 0.56, 0.26), (0.30, 0.45, 1.0), (1.0, 0.93, 0.84)
     for (x, y), (sx, sy) in zip(TOWERS, CORNERS):
         # from the foot of each tower up along it and onto the velvet behind
-        CANS.append(((x + sx * 0.35, y + sy * 0.05, 0.10), (x + sx * 0.75, y + sy * 0.75, 4.6), 190, amber, 44, 2.6))
-        CANS.append(((x - sx * 0.1, y + sy * 0.40, 0.10), (x - sx * 0.55, y + sy * 1.9, 4.6), 150, warm, 40, 2.6))
+        CANS.append(((x + sx * 0.35, y + sy * 0.05, 0.10), (x + sx * 0.75, y + sy * 0.75, 4.6), 190, amber, 44))
+        CANS.append(((x - sx * 0.1, y + sy * 0.40, 0.10), (x - sx * 0.55, y + sy * 1.9, 4.6), 150, warm, 40))
         # from the truss down onto it
-        CANS.append(((x - sx * 1.1, y - sy * 0.15, GRID - 0.30), (x - sx * 0.9, y + sy * 2.4, 1.6), 260, warm, 34, 3.2))
-        CANS.append(((x - sx * 0.1, y - sy * 1.3, GRID - 0.30), (x + sx * 2.4, y - sy * 1.0, 1.4), 260, warm, 34, 3.2))
+        CANS.append(((x - sx * 1.1, y - sy * 0.15, GRID - 0.30), (x - sx * 0.9, y + sy * 2.4, 1.6), 260, warm, 34))
+        CANS.append(((x - sx * 0.1, y - sy * 1.3, GRID - 0.30), (x + sx * 2.4, y - sy * 1.0, 1.4), 260, warm, 34))
     for s in (-1, 1):
         for q in (-1.25, 1.25):
-            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 1.3, s * (FY + 5.2), 1.2), 340, blue, 60, 4.2))
-            CANS.append(((s * (FX + 0.75), q * 1.35, GRID - 0.30), (s * (FX + 5.0), q * 1.6, 1.2), 340, blue, 60, 4.2))
+            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 1.3, s * (FY + 5.2), 1.2), 340, blue, 60))
+            CANS.append(((s * (FX + 0.75), q * 1.35, GRID - 0.30), (s * (FX + 5.0), q * 1.6, 1.2), 340, blue, 60))
         # tight white ones that only draw their beams over the rows
         for q in (-3.3, 3.3):
-            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 0.75, s * (FY + 6.5), 2.2), 60, white, 16, 5.6))
-            CANS.append(((s * (FX + 0.75), q * 1.15, GRID - 0.30), (s * (FX + 6.5), q * 0.8, 2.2), 60, white, 16, 5.6))
+            CANS.append(((q, s * (FY + 0.85), GRID - 0.30), (q * 0.75, s * (FY + 6.5), 2.2), 60, white, 16))
+            CANS.append(((s * (FX + 0.75), q * 1.15, GRID - 0.30), (s * (FX + 6.5), q * 0.8, 2.2), 60, white, 16))
 
 
 def rigging():
@@ -207,7 +213,7 @@ def rigging():
         truss(b, (-x, s * y, z), (x, s * y, z))
         truss(b, (s * x, -y, z), (s * x, y, z))
         truss(b, (-x, s * 1.9, z), (x, s * 1.9, z))
-    for at, to, _, _, _, _ in CANS:
+    for at, to, *_ in CANS:
         at, d = Vector(at), (Vector(to) - Vector(at)).normalized()
         b.tube(at - d * 0.30, at, 0.075, "dark", 10, caps=True, r2=0.095)
         if at.z > 2:
@@ -310,25 +316,15 @@ def lights():
         for i in range(4):
             x, y = s * 0.545, -1.065 + i * 0.71
             p.face([(x - 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y - 0.345, LAMP - 0.004), (x - 0.275, y - 0.345, LAMP - 0.004)], "panel")
-    p = p.done()
     q = Build("lenses")
-    beams = Build("beams")
-    for at, to, watts, color, angle, long in CANS:
+    for at, to, watts, color, angle in CANS:
         at, d = Vector(at), (Vector(to) - Vector(at)).normalized()
         x = d.orthogonal().normalized()
         y = d.cross(x)
         c = at + d * 0.004
         q.face([c + (x * math.cos(TAU * i / 12) + y * math.sin(TAU * i / 12)) * 0.082 for i in range(12)], "lens")
         spot(at + d * 0.03, to, watts, color, angle)
-        # light in the haze: an open cone, uv.y along it, its colour chosen by uv.x
-        far = math.tan(math.radians(angle * 0.30)) * long + 0.08
-        k = 14
-        hue = 0.25 if color[2] < 0.7 else 0.75
-        for i in range(k):
-            a0, a1 = TAU * i / k, TAU * (i + 1) / k
-            ring = lambda a, t: at + d * (0.02 + long * t) + (x * math.cos(a) + y * math.sin(a)) * (0.08 + (far - 0.08) * t)
-            beams.face([ring(a0, 0), ring(a1, 0), ring(a1, 1), ring(a0, 1)], "lens", [(hue, 1), (hue, 1), (hue, 0), (hue, 0)], True)
-    return p, q.done(), beams.done()
+    return p.done(), q.done()
 
 
 def table():
@@ -350,7 +346,7 @@ def table():
 def fill():
     """The rest of the building: a faint, cool light from all over the ceiling."""
     li = bpy.data.lights.new("fill", "AREA")
-    li.shape, li.size, li.size_y, li.energy, li.color = "RECTANGLE", 13, 14, 170, (0.72, 0.82, 1.0)
+    li.shape, li.size, li.size_y, li.energy, li.color = "RECTANGLE", 13, 14, 26, (0.72, 0.82, 1.0)
     ob = bpy.data.objects.new("fill", li)
     ob.location = (0, 0, 6.4)
     scene.collection.objects.link(ob)
@@ -369,16 +365,18 @@ fill()
 wash()
 SEATS = seats()
 FLOOR, STANDS, CURTAINS, RIGGING, FURNITURE, RIG = floor(), stands(), curtains(), rigging(), furniture(), rig()
-PANELS, LENSES, BEAMS = lights()
+PANELS, LENSES = lights()
 TABLE = table()
-BEAMS.hide_render = True
 LENSES.visible_diffuse = False         # the spots do their work, without the sparkle
+for ob in scene.objects:
+    if ob.type == "LIGHT" and ob.data.type != "AREA":
+        ob.data.energy *= 1.15
 
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (0.12, 0.17, 0.34, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.035
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.010
 
 CAMERAS = {
     "wide": ((3.0, -9.4, 2.5), (-0.5, 0.5, 1.25), 24),
@@ -389,14 +387,17 @@ CAMERAS = {
 
 args = sys.argv[sys.argv.index("--") + 1:]
 print("tris", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects if o.type == "MESH"})
+if args[0] == "film":
+    film(os.path.abspath(args[1]), (TABLE, *TABLE.children, RIG, PANELS))
 if args[0] == "look":
+    develop()
     for w in args[2:] or ["wide"]:
         look(os.path.abspath(args[1]).replace(".png", "_%s.png" % w), *CAMERAS[w])
 
 
 # ---- baking ---------------------------------------------------------------------
-GLOW = {"art": 0.22, "screen": 0.9}
-SHINE = {"led": (0.34, 0.66, 1.50), "step_led": (1.5, 1.05, 0.6)}      # these simply shine
+GLOW = {"art": PRINT, "screen": SCREEN}
+SHINE = {"led": (LED * 0.20, LED * 0.42, LED), "step_led": (STEP, STEP * 0.74, STEP * 0.44)}      # these simply shine
 
 
 def lay_out_floor():
@@ -415,9 +416,10 @@ if args[0] == "bake":
     bake_picture(FLOOR, size, int(420 * k), OUT)
     bake_picture(STANDS, size, int(320 * k), OUT)
     bake_picture(CURTAINS, size, int(320 * k), OUT)
-    paint = paints({"chair": (0.120, 0.128, 0.145), "nosing": (0.32, 0.35, 0.44)})
+    paint = paints({**METAL, "chair": (0.204, 0.218, 0.247), "nosing": (0.32, 0.35, 0.44)})
     for ob in (RIGGING, FURNITURE, RIG, SEATS):
-        bake_corners(ob, int(700 * k), paint, GLOW, SHINE)
+        bake_corners(ob, int(700 * k), paint, GLOW, SHINE, ("art",))
+        shine_back(ob, ROUGH)
     for o in [*TABLE.children, TABLE]:
         bpy.data.objects.remove(o)
     export(os.path.join(OUT, "studio.glb"))
