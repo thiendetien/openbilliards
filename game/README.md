@@ -299,6 +299,7 @@ godot --path game --script res://tests/match_test.gd   # một trận toàn cú 
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
 godot --headless --path game --script res://tests/stats_test.gd   # phép đếm thống kê
+godot --headless --path game --script res://tests/wallet_test.gd  # xu, mục tiêu, lý lịch cơ
 godot --headless --path game --script res://tests/cup_test.gd     # nhánh đấu, mở giải, phần thưởng
 godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
@@ -361,10 +362,21 @@ Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Tr
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
 
+## Xu, mục tiêu, lý lịch cơ
+
+Tất cả nằm trong `user://wallet.cfg`, chỉ trên máy này. Ai sửa file là sửa được xu, nên trước khi bán gì phải chuyển lên máy chủ.
+
+- `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày, cây cơ đang nhắm. Xu không bao giờ được đem cược.
+- `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.
+- `scripts/goals.gd`: luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.
+- `scripts/cue_log.gd`: mỗi cây cơ nhớ số ván thắng, lượt dài nhất và giải đã vô địch; 10, 50, 150 ván thắng thì thêm một vạch vàng.
+- `scripts/purse_view.gd`: cách vẽ đồng xu, thanh tiến độ, và phần thưởng trong bảng hết ván.
+
 ## Cửa hàng cơ
 
 `scripts/cue_shop.gd`, vào từ menu chính hoặc menu tạm dừng: xem và chọn cây cơ đánh. Mỗi cây là một món nguyên, không lắp ráp.
-Danh sách ở `scripts/cue_parts.gd`, cây đang dùng lưu ở `table/cue`. Xem thử cây nào cũng được, cây phần thưởng phải thắng giải mới dùng được.
+Danh sách ở `scripts/cue_parts.gd`, cây đang dùng lưu ở `table/cue`. Xem thử cây nào cũng được. Có cây mua bằng xu, có cây phải thắng giải,
+ba cây trong `Wallet.PACK` để dành cho gói trả tiền nên chưa ai dùng được.
 
 Cú đánh chỉ khác nhau ở khối lượng đầu ngọn, đưa vào lõi qua `PoolSim.fit_cue` (`crates/pool-godot/src/cues.rs`, `Fit`):
 1 sao 7,0 g, 10 sao 4,5 g, ở giữa chia đều. Cây 1 sao là cơ gốc, cũng là cơ của máy. Cơ phá và cơ nhảy không đổi.

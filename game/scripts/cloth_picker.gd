@@ -6,7 +6,7 @@ class_name ClothPicker
 extends PanelContainer
 
 signal picked(index: int)
-signal refused(index: int)         # it has still to be won
+signal refused(index: int)         # it has still to be won or bought
 
 # id (saved), name shown, albedo. The first is the default.
 const COLORS := [
@@ -69,7 +69,8 @@ func select(index: int) -> void:
 		b.queue_redraw()
 
 
-## A piece of the cloth itself, the lamp on its upper half; a padlock on what has still to be won.
+## A piece of the cloth itself, the lamp on its upper half; a padlock on what has still to be
+## won, the price on what coins buy.
 func _draw_swatch(b: Button, i: int) -> void:
 	var r := Rect2(Vector2.ZERO, b.size)
 	var ci := b.get_canvas_item()
@@ -79,7 +80,10 @@ func _draw_swatch(b: Button, i: int) -> void:
 	MenuTile.cover(b, TableBuilder.twill(), Slant.shape(r), Vector2(0.5, 0.5), Color(c * 1.2, 1.0), 2.2)
 	Slant.band(ci, r, 0.0, r.size.y * 0.5, Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.0))
 	Slant.band(ci, r, r.size.y * 0.4, r.size.y, Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.34))
-	if not unlocked(i):
+	var cost := Wallet.price("cloth", COLORS[i][0])
+	if not unlocked(i) and cost > 0:
+		PurseView.price(b, r.get_center().x + 22.0, r.get_center().y + 6.0, cost, 17)
+	elif not unlocked(i):
 		var m := r.get_center() + Vector2(0, 3)
 		b.draw_arc(m + Vector2(0, -6), 6.0, PI, TAU, 16, UiKit.IVORY, 2.6, true)
 		b.draw_rect(Rect2(m + Vector2(-9, -6), Vector2(18, 14)), UiKit.IVORY)
@@ -100,11 +104,12 @@ static func index_of(id: String) -> int:
 
 
 static func unlocked(index: int) -> bool:
-	return Cup.owned("cloth", COLORS[index][0])
+	return Wallet.owned("cloth", COLORS[index][0])
 
 
 static func load_choice() -> int:
-	return index_of(GameSettings.read("table/cloth"))
+	var i := index_of(GameSettings.read("table/cloth"))
+	return i if unlocked(i) else 0
 
 
 static func save_choice(index: int) -> void:

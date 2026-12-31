@@ -8,6 +8,7 @@ extends RefCounted
 static var path := "user://stats.cfg"   # the tests point this elsewhere
 static var _cfg: ConfigFile
 
+var ran_out := false    # the last shot ended a rack that I cleared in one visit
 var _visits := 0        # times I came to the table in this rack
 var _mine_last := false # the last shot was mine
 var _broke := false
@@ -50,6 +51,11 @@ func start_rack() -> void:
 	_run = 0
 
 
+## Balls potted in this visit.
+func run() -> int:
+	return _run
+
+
 ## One refereed shot; `r` is what MatchFlow.settle returned.
 func shot(mine: bool, breaking: bool, push: bool, r: Dictionary) -> void:
 	if mine:
@@ -70,11 +76,12 @@ func shot(mine: bool, breaking: bool, push: bool, r: Dictionary) -> void:
 		if not clean:
 			_add("fouls")
 	_mine_last = mine
+	ran_out = mine and r["winner"] == 0 and _visits == 1
 	if r["winner"] >= 0:
 		_add("racks")
 		if r["winner"] == 0:
 			_add("racks_won")
-			if mine and _visits == 1:
+			if ran_out:
 				_add("run_outs")
 				_add("break_runs", 1 if _broke else 0)
 	_file().save(path)

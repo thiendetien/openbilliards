@@ -73,7 +73,8 @@ func hush() -> void:
 
 
 ## A modal question. `choices` = [[text, callable], ...]; the first is the main one.
-func ask(title: String, text: String, choices: Array) -> void:
+## `more`: something to show between the words and the buttons.
+func ask(title: String, text: String, choices: Array, more: Control = null) -> void:
 	close_dialog()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var v := UiKit.vbox(16)
@@ -84,6 +85,8 @@ func ask(title: String, text: String, choices: Array) -> void:
 		var body := UiKit.label(text, 20, UiKit.DIM)
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(body)
+	if more:
+		v.add_child(more)
 	var row := UiKit.hbox()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in choices.size():

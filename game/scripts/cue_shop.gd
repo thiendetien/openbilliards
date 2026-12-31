@@ -27,6 +27,8 @@ var _cue: CueStick
 var _name: Label
 var _stars: Control
 var _about: Label
+var _story: Label
+var _sure := false                 # the next press buys it
 var _do: Button
 var _cards := {}                   # id: Button
 var _pictures := {}                # id: [Texture2D, ...], what lies on its card
@@ -133,6 +135,9 @@ func _ready() -> void:
 	named.add_child(_stars)
 	_about = UiKit.label("", 19, UiKit.DIM)
 	col.add_child(_about)
+	_story = UiKit.label("", 19, UiKit.IVORY)
+	_story.clip_text = true            # (its length must not widen the card)
+	col.add_child(_story)
 	_do = UiKit.primary("", _act)
 	col.add_child(_do)
 	_show(_part)
@@ -144,6 +149,7 @@ func _ready() -> void:
 # ---- the list -------------------------------------------------------------------
 func _look(id: String) -> void:
 	_seen = id
+	_sure = false
 	_cue.dress(id)
 	_cue.take("play")
 	_name.text = CueParts.name_of(id)
@@ -154,11 +160,33 @@ func _look(id: String) -> void:
 	if own:
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
 		_do.text = Lang.t("Đang dùng") if used else Lang.t("Dùng cây này")
+		_do.disabled = used
+		_story.text = CueLog.words(id)
+		var got := CueLog.bands(id)
+		if got > 0:
+			_story.text = Lang.t(CueLog.NAMES[got - 1]) + ". " + _story.text
+	elif Wallet.price("cue", id) > 0:
+		var cost := Wallet.price("cue", id)
+		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
+		_story.text = Lang.t("Giá %s xu, bạn có %s.") % [Wallet.number(cost), Wallet.number(Wallet.coins())]
+		_do.disabled = false
+		if Wallet.coins() >= cost:
+			_do.text = Lang.t("Mua")
+		else:
+			_do.text = Lang.t("Thôi nhắm cây này") if Wallet.target() == id else Lang.t("Nhắm cây này")
+			if Wallet.target() == id:
+				_story.text += " " + Lang.t("Sau mỗi ván sẽ thấy còn thiếu bao nhiêu.")
+	elif id in Wallet.PACK:
+		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
+		_story.text = Lang.t("Có trong gói Mở khóa tất cả.")
+		_do.text = Lang.t("Chưa mở bán")
+		_do.disabled = true
 	else:
 		var cup: String = Lang.t(Cup.CUPS[Cup.giving("cue", id)]["name"])
-		_about.text = shaft + ". " + Lang.t("Phần thưởng của %s.") % cup
+		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
+		_story.text = Lang.t("Phần thưởng của %s.") % cup
 		_do.text = (Lang.t("Tới %s") if with_cups else Lang.t("Thắng %s để nhận")) % cup
-	_do.disabled = used if own else not with_cups
+		_do.disabled = not with_cups
 	for other: String in _cards:
 		var b: Button = _cards[other]
 		for st in ["normal", "hover"]:
@@ -170,6 +198,18 @@ func _look(id: String) -> void:
 
 
 func _act() -> void:
+	var cost := Wallet.price("cue", _seen)
+	if not CueParts.owned(_seen) and cost > 0:
+		if Wallet.coins() < cost:
+			Wallet.aim_for("" if Wallet.target() == _seen else _seen)
+		elif not _sure:
+			_sure = true
+			_do.text = Lang.t("Bấm lần nữa để mua")
+			return
+		else:
+			Wallet.buy("cue", _seen)
+		_look(_seen)
+		return
 	if not CueParts.owned(_seen):
 		to_cups.emit()
 		return
@@ -191,9 +231,16 @@ func _draw_card(b: Button, id: String) -> void:
 	var at := Vector2(b.size.x - 20.0, 22.0)
 	if id == CueParts.chosen():        # a tick
 		b.draw_polyline(PackedVector2Array([at + Vector2(-8, 0), at + Vector2(-2.5, 6), at + Vector2(8, -6)]), UiKit.GOLD, 3.5, true)
-	elif not own:                      # a padlock
+	elif id == Wallet.target():        # what one aims at
+		b.draw_arc(at, 7.0, 0, TAU, 24, UiKit.GOLD, 2.2, true)
+		b.draw_circle(at, 2.8, UiKit.GOLD, true, -1.0, true)
+	elif not own and Wallet.price("cue", id) == 0:       # a padlock
 		b.draw_arc(at + Vector2(0, -3), 4.5, PI, TAU, 12, UiKit.DIM, 2.2, true)
 		b.draw_style_box(UiKit.box(UiKit.DIM, 2), Rect2(at + Vector2(-7, -3), Vector2(14, 11)))
+	if not own and Wallet.price("cue", id) > 0:
+		PurseView.price(b, b.size.x - 20.0, 97.0, Wallet.price("cue", id), 17)
+	for i in CueLog.bands(id) if own else 0:             # gold bands
+		b.draw_colored_polygon(Slant.shape(Rect2(b.size.x - 27.0 - i * 9.0, 83, 5, 16)), UiKit.GOLD)
 
 
 # ---- the one being looked at ----------------------------------------------------

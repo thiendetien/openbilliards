@@ -97,6 +97,25 @@ func home() -> void:
 	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
 	drill.fact = Lang.t("%d / %d bài tập") % [done, Practice.DRILLS.size()]
 	two.add_child(drill.arrive(0.20))
+	var three := UiKit.hbox(16)
+	rows.add_child(three)
+	for g in Goals.open():
+		three.add_child(PurseView.Goal.new(g, goals))
+
+
+## The three goals, each to be changed for another.
+func goals() -> void:
+	in_match = false
+	var v := _slope(_page("Mục tiêu", home), 16)
+	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.DIM))
+	var list := Goals.open()
+	for i in list.size():
+		var row := UiKit.hbox(16)
+		v.add_child(row)
+		row.add_child(PurseView.Goal.new(list[i], Callable(), true))
+		row.add_child(UiKit.button("Đổi", func():
+			Goals.swap(i)
+			goals(), 150, 96))
 
 
 ## How long a game is, as it is set.
@@ -251,7 +270,20 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	pick.picked.connect(func(i):
 		pick_out.call(i)
 		cloth_picked.emit(i))
-	pick.refused.connect(func(i): cloth.text = Lang.t("%s: thắng %s để mở") % [Lang.t(ClothPicker.COLORS[i][1]), Lang.t(Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"])])
+	var asked := [-1]                    # the one that a second press buys
+	pick.refused.connect(func(i):
+		var id: String = ClothPicker.COLORS[i][0]
+		var name_ := Lang.t(ClothPicker.COLORS[i][1])
+		var cost := Wallet.price("cloth", id)
+		if cost == 0:
+			cloth.text = Lang.t("%s: thắng %s để mở") % [name_, Lang.t(Cup.CUPS[Cup.giving("cloth", id)]["name"])]
+		elif Wallet.coins() < cost:
+			cloth.text = Lang.t("%s: %d xu, bạn có %s") % [name_, cost, Wallet.number(Wallet.coins())]
+		elif asked[0] != i:
+			asked[0] = i
+			cloth.text = Lang.t("%s: %d xu, bấm lần nữa để mua") % [name_, cost]
+		elif Wallet.buy("cloth", id):
+			pick.picked.emit(i))
 	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
 	go.custom_minimum_size = Vector2(270, 60)
 	go.size_flags_horizontal = Control.SIZE_FILL
@@ -858,6 +890,8 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_theme_constant_override("line_spacing", 0)
 	head.add_child(l)
+	if tab != "" or title in ["Cửa hàng cơ", "Mục tiêu"]:
+		head.add_child(PurseView.Chip.new())
 	if tab == "":
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))

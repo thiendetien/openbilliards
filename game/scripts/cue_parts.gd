@@ -64,7 +64,7 @@ static func picture(part: String, id: String) -> String:
 
 
 static func owned(id: String) -> bool:
-	return Cup.owned("cue", id)
+	return Wallet.owned("cue", id)
 
 
 ## The one in use. Somebody who had put one together from parts gets the cue most of it came from.

@@ -75,6 +75,7 @@ var editor: LayoutEditor
 var replay: Replay
 var in_cup := false   # this match belongs to the cup under way (cup.gd)
 var stats: Stats   # null when the match does not count
+var earnings := Earnings.new()
 var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
 var _shot_theta := 0.0
 var replay_btn: IconButton
@@ -2047,6 +2048,7 @@ func _play(cfg: Dictionary) -> void:
 	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
+	earnings = Earnings.new()
 	if not _films():
 		_start_rack()
 		return
@@ -2289,6 +2291,7 @@ func _start_rack() -> void:
 	helped = false
 	if stats:
 		stats.start_rack()
+	earnings.start_rack()
 	_fresh_rack()
 	ui.board.show_flow(flow)
 	if flow.solo:
@@ -2399,10 +2402,13 @@ func _settle() -> void:
 	var r := flow.settle()
 	if stats:
 		stats.shot(mine, breaking, push, r)
+		earnings.shot(stats, mine, breaking, r, flow.ai[1])
 		if flow.match_winner() >= 0:
 			stats.match_over(flow.match_winner() == 0, flow.ai[1])
+			earnings.match_over(flow.match_winner() == 0, flow.ai[1], in_cup)
 	if in_cup and flow.match_winner() >= 0:
-		Cup.report(flow.score[0], flow.score[1])
+		if Cup.report(flow.score[0], flow.score[1]):
+			earnings.title(Cup.current()["cup"])
 	if "bad-break" in r["fouls"]:   # all over again
 		_fresh_rack()
 	_return_cue_ball()
@@ -2526,7 +2532,9 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 	var again := [Lang.t("Xem cú cuối"), func(): replay.open(_rack_over.bind(r, true))]
 	if online.playing():
 		var done := flow.match_winner() >= 0
-		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]])
+		if not seen:
+			earnings.net_rack((champion if done else int(r["winner"])) == 0, done)
+		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]], PurseView.earned(earnings))
 		return
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()
@@ -2538,11 +2546,11 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 			title = Lang.t("Vô địch %s") % cup
 			if Cup.wins(run["cup"]) == 1:
 				line += Lang.t("\nPhần thưởng: %s. Cơ lấy ở Cửa hàng%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
-		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again])
+		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again], PurseView.earned(earnings))
 	elif flow.match_winner() >= 0:
-		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]])
+		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings))
 	else:
-		ui.ask(Lang.t("%s thắng ván") % w, line, [[Lang.t("Ván tiếp theo"), _start_rack], again, [Lang.t("Về menu"), go_home]])
+		ui.ask(Lang.t("%s thắng ván") % w, line, [[Lang.t("Ván tiếp theo"), _start_rack], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings))
 
 
 func _to_bracket() -> void:
