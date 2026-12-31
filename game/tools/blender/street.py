@@ -21,7 +21,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hall_kit
 from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, export, look, material, only, paints, scene, unfold
-from motorbike import Bike, helmet
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "street"))
 ART = os.path.join(OUT, "art.webp")
@@ -351,10 +350,17 @@ def wires():
 
 
 def bikes():
+    """Two scooters (scooter.py), leaning on their stands."""
+    d = np.load(os.path.join(HERE, "models", "scooter.npz"))
     b = Build("bikes")
-    Bike(b, 1.75, Y + 0.95, -0.02, math.radians(158), "wine")
-    helmet(Bike(b, -2.15, Y + 1.05, -0.02, math.radians(20), "teal"), "cream")
-    return b.done()
+    for x, y, turn, paint in ((1.75, Y + 0.98, 158, "wine"), (-2.10, Y + 1.05, 20, "cream")):
+        r = Matrix.Rotation(math.radians(turn), 3, "Z")
+        v = [r @ V(p) + V((x, y, -0.02)) for p in d["v"].tolist()]
+        for f, k in zip(d["f"].tolist(), d["k"]):
+            b.face([v[i] for i in f], paint if k == 0 else str(d["names"][k]), smooth=True)
+    ob = b.done()
+    ob.data.set_sharp_from_angle(angle=math.radians(42))
+    return ob
 
 
 def light(kind, at, watts, color, size=0.1, size_y=None, to=None):
