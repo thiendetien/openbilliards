@@ -73,6 +73,7 @@ vec3 mirrored(vec3 w, vec3 r, vec3 c0, float spread) {
 	vec2 far = (sign(r.xz) * hall_half - w.xz) / (abs(r.xz) + 1e-5) * sign(r.xz);
 	vec3 there = w + r * min(far.x, far.y);
 	vec3 around = textureLod(hall, there, log2(max(spread * 163.0, 1.0))).rgb;
+	around *= 1.0 - 0.9 * smoothstep(0.50, 0.68, normalize(there).y);      // the lamps up there are drawn by fragment()
 	return mix(cloth * 0.5, around, smoothstep(0.04 - px, 0.04 + px, y));
 }
 
@@ -85,9 +86,10 @@ void fragment() {
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 
 	// The lamp above leaves the belly dark but for what the cloth throws back: that makes it round.
-	float lit = smoothstep(-0.55, 0.52, n.y);
+	float lit = smoothstep(-0.52, 0.62, n.y);
 	vec3 cloth = 1.0 - exp(-6.0 * cloth_tint);
-	vec3 col = base * (vec3(0.025) + 0.42 * cloth * (0.5 - 0.5 * n.y) + 1.02 * lit);
+	vec3 col = base * (vec3(0.012) + 0.95 * cloth * cloth * (0.5 - 0.5 * n.y) + 1.02 * lit);
+	col = max(mix(vec3(dot(col, vec3(0.3, 0.5, 0.2))), col, 1.10), vec3(0.0));      // lacquer deepens a colour
 	// no light gets in where it touches the cloth or a neighbour
 	col *= mix(0.12, 1.0, smoothstep(-1.0, -0.4, n.y + max(c0.y - radius, 0.0) * 40.0));
 	for (int i = 0; i < count; i++) {
@@ -100,7 +102,7 @@ void fragment() {
 
 	// clear polished coat
 	vec3 r = reflect(-v, n);
-	float fres = (0.07 + 0.55 * pow(1.0 - ndv, 3.5));
+	float fres = (0.045 + 0.60 * pow(1.0 - ndv, 5.0));
 	vec3 turn = fwidth(r);
 	col = col * (1.0 - fres) + mirrored(w, r, c0, max(turn.x, max(turn.y, turn.z))) * fres;
 	if (r.y > 0.05) {
@@ -108,7 +110,13 @@ void fragment() {
 		vec2 hit = w.xz + r.xz * (lamp_y - w.y) / r.y;
 		vec2 a = vec2(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
 		float pane = 0.02 - (0.215 - abs(fract(hit.y / 0.43) - 0.5) * 0.43);
-		float bar = max(max(a.x, a.y), pane);
+		float bar = max(a.x, a.y);
+		float grid = 0.0;
+		if (!ring_lamp && !shades) {
+			float thin = max(fwidth(hit.y), 0.004);
+			float mid = abs(abs(hit.x) - 0.40) - 0.008;      // and a bar along the middle
+			grid = 0.30 * max(smoothstep(-thin, thin, pane), 1.0 - smoothstep(-thin, thin, mid));
+		}
 		if (ring_lamp) {
 			vec2 q = abs(hit) - vec2(0.45, 0.89);
 			a = vec2(abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06) - 0.05);
@@ -120,7 +128,7 @@ void fragment() {
 			bar = a.x;
 		}
 		float soft = clamp(fwidth(max(a.x, a.y)), 0.006, 0.3);
-		col = mix(col, vec3(1.0), lamps * 0.93 * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, vec3(1.0, 0.985, 0.96), lamps * 0.80 * (1.0 - grid) * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.05) * exp(-max(max(a.x, a.y), 0.0) * 6.0);   // haze round them
 		// and the little spots under the ceiling of the halls with a frame (arena_room.gd, theatre.gd)
 		vec2 up = w.xz + r.xz * (4.5 - w.y) / r.y;
