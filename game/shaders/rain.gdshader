@@ -6,7 +6,7 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled, blend_add, depth_draw_never, cull_disabled;
 
 uniform float seed = 0.0;
-uniform float strength = 0.10;
+uniform float strength = 0.022;
 
 void fragment() {
 	float px = fwidth(UV.x);

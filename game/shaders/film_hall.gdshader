@@ -11,6 +11,7 @@ uniform sampler2D picture : filter_linear_mipmap_anisotropic, repeat_disable;   
 uniform float bright = 1.0;
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool per_vertex = false;          // light at the corners, as sqrt(light / 4), times the printed atlas; alpha: how rough
+uniform float dim = 1.0;                              // what stands behind the table keeps back
 uniform bool outside = false;             // only shown
 uniform float dado = -9.0;                // the walls are glossy paint up to here
 
@@ -46,5 +47,5 @@ void fragment() {
 			c += glint(vec3(0.0, 1.03, e) - p, WARM, 0.06, m, v, rough) * open;
 		}
 	}
-	ALBEDO = develop(c);
+	ALBEDO = develop(c * dim);
 }

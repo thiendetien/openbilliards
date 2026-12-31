@@ -85,7 +85,7 @@ void fragment() {
 			vec3 door = p + to * ((ROOM_LOW.z - p.z) / to.z);
 			clear = smoothstep(LINTEL + 0.1, LINTEL - 0.1, door.y) * smoothstep(3.3, 3.1, abs(door.x)) * past_table(normalize(to), 0.05);
 		}
-		c += glint(to, power, 0.4, n, v, rough) * clear;
+		c += glint(to, power * 0.35, 0.4, n, v, rough) * clear;
 	}
 	ALBEDO = develop(c);
 }
