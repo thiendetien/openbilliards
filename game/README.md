@@ -197,7 +197,7 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 ## Phòng đấu
 
 Có năm phòng. Phòng và màu nỉ chọn ngay ở trang tạo trận (`GameMenu._setup`), luyện tập và giải thì ở màn "Chọn bàn" (`GameMenu.choose_table`), không nằm trong
-Cài đặt; thử nhanh bằng `--hall=studio|hanoi|emerald|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
+Cài đặt; thử nhanh bằng `--hall=studio|street|hanoi|emerald|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.
 Sửa phòng nào thì chụp lại luôn cảnh mà bi soi: `godot --path . --script res://tools/hall_mirrors.gd`
 (ra `assets/halls/around_*.webp`). Dấu dùng trên nỉ và vết tay trên thành bàn vẽ bằng `python tools/wear.py`;
@@ -234,6 +234,14 @@ cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. 
 logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet Theatre:
 `ball_skins.py <thư mục>` → `hanoi_scenes.py -- <thư mục>` (Blender) → `hanoi_art.py <thư mục>` → `hanoi.py` (Blender) → `studio_pack.py <thư mục> hanoi`.
 Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
+
+**Rainy Street** – `scripts/street.gd` + `assets/street/`: quán bida nhỏ trong nhà ống, cửa cuốn mở ra phố đang mưa. Mưa, giọt nước trên
+đường và quạt trần chuyển động bằng shader/code; nền ướt soi ảnh phòng (`around_street.webp`) nên sửa phòng xong phải chạy lại
+`hall_mirrors.gd -- street`. Đèn bàn là ba chụp tròn. Làm lại: `street_art.py` → `street.py -- bake` (Blender, có `BAKE_TMP`; `CORNERS=1`:
+chỉ nướng lại đồ nhỏ) → `studio_pack.py <thư mục> street`.
+
+**Ánh sáng tính sẵn cho bàn** – phòng có tên trong `LIT` (`main.gd`): cả bàn là một lưới `assets/table/lit_*.res` với ảnh sáng
+`light_*.webp` (đỏ: đèn, xanh lá: nỉ hắt lại, xanh dương: độ thoáng). Cách làm lại ghi ở đầu `tools/table_light.gd`.
 
 **Emerald Arena** – `scripts/emerald.gd` + `assets/emerald/`: sân truyền hình tối, thảm gân xám nâu, vành bàn có màn hình LED xanh lá và
 nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối. Tên và hình trên màn hình tự đặt, tự vẽ. Gân thảm vẽ bằng code

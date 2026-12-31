@@ -330,12 +330,14 @@ func _ready() -> void:
 
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
-const OWN_LAMP := ["studio", "hanoi", "emerald"]   # halls that bring their own lamp: two rows of panels
-const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
-const LIT := {"studio": "arch"}      # halls whose table has its light worked out (tools/table_light.gd): which bake
+const OWN_LAMP := ["studio", "hanoi", "emerald", "street"]   # halls that bring their own lamp: two rows of panels, or shades
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+# halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its wood
+const LIT := {"studio": ["arch", "arch", Vector3.ONE], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85)]}
+const SHADES := ["street"]              # halls with three round lamps over the table
 const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
 # about how far off the walls of each hall are, for what mirrors them
-const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}
+const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3), "street": Vector2(3.4, 6.5)}
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -400,7 +402,7 @@ func _load_table_model() -> Node3D:
 static func _lit_table(id: String) -> MeshInstance3D:
 	if not LIT.has(id):
 		return null
-	return TableBuilder.lit(LIT[id], BallTextures.hall(id), Vector3(HALF[id].x, 4.6, HALF[id].y), TABLE_HALF)
+	return TableBuilder.lit(LIT[id][0], LIT[id][1], BallTextures.hall(id), Vector3(HALF[id].x, 3.0 if id in SHADES else 4.6, HALF[id].y), TABLE_HALF, id in SHADES, LIT[id][2])
 
 
 ## Replace the exported flat colours with richer Godot materials, by name.
@@ -524,6 +526,7 @@ func _set_hall() -> void:
 	match id:
 		"hanoi": hall = Hanoi.new()
 		"emerald": hall = Emerald.new()
+		"street": hall = Street.new()
 		"red": hall = Theatre.new()
 		"blue": hall = ArenaRoom.new()
 		_: hall = Studio.new()
@@ -542,6 +545,7 @@ func _mirror_hall(id: String) -> void:
 		m.set_shader_parameter("hall", BallTextures.hall(id))
 		m.set_shader_parameter("hall_half", HALF[id])
 		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
+		m.set_shader_parameter("shades", id in SHADES)
 
 
 func _build_balls(tex: Texture2DArray) -> void:
@@ -2079,7 +2083,7 @@ func _play(cfg: Dictionary) -> void:
 	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", " + flow.target().to_lower()), who)
 
 
-const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "blue": 6.4}   # how far back a film may start [m]
+const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "blue": 6.4, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
 var _film_break := false       # the break of the opening film has been struck
 

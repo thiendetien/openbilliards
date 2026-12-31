@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# studio_pack.py — turns the raw bakes of studio.py, theatre.py, hanoi.py or emerald.py into the pictures the game
-# loads:  python tools/blender/studio_pack.py <folder of the .npy files> [studio|theatre|hanoi|emerald]
+# studio_pack.py — turns the raw bakes of studio.py, theatre.py, hanoi.py, emerald.py or street.py into the pictures the game
+# loads:  python tools/blender/studio_pack.py <folder of the .npy files> [studio|theatre|hanoi|emerald|street]
 import os
 import sys
 
@@ -11,7 +11,8 @@ from PIL import Image
 HALL = sys.argv[2] if len(sys.argv) > 2 else "studio"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", HALL)
 # dark pictures are stored brighter, for the sake of their detail; studio.gd and the others take it back
-for name, lift in (("floor", {"hanoi": 1.7, "emerald": 3.0}.get(HALL, 6.0)), ("stands", 3.5), ("curtains", 1.6)):
+LIFTS = {"street": (("floor", 3.4), ("room", 7.0), ("road", 9.0), ("fronts", 1.6))}
+for name, lift in LIFTS.get(HALL, (("floor", {"hanoi": 1.7, "emerald": 3.0}.get(HALL, 6.0)), ("stands", 3.5), ("curtains", 1.6))):
     if not os.path.exists(os.path.join(sys.argv[1], name + ".npy")):
         continue
     c = np.clip(np.load(os.path.join(sys.argv[1], name + ".npy")).astype(np.float32) * lift, 0, 1)

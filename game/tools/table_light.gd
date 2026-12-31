@@ -3,7 +3,7 @@
 # table_light.gd — takes the whole table to Blender to have its light worked out, and back
 # as one mesh with a second set of UVs for the light map. After a change to the table:
 #   godot --headless --path . --script res://tools/table_light.gd -- out <dir> arch
-#   blender -b --python tools/blender/table_light.py -- <dir> arch         -> assets/table/light_arch_*.webp
+#   blender -b --python tools/blender/table_light.py -- <dir> arch [shades]      -> <dir>/light_arch*.npy, then table_light_pack.py
 #   godot --headless --path . --script res://tools/table_light.gd -- in <dir> arch   -> assets/table/lit_arch.res
 extends SceneTree
 

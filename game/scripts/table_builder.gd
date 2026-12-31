@@ -106,7 +106,8 @@ const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
 ## The whole table, `model`, with its light worked out, mirroring `around`.
-static func lit(model: String, around: Cubemap, hall_half: Vector3, half: Vector2) -> MeshInstance3D:
+## `light`: which bake, by the lamp over it. `shades`: that is three round ones. `stain`: of the black wood.
+static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE) -> MeshInstance3D:
 	if _lit.is_empty():
 		for id: String in ["cloth", "lip", "cushions"] + LIT_WHAT.keys():
 			var on_top := id in ["cloth", "lip", "cushions"]
@@ -121,13 +122,16 @@ static func lit(model: String, around: Cubemap, hall_half: Vector3, half: Vector
 				m.set_shader_parameter("what", LIT_WHAT[id])
 				m.set_shader_parameter("grain", CueStick.grain())
 				m.set_shader_parameter("touch", preload("res://assets/table/touch.png"))
-			m.set_shader_parameter("light_map", load("res://assets/table/light_%s_%s.webp" % [model, "cloth" if on_top else "shell"]))
 			_lit[id] = m
 		_lit["cloth"].set_shader_parameter("chalked", half)
 		_lit["cloth"].set_shader_parameter("wear", preload("res://assets/table/wear.png"))
 		_lit["cloth"].set_shader_parameter("worn", WORN)
 		set_cloth_color(_tint)
+	for id: String in _lit:
+		_lit[id].set_shader_parameter("light_map", load("res://assets/table/light_%s_%s.webp" % [light, "shell" if LIT_WHAT.has(id) else "cloth"]))
 	for id: String in LIT_WHAT:
+		_lit[id].set_shader_parameter("shades", shades)
+		_lit[id].set_shader_parameter("stain", stain)
 		_lit[id].set_shader_parameter("hall", around)
 		_lit[id].set_shader_parameter("hall_half", hall_half)
 	var mi := MeshInstance3D.new()

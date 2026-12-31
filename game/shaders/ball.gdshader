@@ -21,6 +21,7 @@ uniform int paint[16];                          // and its layer in `paints`
 uniform samplerCube hall : source_color, filter_linear_mipmap;   // from the middle of the bed (tools/hall_mirrors.gd)
 uniform vec2 hall_half = vec2(4.7, 5.5);        // about how far off its walls are
 uniform float lamps = 1.0;                       // how bright the lamps show on it (0: the app's icon)
+uniform bool shades = false;                    // three round lamps
 uniform bool ring_lamp = false;                 // ArenaLamp's frame, or the studio's two rows of panels
 
 #include "tonemap.gdshaderinc"
@@ -113,6 +114,11 @@ void fragment() {
 			a = vec2(abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06) - 0.05);
 			bar = a.x;
 		}
+		if (shades) {
+			hit.y -= 0.8 * clamp(round(hit.y / 0.8), -1.0, 1.0);
+			a = vec2(length(hit) - 0.19);
+			bar = a.x;
+		}
 		float soft = clamp(fwidth(max(a.x, a.y)), 0.006, 0.3);
 		col = mix(col, vec3(1.0), lamps * 0.93 * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.05) * exp(-max(max(a.x, a.y), 0.0) * 6.0);   // haze round them
@@ -122,7 +128,7 @@ void fragment() {
 		float spot = length(cell);
 		float px = max(fwidth(up.x) + fwidth(up.y), 0.01);
 		float inside = step(3.0, abs(up.x)) * step(abs(up.x), 5.2) * step(abs(up.y), 5.2);
-		col += lamps * vec3(0.9) * inside * (1.0 - smoothstep(0.05, 0.05 + px, spot)) * min(0.25 / px, 1.0);
+		col += (shades ? 0.0 : lamps) * vec3(0.9) * inside * (1.0 - smoothstep(0.05, 0.05 + px, spot)) * min(0.25 / px, 1.0);
 	}
 
 	// down a pocket the light only comes from above, through a hole that gets smaller: what

@@ -24,6 +24,8 @@ uniform sampler2D touch : repeat_enable, filter_linear_mipmap_anisotropic;   // 
 uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished strip, 3 lacquered body, 4 foot, 5 black wood, 6 chrome
 uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
+uniform bool shades = false;              // three round lamps instead of the two rows of panels
+uniform vec3 stain = vec3(1.0);           // what the black wood is stained with
 
 varying vec3 at;
 varying vec3 up_n;
@@ -91,7 +93,7 @@ void fragment() {
 	} else if (what == 5) {
 		float pores = texture(grain, vec2(p.x * 22.0, p.y * 1.6)).r;
 		float figure = texture(grain, vec2(p.x * 6.0, p.y * 0.5)).r;
-		base = vec3(0.0085, 0.0092, 0.0112) * (0.80 + 0.45 * figure + 0.15 * pores);
+		base = stain * vec3(0.0085, 0.0092, 0.0112) * (0.80 + 0.45 * figure + 0.15 * pores);
 		mirror = 0.040 * (0.85 + 0.3 * pores);
 		blur = 0.10;
 	} else if (what == 6) {
@@ -167,6 +169,10 @@ void fragment() {
 	if (r.y > 0.05) {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
 		float bar = max(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
+		if (shades) {
+			hit.y -= 0.8 * clamp(round(hit.y / 0.8), -1.0, 1.0);
+			bar = length(hit) - 0.17;
+		}
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);

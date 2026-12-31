@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/street_wet.gdshader" id="1_p1le6"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_p1le6")
+shader_parameter/road = null
+shader_parameter/gain = null

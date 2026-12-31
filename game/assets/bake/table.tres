@@ -11,3 +11,5 @@ shader_parameter/cue_butt = null
 shader_parameter/what = null
 shader_parameter/bed_half = null
 shader_parameter/lamp_y = null
+shader_parameter/shades = null
+shader_parameter/stain = null

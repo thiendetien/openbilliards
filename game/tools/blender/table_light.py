@@ -18,7 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from hall_kit import MAT, Build, material, only, scene
 
-DIR, MODEL = sys.argv[sys.argv.index("--") + 1:][:2]
+DIR, MODEL, *LAMPS = sys.argv[sys.argv.index("--") + 1:]
+LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades
+BAKE = MODEL if LAMPS == "panels" else "%s_%s" % (MODEL, LAMPS)
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "table"))
 K = float(os.environ.get("BAKE_K", "1"))
 BED = 0.72                         # the cloth is at 0 here, the floor this far down
@@ -33,6 +35,8 @@ MAT.update({
     "dark": material("dark", (0.03,) * 3),
     "wall": material("wall", (0.05,) * 3),
     "panel": material("panel", (1.0,) * 3, emit=3.6),
+    "bulb": material("bulb", (1.0,) * 3, emit=30.0),
+    "white": material("white", (0.45,) * 3),
 })
 for n in GROUPS["shell"]:
     MAT[n] = material(n, (PAINT.get(n, 0.025),) * 3)
@@ -42,12 +46,18 @@ def surroundings():
     b = Build("around")
     b.face([(-9, -9, -BED), (9, -9, -BED), (9, 9, -BED), (-9, 9, -BED)], "floor")
     for s in (-1, 1):
-        if MODEL == "arch":        # two rows of panels, as in studio.py
+        if LAMPS == "panels":        # two rows of panels, as in studio.py
             b.box((s * 0.545, 0, LAMP + 0.05), (0.60, 2.96, 0.09), "dark")
             for i in range(4):
                 x, y = s * 0.545, -1.065 + i * 0.71
                 b.face([(x - 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y - 0.345, LAMP - 0.004), (x - 0.275, y - 0.345, LAMP - 0.004)], "panel")
         b.face([(s * 5.0, -5.8 * s, -BED), (s * 5.0, 5.8 * s, -BED), (s * 5.0, 5.8 * s, 0.25), (s * 5.0, -5.8 * s, 0.25)], "wall")
+    if LAMPS == "shades":          # three round ones, as in street.py
+        for y in (-0.8, 0.0, 0.8):
+            z = 1.08
+            for r0, r1, z0, z1 in ((0.23, 0.155, 0.0, 0.10), (0.155, 0.045, 0.10, 0.165)):
+                b.tube((0, y, z + z0), (0, y, z + z1), r0, "white", 28, r2=r1)
+            b.face([(math.cos(-math.tau * i / 24) * 0.148, y + math.sin(-math.tau * i / 24) * 0.148, z + 0.055) for i in range(24)], "bulb")
     b.done()
 
 
@@ -147,6 +157,13 @@ scene.cycles.sample_clamp_indirect = 0
 
 obs = {g: load(g) for g in GROUPS}
 for group, (ob, src) in obs.items():
+    known = os.path.join(DIR, GROUPS[group][0] + "_uv.bin")
+    if os.path.exists(known):      # another lamp over the same table: lit_*.res holds these UVs
+        had = {n: np.fromfile(os.path.join(DIR, n + "_uv.bin"), dtype=np.float32).reshape(-1, 3, 2) for n in GROUPS[group]}
+        uv = np.array([[had[n][t, o] for o in order] for n, t, order in src], dtype=np.float32)
+        uv[..., 1] = 1 - uv[..., 1]
+        ob.data.uv_layers[0].data.foreach_set("uv", uv.ravel())
+        continue
     unwrap(ob, group)
     uv = np.empty(len(ob.data.loops) * 2, dtype=np.float32)
     ob.data.uv_layers[0].data.foreach_get("uv", uv)
@@ -168,5 +185,5 @@ for group, (ob, src) in obs.items():
     slope = ((px * (s - s.mean())).sum(-1)) / ((s - s.mean()) ** 2).sum()
     lamp = np.maximum(px.mean(-1) - slope * s.mean(), 0)
     ao = bake(ob, size, int(400 * K), "AO")[..., 0]
-    np.save(os.path.join(DIR, "light_%s_%s.npy" % (MODEL, group)), np.stack([lamp, np.maximum(slope, 0), ao], -1))
+    np.save(os.path.join(DIR, "light_%s_%s.npy" % (BAKE, group)), np.stack([lamp, np.maximum(slope, 0), ao], -1))
     print("baked", group, "lamp p50 p99 max", np.percentile(lamp, (50, 99, 100)).round(3), "cloth", np.percentile(slope, (50, 99, 100)).round(3))

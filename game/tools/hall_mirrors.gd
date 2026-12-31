@@ -22,9 +22,8 @@ func _init() -> void:
 	for id: String in wanted():
 		enter(id)
 		model.visible = false
-		if hall is Studio:
-			for n: Node3D in hall._rig:
-				n.visible = false
+		if hall is Hall:
+			hall.seen_from(2.0)        # without a lamp that hangs low
 		var strip := Image.create(SIZE * 6, SIZE, false, Image.FORMAT_RGB8)
 		for i in 6:
 			cam.look_at_from_position(Vector3(0, 0.05, 0), Vector3(0, 0.05, 0) + FACES[i][0], FACES[i][1])
