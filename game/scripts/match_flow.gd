@@ -54,7 +54,7 @@ var nine := 3               # den: what the 9 is worth
 var strict := false         # den: the 9 on a foul loses the rack
 var done := false           # this rack is over
 var race := 5               # racks to win; den: points
-var names := ["Người chơi 1", "Người chơi 2"]
+var names := [Lang.t("Người chơi 1"), Lang.t("Người chơi 2")]
 var ai := [0, 0]            # per seat: 0 a person, 1..5 the computer at that level
 var score := [0, 0]
 var breaker := 0            # seat 0 / 1; the break alternates
@@ -93,8 +93,8 @@ func record_key() -> String:
 ## How far it goes, in words.
 func target() -> String:
 	if game == "den":
-		return "Đánh đền tới %d điểm" % race
-	return ("" if game == "nine" else GAMES[game]["name"] + ", ") + ("Đua %d ván" if game == "nine" else "đua %d ván") % race
+		return Lang.t("Đánh đền tới %d điểm") % race
+	return ("" if game == "nine" else Lang.t(GAMES[game]["name"]) + ", ") + (Lang.t("Đua %d ván") if game == "nine" else Lang.t("đua %d ván")) % race
 
 
 func balls() -> int:
@@ -165,7 +165,7 @@ func new_groups() -> String:
 	if _groups_told or group_of(0) == "":
 		return ""
 	_groups_told = true
-	return ", ".join(range(2).map(func(s): return "%s: bi %s" % [names[s], "trơn" if group_of(s) == "solids" else "sọc"]))
+	return ", ".join(range(2).map(func(s): return "%s: %s" % [names[s], Lang.t("bi trơn") if group_of(s) == "solids" else Lang.t("bi sọc")]))
 
 
 ## 8-ball: the balls of whoever shoots that are still up. While it is open, all but the 8.

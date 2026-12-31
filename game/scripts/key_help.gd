@@ -16,12 +16,14 @@ const KEYS := [
 		["[  ]", "độ nhạy lực"],
 		["B", "đặt lại bi cái"],
 		["P", "gọi đẩy bi sau cú phá"],
+		["Đặt bi cái", "giữ chuột phải và rê: xoay góc nhìn"],
+		["Esc", "tạm dừng"],
+		["H", "đóng bảng này"],
 	]],
 	["Nhìn và luyện tập", [
 		["Tab", "toàn bàn. Giữ: nhìn thẳng từ trên xuống"],
 		["V", "giữ và rê: nhìn quanh"],
 		["Bi đang chạy", "rê ngang: nhìn quanh, dọc: nâng hạ góc nhìn"],
-		["Đặt bi cái", "giữ chuột phải và rê: xoay góc nhìn"],
 		["Lăn chuột", "phóng to, thu nhỏ"],
 		["Phím cách", "bi đang chạy: tua tới lúc dừng"],
 		["X", "xem lại cú vừa rồi"],
@@ -32,8 +34,6 @@ const KEYS := [
 		["D", "điểm chết trên bi (luyện tập)"],
 		["N", "điểm chết, laser: đổi lỗ"],
 		["G", "tia laser cắt bi về lỗ (luyện tập)"],
-		["Esc", "tạm dừng"],
-		["H", "đóng bảng này"],
 	]],
 ]
 const NOTES := [

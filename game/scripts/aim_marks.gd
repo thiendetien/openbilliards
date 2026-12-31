@@ -82,14 +82,14 @@ func flip(what: String) -> void:
 		return
 	GameSettings.write("practice/" + what, not GameSettings.read("practice/" + what))
 	refresh()
-	var title: String = {"spot": "Điểm chết", "laser": "Tia laser"}[what]
+	var title: String = {"spot": Lang.t("Điểm chết"), "laser": Lang.t("Tia laser")}[what]
 	if spot_on if what == "spot" else laser_on:
 		if main._racked:
-			main._flash("%s: bật. %s" % [title, why()], 5.0)
+			main._flash(Lang.t("%s: bật. %s") % [title, why()], 5.0)
 		else:
-			main._flash("%s: bật. %s để đổi lỗ" % [title, "Chạm vào lỗ" if main.touch_ui else "Bấm N"], 4.0)
+			main._flash(Lang.t("%s: bật. %s để đổi lỗ") % [title, Lang.t("Chạm vào lỗ") if main.touch_ui else Lang.t("Bấm N")], 4.0)
 	else:
-		main._flash(title + ": tắt")
+		main._flash(title + Lang.t(": tắt"))
 
 
 func refresh() -> void:
@@ -102,15 +102,15 @@ func why() -> String:
 	if not (allowed() and (spot_on or laser_on)) or main.state != main.State.AIM:
 		return ""
 	if not main.sim.has_method("dead_spot"):     # scripts of today with a kernel of yesterday
-		return "Lõi game là bản cũ: chạy lại build-native.sh rồi xuất lại"
+		return Lang.t("Lõi game là bản cũ: chạy lại build-native.sh rồi xuất lại")
 	if main._racked:
-		return "Phá bi hoặc tự xếp bi đã, bi tản ra mới có điểm chết"
+		return Lang.t("Phá bi hoặc tự xếp bi đã, bi tản ra mới có điểm chết")
 	if _ball < 0:
-		return "Chĩa cơ về phía một viên bi"
+		return Lang.t("Chĩa cơ về phía một viên bi")
 	if _known and _found.is_empty():
-		return "Bi %d cắt quá mỏng, không vào lỗ%s được" % [main.ball_ids[_ball], " đó" if _pocket >= 0 else " nào"]
+		return Lang.t("Bi %d cắt quá mỏng, không vào lỗ%s được") % [main.ball_ids[_ball], Lang.t(" đó") if _pocket >= 0 else Lang.t(" nào")]
 	if _known and _found.size() > 3 and _found[3] > 0.0:
-		return "Màu vàng: có bi khác cản đường của bi %d" % main.ball_ids[_ball]
+		return Lang.t("Màu vàng: có bi khác cản đường của bi %d") % main.ball_ids[_ball]
 	return ""
 
 
@@ -136,7 +136,7 @@ func next_pocket() -> void:
 	if (spot_on or laser_on) and allowed():
 		_pocket = _pocket + 1 if _pocket < _pockets.size() - 1 else -1
 		if _pocket < 0:
-			main._flash("Lỗ dễ nhất")
+			main._flash(Lang.t("Lỗ dễ nhất"))
 
 
 func _mouth(k: int) -> Vector3:

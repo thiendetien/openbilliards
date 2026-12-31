@@ -32,7 +32,7 @@ func toggle() -> void:
 		return
 	elif not flow.called.is_empty():
 		flow.called = {}
-		main.ui.announce("Bỏ gọi lỗ")
+		main.ui.announce(Lang.t("Bỏ gọi lỗ"))
 	else:
 		_ball = flow.on_ball() if flow.on_ball() > 0 else 8
 		_pockets = JSON.parse_string(main.sim.table_json())["pockets"]
@@ -51,7 +51,7 @@ func close() -> void:
 
 
 func hint() -> String:
-	return "Chạm bi, rồi chạm lỗ định đánh vào" if main.flow.game == "ten" else "Chạm lỗ định đánh bi 8 vào"
+	return Lang.t("Chạm bi, rồi chạm lỗ định đánh vào") if main.flow.game == "ten" else Lang.t("Chạm lỗ định đánh bi 8 vào")
 
 
 func _process(_delta: float) -> void:
@@ -103,7 +103,7 @@ func _gui_input(ev: InputEvent) -> void:
 			ball = id
 	if pocket >= 0:
 		main.flow.called = {"ball": _ball, "pocket": pocket}
-		main.ui.announce("Gọi bi %d" % _ball, "Vào đúng lỗ vừa chọn mới tính")
+		main.ui.announce(Lang.t("Gọi bi %d") % _ball, Lang.t("Vào đúng lỗ vừa chọn mới tính"))
 		close()
 	elif ball > 0:
 		_ball = ball

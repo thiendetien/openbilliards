@@ -1,0 +1,28 @@
+Privacy policy
+Updated: 29 December 2026
+
+In short: Bida Sim needs no account and stores none of your personal data. The game is played entirely on your device and only uses the network when you choose to play a friend online.
+
+1. What the game stores
+The player name you choose, settings, match statistics, drill records and cup progress. All of it stays on your device. Except for what section 2 describes, we do not receive it and cannot see it. If you back up your device, Apple's backup may contain it.
+
+2. When you play a friend online
+Your device sends the name you chose, the look of your cue and your shots through a relay server to the device of the other person in the room. The server only passes them on and does not keep the content of the match. The room code and the key for rejoining the room are deleted about two minutes after both players have left. The server runs on Cloudflare, which processes IP addresses to make the connection under its own policy. The other person in the room sees the name you chose, so do not use anything you would not want them to know. If you do not open this part, the game sends nothing.
+
+3. What the game does not do
+No advertising, no tracking across other apps, no third-party analytics. It does not ask for your location, contacts, camera, microphone or photos.
+
+4. Apple's part
+When you download the game from the App Store or TestFlight, Apple processes data under its own policy. If you allow it on your device, Apple may send us crash reports and usage figures. In TestFlight, feedback you send includes the information TestFlight shows you.
+
+5. Deleting your data
+Open Statistics and choose Clear statistics to delete your match figures. Deleting the game from your device deletes everything it has stored there.
+
+6. Children
+The game stores no personal data about anyone, children included. Children should ask an adult before playing online.
+
+7. When this policy changes
+If the game later gains features that need data, such as accounts or rankings, we will update this page and ask for your consent again before you play on.
+
+8. Contact
+Send questions through App Support on the game's App Store page.

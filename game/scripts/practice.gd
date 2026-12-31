@@ -46,6 +46,11 @@ var _name: Label
 var _facts: Array[Label] = []   # try, points, record
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _panel and _panel.visible:
+		_show_score()
+
+
 func _init(p_main: Node3D) -> void:
 	main = p_main
 
@@ -232,44 +237,44 @@ func judge(first: int) -> void:
 	main._apply_samples(s)
 	if drill["run"] == "":
 		if scratch:
-			_end_try(0, "Bi cái rơi lỗ")
+			_end_try(0, Lang.t("Bi cái rơi lỗ"))
 		elif potted == 0:
-			_end_try(0, "Trượt")
+			_end_try(0, Lang.t("Trượt"))
 		elif not _zone.is_empty() and Vector2(s[0], s[1]).distance_to(_zone["at"]) > _zone["r"]:
-			_end_try(0, "Vào lỗ, nhưng bi cái ngoài vòng")
+			_end_try(0, Lang.t("Vào lỗ, nhưng bi cái ngoài vòng"))
 		else:
-			_end_try(1, "Được!")
+			_end_try(1, Lang.t("Được!"))
 		return
 	if _breaking:
 		_breaking = false
 		if not left.has(9) and not scratch:
-			_end_try(1, "Bi 9 vào ngay cú phá!")
+			_end_try(1, Lang.t("Bi 9 vào ngay cú phá!"))
 			return
 		main._return_cue_ball()
 		main._apply_samples(main.sim.rest_samples())
-		main.ui.announce("Đặt bi cái chỗ nào cũng được", "Ăn lần lượt từ bi %d" % _up()[0])
+		main.ui.announce(Lang.t("Đặt bi cái chỗ nào cũng được"), Lang.t("Ăn lần lượt từ bi %d") % _up()[0])
 		_go(main.Hand.ANYWHERE)
 		return
 	var ghost: bool = drill["run"] == "ghost"
 	var why := ""
 	if scratch:
-		why = "Bi cái rơi lỗ"
+		why = Lang.t("Bi cái rơi lỗ")
 	elif drill["run"] != "any" and first != before[0]:
-		why = "Phải chạm bi %d trước" % before[0]
+		why = Lang.t("Phải chạm bi %d trước") % before[0]
 	elif potted == 0:
-		why = "Trượt"
+		why = Lang.t("Trượt")
 	if why != "":
-		_end_try(0, why + (", bóng ma thắng ván" if ghost else ""))
+		_end_try(0, why + (Lang.t(", bóng ma thắng ván") if ghost else ""))
 		return
 	if ghost:
 		if left.is_empty() or not left.has(9):
-			_end_try(1, "Thắng ván!")
+			_end_try(1, Lang.t("Thắng ván!"))
 			return
 	else:
 		points += potted
 		_show_score()
 		if left.is_empty():
-			_end_try(0, "Dọn sạch!")
+			_end_try(0, Lang.t("Dọn sạch!"))
 			return
 	_go(main.Hand.NONE)
 
@@ -294,20 +299,20 @@ func _end_try(gain: int, text: String) -> void:
 	var record: bool = points > old and not main.helped
 	if record:
 		GameSettings.write("drill/" + id, points)
-	main.ui.ask("%s: %d / %d" % [drill["name"], points, top_score(drill)],
-		"Kỷ lục mới!" if record else NO_RECORD if main.helped else "Kỷ lục: %d" % old, [
-		["Làm lại", start.bind(id)],
-		["Bài khác", main.pick_drill],
-		["Về menu", main.go_home],
+	main.ui.ask("%s: %d / %d" % [Lang.t(drill["name"]), points, top_score(drill)],
+		Lang.t("Kỷ lục mới!") if record else Lang.t(NO_RECORD) if main.helped else Lang.t("Kỷ lục: %d") % old, [
+		[Lang.t("Làm lại"), start.bind(id)],
+		[Lang.t("Bài khác"), main.pick_drill],
+		[Lang.t("Về menu"), main.go_home],
 	])
 
 
 func _show_score() -> void:
 	_panel.visible = true
 	_name.text = drill["name"]
-	_facts[0].text = "Lượt %d/%d" % [mini(attempt + 1, drill["tries"]), drill["tries"]]
-	_facts[1].text = "%d điểm" % points
-	_facts[2].text = "Kỷ lục %d" % best(drill["id"])
+	_facts[0].text = Lang.t("Lượt %d/%d") % [mini(attempt + 1, drill["tries"]), drill["tries"]]
+	_facts[1].text = Lang.t("%d điểm") % points
+	_facts[2].text = Lang.t("Kỷ lục %d") % best(drill["id"])
 	_panel.reset_size()
 
 

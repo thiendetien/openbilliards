@@ -227,6 +227,7 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("device"):
 		_pretend(args["device"])
+	Lang.apply(args.get("lang", ""))
 	if OS.has_feature("mobile"):
 		UiKit.fit_phone(get_window(), DisplayServer.screen_get_size())
 	elif GameSettings.pretend != "":
@@ -299,12 +300,12 @@ func _ready() -> void:
 			if args.has("edit"):
 				_toggle_edit()
 		"hotseat":
-			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
+			_play({"mode": "hotseat", "race": 5, "names": [Lang.t("Người chơi 1"), Lang.t("Người chơi 2")]})
 		"solo":
 			_play({"mode": "solo", "game": args.get("game", "nine")})
 		"ai":   # debug: --ai=1..5 plays itself from both seats with --both
 			var lv := int(args.get("ai", "3"))
-			_play({"mode": "ai", "race": 5, "names": ["Người chơi 1", "Máy"], "ai": [lv if args.has("both") else 0, lv]})
+			_play({"mode": "ai", "race": 5, "names": [Lang.t("Người chơi 1"), Lang.t("Máy")], "ai": [lv if args.has("both") else 0, lv]})
 		_:   # debug: --mode=home|setup|settings|pause shows that screen
 			go_home()
 			menu._tab = args.get("tab", "play")
@@ -806,7 +807,7 @@ func _set_cloth(index: int) -> void:
 	cloth_index = index
 	TableBuilder.set_cloth_color(ClothPicker.COLORS[index][2])
 	ClothPicker.save_choice(index)
-	_flash("Màu nỉ: " + ClothPicker.COLORS[index][1])
+	_flash(Lang.t("Màu nỉ: ") + Lang.t(ClothPicker.COLORS[index][1]))
 
 
 ## Bring everything in line with GameSettings.
@@ -881,8 +882,8 @@ func choose_cue(id: String) -> void:
 	if watching or _stroking or not state in [State.AIM, State.PLACE]:
 		return
 	_take_cue(id)
-	_flash({"play": "Cơ đánh", "break": "Cơ phá: mạnh hơn, lệch nhiều hơn khi đánh xoáy",
-		"jump": "Cơ nhảy: ngắn, nhẹ, đã nâng sẵn %.0f°" % JUMP_ELEV}[id])
+	_flash({"play": Lang.t("Cơ đánh"), "break": Lang.t("Cơ phá: mạnh hơn, lệch nhiều hơn khi đánh xoáy"),
+		"jump": Lang.t("Cơ nhảy: ngắn, nhẹ, đã nâng sẵn %.0f°") % JUMP_ELEV}[id])
 
 
 ## The button: round the three cues.
@@ -966,7 +967,7 @@ func _fire(speed: float, stroke := "") -> void:
 	var err: String = sim.shoot(speed, fphi, theta, fa, fb) if stroke == "" else sim.play_stroke(stroke)
 	if err != "":
 		push_warning("shot rejected: " + err)
-		_say("Cú đánh bị từ chối: " + err)
+		_say(Lang.t("Cú đánh bị từ chối: ") + err)
 		return
 	if online.my_turn():
 		online.struck()
@@ -1000,7 +1001,7 @@ func _fire(speed: float, stroke := "") -> void:
 	pull = 0.0
 	_through = 0.0
 	_follow_until = Time.get_ticks_msec() / 1000.0 + 0.3
-	last_shot_text = "Cú vừa đánh: %.2f m/s" % speed
+	last_shot_text = Lang.t("Cú vừa đánh: %.2f m/s") % speed
 	_flash(last_shot_text, 4.0)
 
 
@@ -1082,21 +1083,21 @@ func _process(delta: float) -> void:
 	for b: IconButton in [cue_btn, elev_btn, face_btn]:
 		b.disabled = not mine
 	cue_btn.caption = CUE_NAMES[cue_id]
-	elev_btn.caption = "Nâng %.0f°" % _theta_deg()
+	elev_btn.caption = Lang.t("Nâng %.0f°") % _theta_deg()
 	elev_btn.value = Vector2(_theta_deg(), 0.0)
 	face_btn.value = Vector2(spin_a, tip_b)
 	stroke_pad.ready_for = mine and shoot_style != "slider"
 	stroke_pad.visible = touch_ui and shoot_style != "slider" and not watching
 	elev_label.text = "%.0f°" % _theta_deg()
 	if not show_stats:
-		_say(("" if touch_ui or not can_skip() else "Phím cách: tua") if state == State.PLAYBACK else _mode_hint())
+		_say(("" if touch_ui or not can_skip() else Lang.t("Phím cách: tua")) if state == State.PLAYBACK else _mode_hint())
 		return
-	var floor_note := (" (tối thiểu %.0f°)" % min_elev) if min_elev > elev_deg + 0.05 else ""
-	_say("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s" % [
+	var floor_note := (Lang.t(" (tối thiểu %.0f°)") % min_elev) if min_elev > elev_deg + 0.05 else ""
+	_say(Lang.t("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s") % [
 		Engine.get_frames_per_second(), _theta_deg(), floor_note,
 		spin_a / SpinWidget.MISCUE_R * 100.0, tip_b / SpinWidget.MISCUE_R * 100.0,
-		("" if shoot_style != "slider" else "\nLực %.1f m/s" % power),
-		"Bi đang chạy" if state == State.PLAYBACK else _mode_hint(),
+		("" if shoot_style != "slider" else Lang.t("\nLực %.1f m/s") % power),
+		Lang.t("Bi đang chạy") if state == State.PLAYBACK else _mode_hint(),
 	])
 
 
@@ -1168,7 +1169,7 @@ func _watch_speed(delta: float) -> void:
 		_slow_for = 0.0
 		if GameSettings.step_down():
 			_apply_settings()
-			_flash("Tự giảm đồ họa cho mượt")
+			_flash(Lang.t("Tự giảm đồ họa cho mượt"))
 
 
 ## Summed speed of the balls moving on the cloth between two playback frames.
@@ -1354,24 +1355,24 @@ func _mode_hint() -> String:
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
 		return _hint
 	if _from_top():
-		return "Thả Tab: về góc cũ"
+		return Lang.t("Thả Tab: về góc cũ")
 	if _placing_tip():
-		return "Chọn áp phê"
+		return Lang.t("Chọn áp phê")
 	if _stroking:
 		if shoot_style == "drag":
-			return "Lực %.1f m/s, thả chuột để đánh" % _drag_speed()
-		return "Lùi cơ %.0f cm, tay %.1f m/s" % [pull * 100.0, stroke_pad.live_speed()]
+			return Lang.t("Lực %.1f m/s, thả chuột để đánh") % _drag_speed()
+		return Lang.t("Lùi cơ %.0f cm, tay %.1f m/s") % [pull * 100.0, stroke_pad.live_speed()]
 	if Input.is_key_pressed(KEY_R):
-		return "Nâng, hạ cơ"
+		return Lang.t("Nâng, hạ cơ")
 	if Input.is_key_pressed(KEY_V):
-		return "Nhìn quanh bàn"
+		return Lang.t("Nhìn quanh bàn")
 	if state == State.PLACE:
-		var where := "sau vạch đầu bàn" if hand == Hand.KITCHEN else "chỗ nào cũng được"
+		var where := Lang.t("sau vạch đầu bàn") if hand == Hand.KITCHEN else Lang.t("chỗ nào cũng được")
 		if touch_ui:
-			return ("Đặt bi cái sau vạch đầu bàn\n" if hand == Hand.KITCHEN else "") + "Kéo bi để dời, vuốt chỗ khác để xoay"
-		return "Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s" % [where, "toàn bàn" if aim_view else "góc cơ"]
+			return (Lang.t("Đặt bi cái sau vạch đầu bàn\n") if hand == Hand.KITCHEN else "") + Lang.t("Kéo bi để dời, vuốt chỗ khác để xoay")
+		return Lang.t("Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s") % [where, Lang.t("toàn bàn") if aim_view else Lang.t("góc cơ")]
 	if state == State.EDIT:
-		return "Kéo bi để xếp"
+		return Lang.t("Kéo bi để xếp")
 	if picker.visible:
 		return picker.hint()
 	if ai.step != AiPlayer.Step.IDLE:
@@ -1379,7 +1380,7 @@ func _mode_hint() -> String:
 	if state == State.WAIT or state == State.MENU:
 		return ""
 	if not aim_view:
-		return "Chạm lên bàn để ngắm, vuốt để xoay" if touch_ui else "Tab: về góc cơ"
+		return Lang.t("Chạm lên bàn để ngắm, vuốt để xoay") if touch_ui else Lang.t("Tab: về góc cơ")
 	if touch_ui:
 		return marks.why()
 	return _keys_now()
@@ -1389,23 +1390,23 @@ func _mode_hint() -> String:
 func _keys_now() -> String:
 	var lines := PackedStringArray()
 	if state == State.AIM:
-		lines.append(CUE_NAMES[cue_id] + " (1 2 3)")
+		lines.append(Lang.t(CUE_NAMES[cue_id]) + " (1 2 3)")
 		if hand != Hand.NONE:
-			lines.append("B: đặt lại bi cái")
+			lines.append(Lang.t("B: đặt lại bi cái"))
 		if flow != null and flow.can_push():
-			lines.append("P: thôi đẩy bi" if flow.push else "P: gọi đẩy bi")
+			lines.append(Lang.t("P: thôi đẩy bi") if flow.push else Lang.t("P: gọi đẩy bi"))
 		if flow != null and flow.may_call():
-			lines.append("K: gọi lỗ" if flow.called.is_empty() else "K: bỏ gọi lỗ")
+			lines.append(Lang.t("K: gọi lỗ") if flow.called.is_empty() else Lang.t("K: bỏ gọi lỗ"))
 		if marks.allowed():
-			lines.append("D: điểm chết")
-			lines.append("G: tia laser")
+			lines.append(Lang.t("D: điểm chết"))
+			lines.append(Lang.t("G: tia laser"))
 			if marks.spot_on or marks.laser_on:
-				lines.append("N: đổi lỗ")
+				lines.append(Lang.t("N: đổi lỗ"))
 			if marks.why() != "":
 				lines.append(marks.why())
 		if can_undo():
-			lines.append("Z: đánh lại cú vừa rồi")
-	lines.append("H: phím điều khiển")
+			lines.append(Lang.t("Z: đánh lại cú vừa rồi"))
+	lines.append(Lang.t("H: phím điều khiển"))
 	return "\n".join(lines)
 
 
@@ -1823,15 +1824,15 @@ func _on_key(ev: InputEventKey) -> void:
 			GameSettings.write("control/style", shoot_style)
 			stroke_pad.release_fires = shoot_style == "drag"
 			_apply_settings()
-			_flash("Kiểu đánh: " + ("kéo-thả (kéo về rồi thả chuột)" if shoot_style == "drag" else "đẩy cơ (kéo về rồi đẩy ra)"))
+			_flash(Lang.t("Kiểu đánh: ") + (Lang.t("kéo-thả (kéo về rồi thả chuột)") if shoot_style == "drag" else Lang.t("đẩy cơ (kéo về rồi đẩy ra)")))
 		KEY_BRACKETLEFT:
 			stroke_pad.sensitivity = max(0.5, stroke_pad.sensitivity - 0.1)
 			GameSettings.write("control/stroke", stroke_pad.sensitivity)
-			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
+			_flash(Lang.t("Độ nhạy lực %.1f") % stroke_pad.sensitivity)
 		KEY_BRACKETRIGHT:
 			stroke_pad.sensitivity = min(3.0, stroke_pad.sensitivity + 0.1)
 			GameSettings.write("control/stroke", stroke_pad.sensitivity)
-			_flash("Độ nhạy lực %.1f" % stroke_pad.sensitivity)
+			_flash(Lang.t("Độ nhạy lực %.1f") % stroke_pad.sensitivity)
 		KEY_LEFT:
 			phi += deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
 			_aim_changed()
@@ -2053,7 +2054,7 @@ func _play(cfg: Dictionary) -> void:
 	_after_film = func():
 		hud_layer.visible = true
 		_start_rack()
-	var who := "Chơi một mình" if flow.solo else "%s – %s" % [flow.names[0], flow.names[1]]
+	var who := Lang.t("Chơi một mình") if flow.solo else "%s – %s" % [flow.names[0], flow.names[1]]
 	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", " + flow.target().to_lower()), who)
 
 
@@ -2189,7 +2190,7 @@ func friend_shoots(m: Dictionary) -> void:
 	spin_a = s[3]
 	spin_b = s[4]
 	if m.get("push") == true:
-		ui.announce("%s đẩy bi" % flow.names[flow.shooter()])
+		ui.announce(Lang.t("%s đẩy bi") % flow.names[flow.shooter()])
 	state = State.AIM
 	_fire(s[0], stroke)
 	if state == State.AIM:   # refused: their word on how it ended will do
@@ -2234,7 +2235,7 @@ func online_over(why: String) -> void:
 	film.visible = false
 	follow_t = -1.0
 	state = State.WAIT
-	ui.ask("Trận đấu dừng lại", why, [["Về menu", go_home]])
+	ui.ask(Lang.t("Trận đấu dừng lại"), why, [[Lang.t("Về menu"), go_home]])
 
 
 func go_home() -> void:
@@ -2284,9 +2285,9 @@ func _start_rack() -> void:
 	_fresh_rack()
 	ui.board.show_flow(flow)
 	if flow.solo:
-		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi %d" % flow.balls())
+		ui.announce(Lang.t("Ván %d") % flow.rack, Lang.t("Phá bi, rồi đánh từ bi nhỏ tới bi %d") % flow.balls())
 	else:
-		ui.announce("%s phá bi" % flow.names[flow.shooter()], "%s, tỉ số %d – %d" % [flow.target(), flow.score[0], flow.score[1]])
+		ui.announce(Lang.t("%s phá bi") % flow.names[flow.shooter()], Lang.t("%s, tỉ số %d – %d") % [flow.target(), flow.score[0], flow.score[1]])
 	_begin_turn(Hand.KITCHEN)
 
 
@@ -2421,28 +2422,28 @@ func go_on(r: Dictionary, seat: int) -> void:
 	var next: String = flow.names[flow.shooter()]
 	if r.get("rack", false):
 		var rule := online.clock_rule()
-		ui.announce("%s phá bi" % next, "%s, %s" % [flow.target(), rule] if rule != "" and flow.score == [0, 0] \
-			else "%s, tỉ số %d – %d" % [flow.target(), flow.score[0], flow.score[1]])
+		ui.announce(Lang.t("%s phá bi") % next, "%s, %s" % [flow.target(), rule] if rule != "" and flow.score == [0, 0] \
+			else Lang.t("%s, tỉ số %d – %d") % [flow.target(), flow.score[0], flow.score[1]])
 		_begin_turn(Hand.KITCHEN)
 		return
 	var paid := flow.paid(r)
 	if not r["fouls"].is_empty():
 		UiSound.play("foul")
-		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
-		var sub := ("" if paid == "" else "Đền bi: %s. " % paid) + ("%s được phá" if "time" in r["fouls"] and flow.is_break() else "%s được đặt bi tự do") % next
+		var why: Array = r["fouls"].map(func(c): return Lang.t(MatchFlow.FOULS.get(c, c)))
+		var sub := ("" if paid == "" else Lang.t("Đền bi: %s. ") % paid) + (Lang.t("%s được phá") if "time" in r["fouls"] and flow.is_break() else Lang.t("%s được đặt bi tự do")) % next
 		if "bad-break" in r["fouls"]:
-			sub = "%s phá lại" % next
+			sub = Lang.t("%s phá lại") % next
 		if flow.fouls_of(1 - flow.shooter()) == 2:
-			sub += ". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván" % who
-		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
+			sub += Lang.t(". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván") % who
+		ui.announce(Lang.t("Lỗi: ") + ", ".join(why), sub, true, 3.5)
 	elif not r["potted"].is_empty():
 		var ids: Array = r["potted"].map(func(b): return str(b))
-		ui.announce("Vào bi " + ", ".join(ids) + ("" if paid == "" else ": " + paid), "%s đánh tiếp" % next if next == who else "Lượt của %s" % next)
+		ui.announce(Lang.t("Vào bi ") + ", ".join(ids) + ("" if paid == "" else ": " + paid), Lang.t("%s đánh tiếp") % next if next == who else Lang.t("Lượt của %s") % next)
 	else:
-		ui.announce("Lượt của %s" % next)
+		ui.announce(Lang.t("Lượt của %s") % next)
 	var share := flow.new_groups()
 	if share != "" and r["fouls"].is_empty():
-		ui.announce(share, "%s đánh tiếp" % next if next == who else "Lượt của %s" % next, false, 3.5)
+		ui.announce(share, Lang.t("%s đánh tiếp") % next if next == who else Lang.t("Lượt của %s") % next, false, 3.5)
 	if flow.is_break():   # nobody has broken yet
 		_begin_turn(Hand.KITCHEN)
 		return
@@ -2456,17 +2457,17 @@ func _solo_next(r: Dictionary) -> void:
 		return
 	if not r["fouls"].is_empty():
 		UiSound.play("foul")
-		var why: Array = r["fouls"].map(func(c): return MatchFlow.FOULS.get(c, c))
-		var sub := "Đặt bi cái tự do, lượt %d" % flow.visits
+		var why: Array = r["fouls"].map(func(c): return Lang.t(MatchFlow.FOULS.get(c, c)))
+		var sub := Lang.t("Đặt bi cái tự do, lượt %d") % flow.visits
 		if flow.fouls_of(0) == 2:
-			sub += ". Đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván"
-		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
+			sub += Lang.t(". Đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván")
+		ui.announce(Lang.t("Lỗi: ") + ", ".join(why), sub, true, 3.5)
 	elif r["uncalled"]:
-		ui.announce("Vào bi %s mà không gọi" % ", ".join(r["potted"].map(func(b): return str(b))), "Lượt %d" % flow.visits)
+		ui.announce(Lang.t("Vào bi %s mà không gọi") % ", ".join(r["potted"].map(func(b): return str(b))), Lang.t("Lượt %d") % flow.visits)
 	elif not r["potted"].is_empty():
-		ui.announce("Vào bi " + ", ".join(r["potted"].map(func(b): return str(b))), "Đánh tiếp")
+		ui.announce(Lang.t("Vào bi ") + ", ".join(r["potted"].map(func(b): return str(b))), Lang.t("Đánh tiếp"))
 	else:
-		ui.announce("Không vào bi", "Lượt %d" % flow.visits)
+		ui.announce(Lang.t("Không vào bi"), Lang.t("Lượt %d") % flow.visits)
 	_begin_turn(Hand.ANYWHERE if r["hand"] else Hand.NONE)
 
 
@@ -2479,20 +2480,20 @@ func _solo_record(cleared: bool) -> bool:
 
 
 func _solo_over(cleared: bool, record: bool) -> void:
-	var title := "Thua ván: 3 lỗi liên tiếp"
+	var title := Lang.t("Thua ván: 3 lỗi liên tiếp")
 	if cleared:
-		title = "Dọn bàn ngay lượt đầu" if flow.visits == 1 else "Hết ván sau %d lượt" % flow.visits
+		title = Lang.t("Dọn bàn ngay lượt đầu") if flow.visits == 1 else Lang.t("Hết ván sau %d lượt") % flow.visits
 	var best: int = GameSettings.read(flow.record_key())
-	var line := "%d lỗi trong ván" % flow.fouls if flow.fouls > 0 else "Không phạm lỗi nào"
+	var line := Lang.t("%d lỗi trong ván") % flow.fouls if flow.fouls > 0 else Lang.t("Không phạm lỗi nào")
 	if record:
-		line += "\nKỷ lục mới"
+		line += Lang.t("\nKỷ lục mới")
 	elif cleared and helped:
-		line += "\n" + Practice.NO_RECORD
+		line += "\n" + Lang.t(Practice.NO_RECORD)
 	elif best > 0:
-		line += "\nKỷ lục: %d lượt" % best
-	var choices := [["Ván tiếp theo", _start_rack], ["Xem cú cuối", func(): replay.open(_solo_over.bind(cleared, record))], ["Về menu", go_home]]
+		line += Lang.t("\nKỷ lục: %d lượt") % best
+	var choices := [[Lang.t("Ván tiếp theo"), _start_rack], [Lang.t("Xem cú cuối"), func(): replay.open(_solo_over.bind(cleared, record))], [Lang.t("Về menu"), go_home]]
 	if not cleared:
-		choices.insert(1, ["Đánh lại cú vừa rồi", undo])
+		choices.insert(1, [Lang.t("Đánh lại cú vừa rồi"), undo])
 	ui.ask(title, line, choices)
 
 
@@ -2509,32 +2510,32 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 	if not seen and in_cup and champion == 0 and Cup.finished():
 		UiSound.play("cup")
 	var w: String = flow.names[champion if champion >= 0 else r["winner"]]   # (for points they can differ)
-	var how: String = MatchFlow.ENDS.get(r["by"], "")
+	var how: String = Lang.t(MatchFlow.ENDS.get(r["by"], ""))
 	if "%s" in how:
 		how = how % flow.names[1 - r["winner"]]
 	if flow.paid(r) != "":
 		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
-	var again := ["Xem cú cuối", func(): replay.open(_rack_over.bind(r, true))]
+	var again := [Lang.t("Xem cú cuối"), func(): replay.open(_rack_over.bind(r, true))]
 	if online.playing():
 		var done := flow.match_winner() >= 0
-		ui.ask("%s thắng %s" % [w, "trận" if done else "ván"], line, [["Đấu lại" if done else "Ván tiếp theo", online.ready_for_next], ["Rời phòng", go_home]])
+		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]])
 		return
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()
-		var cup: String = Cup.CUPS[run["cup"]]["name"]
-		var title := "Vào %s" % Cup.ROUNDS[run["round"]].to_lower()
+		var cup: String = Lang.t(Cup.CUPS[run["cup"]]["name"])
+		var title := Lang.t("Vào %s") % Lang.t(Cup.ROUNDS[run["round"]]).to_lower()
 		if run.get("out", false):
-			title = "Dừng bước ở %s" % Cup.ROUNDS[run["round"]].to_lower()
+			title = Lang.t("Dừng bước ở %s") % Lang.t(Cup.ROUNDS[run["round"]]).to_lower()
 		elif Cup.finished():
-			title = "Vô địch %s" % cup
+			title = Lang.t("Vô địch %s") % cup
 			if Cup.wins(run["cup"]) == 1:
-				line += "\nPhần thưởng: %s. Cơ lắp ở Xưởng cơ%s" % [Cup.prizes(run["cup"]), ", nỉ chọn lúc vào bàn" if Cup.CUPS[run["cup"]].has("cloths") else ""]
-		ui.ask(title, line, [["Xem nhánh đấu", _to_bracket], again])
+				line += Lang.t("\nPhần thưởng: %s. Cơ lắp ở Xưởng cơ%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
+		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again])
 	elif flow.match_winner() >= 0:
-		ui.ask("%s thắng trận" % w, line, [["Đấu lại", _rematch], again, ["Về menu", go_home]])
+		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]])
 	else:
-		ui.ask("%s thắng ván" % w, line, [["Ván tiếp theo", _start_rack], again, ["Về menu", go_home]])
+		ui.ask(Lang.t("%s thắng ván") % w, line, [[Lang.t("Ván tiếp theo"), _start_rack], again, [Lang.t("Về menu"), go_home]])
 
 
 func _to_bracket() -> void:
@@ -2554,12 +2555,12 @@ func _ask_push(pusher: String, r: Dictionary) -> void:
 		ai.judge_push()
 		return
 	var other: String = flow.names[1 - flow.shooter()]
-	var what := "%s đã đẩy bi" % pusher
+	var what := Lang.t("%s đã đẩy bi") % pusher
 	if flow.asked() == "wrongful_pot":
-		what = "%s vào bi %s không gọi" % [pusher, ", ".join(r["potted"].map(func(b): return str(b)))]
-	ui.ask(what, "%s chọn: tự đánh, hay bắt %s đánh tiếp?" % [other, pusher], [
-		["%s đánh" % other, _answer_push.bind(false)],
-		["%s đánh tiếp" % pusher, _answer_push.bind(true)],
+		what = Lang.t("%s vào bi %s không gọi") % [pusher, ", ".join(r["potted"].map(func(b): return str(b)))]
+	ui.ask(what, Lang.t("%s chọn: tự đánh, hay bắt %s đánh tiếp?") % [other, pusher], [
+		[Lang.t("%s đánh") % other, _answer_push.bind(false)],
+		[Lang.t("%s đánh tiếp") % pusher, _answer_push.bind(true)],
 	])
 
 
@@ -2568,7 +2569,7 @@ func _answer_push(pusher_shoots: bool) -> void:
 	if online.playing():
 		online.tell(Online._result({}), flow.shooter())
 	ui.board.queue_redraw()
-	ui.announce("Lượt của %s" % flow.names[flow.shooter()])
+	ui.announce(Lang.t("Lượt của %s") % flow.names[flow.shooter()])
 	_begin_turn(Hand.NONE)
 
 
@@ -2580,7 +2581,7 @@ func _toggle_push() -> void:
 	picker.close()
 	push_btn.set_pressed_no_signal(flow.push)
 	if flow.push:
-		ui.announce("Đẩy bi", "Cú này không cần chạm bi hay băng, đối thủ chọn ai đánh tiếp")
+		ui.announce(Lang.t("Đẩy bi"), Lang.t("Cú này không cần chạm bi hay băng, đối thủ chọn ai đánh tiếp"))
 
 
 ## A pocketed cue ball comes back near the head spot, wherever there is room.
@@ -2654,7 +2655,7 @@ func undo() -> void:
 	helped = true
 	ui.hush()
 	_begin_aim()
-	_flash("Đánh lại cú vừa rồi")
+	_flash(Lang.t("Đánh lại cú vừa rồi"))
 
 
 func _toggle_edit() -> void:

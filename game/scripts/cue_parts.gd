@@ -104,7 +104,7 @@ static func part(slot: String, id: String) -> Dictionary:
 
 
 static func name_of(cue: String) -> String:
-	return part("cue", cue)["name"]
+	return Lang.t(part("cue", cue)["name"])
 
 
 ## 1 to 10, 0 for a cue of the player's own making.
@@ -169,7 +169,7 @@ static func fit(sim: PoolSim, build: Dictionary) -> void:
 static func strengths(build: Dictionary) -> Array:
 	var out := []
 	var rows := [_measure(build), _measure(standard())]
-	for k in [["Lực", 0, 0.94, 1.055], ["Áp phê", 1, 0.66, 0.80], ["Ít bạt", 2, -0.0092, -0.0036]]:
+	for k in [[Lang.t("Lực"), 0, 0.94, 1.055], [Lang.t("Áp phê"), 1, 0.66, 0.80], [Lang.t("Ít bạt"), 2, -0.0092, -0.0036]]:
 		out.append([k[0], inverse_lerp(k[2], k[3], rows[0][k[1]]), inverse_lerp(k[2], k[3], rows[1][k[1]])])
 	return out
 

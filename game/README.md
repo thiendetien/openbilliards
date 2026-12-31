@@ -348,6 +348,13 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
 Game nối tới `Online.RELAY`, đang chạy trên Cloudflare (đưa bản mới lên: xem `relay/README.md`). Muốn thử với máy chủ trên máy tính
 (chỉ cần Node) thì chạy `node relay/local.mjs` rồi mở game kèm `-- --relay=ws://127.0.0.1:8787`.
 
+## Ngôn ngữ
+
+Tiếng Việt là mặc định, đổi sang tiếng Anh ở Cài đặt, thẻ Chung, hoặc ngay màn "Trước khi chơi" (chạy thử: `--lang=en`).
+Câu chữ trong code viết bằng tiếng Việt, bản tiếng Anh nằm ở `scripts/lang_en.gd`, câu tiếng Việt là khóa. Nhãn và nút tự dịch;
+chữ tự vẽ hoặc ghép bằng `%` thì gọi `Lang.t("...")`. Điều khoản và chính sách có bản `_en.txt`: sửa bản này thì sửa cả bản kia.
+Thêm câu mới xong chạy `python game/tools/lang_check.py`: nó liệt kê câu chưa dịch. Tên đối thủ trong giải giữ nguyên.
+
 ## Giấy phép và chính sách
 
 Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Trên iPhone/iPad phải bấm đồng ý

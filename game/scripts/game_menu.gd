@@ -69,8 +69,8 @@ func home() -> void:
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.size_flags_stretch_ratio = 1.42
 	rows.add_child(top)
-	var game: String = {"nine": "9 bi", "den": "đánh đền 3-6-9", "ten": "10 bi", "eight": "8 bi"}[GameSettings.read("match/game")]
-	var first := MenuTile.new("Đấu với máy", "Trình độ %s, %s, %s" % [AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1].to_lower(), game, _length()],
+	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
+	var first := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
 		"res://assets/menu/versus.webp", versus)
 	first.big = 46
 	first.size_flags_stretch_ratio = 1.75
@@ -90,25 +90,25 @@ func home() -> void:
 	cup.focus = Vector2(0.60, 0.5)
 	cup.narrow = 220.0
 	cup.big = 34
-	cup.fact = "%s: %s" % [Cup.CUPS[on[0]]["name"], Cup.ROUNDS[Cup.run_of(on[0])["round"]].to_lower()] if on.size() == 1 else "%d / %d cúp" % [won, Cup.CUPS.size()]
+	cup.fact = "%s: %s" % [Lang.t(Cup.CUPS[on[0]]["name"]), Lang.t(Cup.ROUNDS[Cup.run_of(on[0])["round"]]).to_lower()] if on.size() == 1 else Lang.t("%d / %d cúp") % [won, Cup.CUPS.size()]
 	top.add_child(cup.arrive(0.05))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
 	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
-	drill.fact = "%d / %d bài tập" % [done, Practice.DRILLS.size()]
+	drill.fact = Lang.t("%d / %d bài tập") % [done, Practice.DRILLS.size()]
 	two.add_child(drill.arrive(0.20))
 
 
 ## How long a game is, as it is set.
 static func _length() -> String:
-	return "tới %d điểm" % GameSettings.read("match/points") if GameSettings.read("match/game") == "den" else "đua %d ván" % GameSettings.read("match/race")
+	return Lang.t("tới %d điểm") % GameSettings.read("match/points") if GameSettings.read("match/game") == "den" else Lang.t("đua %d ván") % GameSettings.read("match/race")
 
 
 func versus() -> void:
-	_setup("Đấu với máy", home, [OptionTile.new("Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, AiPlayer.NAMES[n - 1]]))], versus, "Vào bàn", func():
+	_setup("Đấu với máy", home, [OptionTile.new("Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, Lang.t(AiPlayer.NAMES[n - 1])]))], versus, "Vào bàn", func():
 		var level: int = GameSettings.read("match/ai_level")
 		play.emit({
 			"mode": "ai",
-			"names": [GameSettings.read("match/name1"), "Máy (%s)" % AiPlayer.NAMES[level - 1].to_lower()],
+			"names": [GameSettings.read("match/name1"), Lang.t("Máy (%s)") % Lang.t(AiPlayer.NAMES[level - 1]).to_lower()],
 			"ai": [0, level],
 		}.merged(chosen_game())))
 
@@ -135,22 +135,22 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	var left := _column(cols, 1.0)
 	var game: String = GameSettings.read("match/game")
 	var kind := OptionTile.new("Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"], ["ten", "10 bi"], ["eight", "8 bi"]], {
-		"nine": "Đánh từ bi nhỏ, bi 9 vào lỗ là thắng ván.",
-		"den": "Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm.",
-		"ten": "Bi 10 vào cuối cùng là thắng. Đánh băng hay bi đẩy bi thì bấm Gọi lỗ trước.",
-		"eight": "Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8.",
+		"nine": Lang.t("Đánh từ bi nhỏ, bi 9 vào lỗ là thắng ván."),
+		"den": Lang.t("Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm."),
+		"ten": Lang.t("Bi 10 vào cuối cùng là thắng. Đánh băng hay bi đẩy bi thì bấm Gọi lỗ trước."),
+		"eight": Lang.t("Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8."),
 	}[game], "res://assets/menu/%s.webp" % game)
 	kind.balls = BALLS[game]
 	kind.chosen.connect(again, CONNECT_DEFERRED)       # (it is thrown away by this)
 	left.add_child(kind)
 	var tiles := []
 	if game == "den":
-		tiles.append(OptionTile.new("Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, "%d điểm" % n])))
+		tiles.append(OptionTile.new("Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, Lang.t("%d điểm") % n])))
 	else:
-		tiles.append(OptionTile.new("Đua tới", "match/race", RACES.map(func(n): return [n, "%d ván" % n])))
+		tiles.append(OptionTile.new("Đua tới", "match/race", RACES.map(func(n): return [n, Lang.t("%d ván") % n])))
 	tiles = more + tiles if more.size() > 1 and not more[0] is OptionTile else tiles + more
 	if game == "den":
-		tiles.append(OptionTile.new("Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, "%d điểm" % n])))
+		tiles.append(OptionTile.new("Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, Lang.t("%d điểm") % n])))
 		tiles.append(OptionTile.new("Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván"]]))
 	for i in range(0, tiles.size(), 2):
 		var row := UiKit.hbox(10)
@@ -168,7 +168,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	room_.chosen.connect(settings_changed.emit)
 	where.add_child(room_)
 	var mine := range(ClothPicker.COLORS.size()).filter(ClothPicker.unlocked)
-	var cloth := OptionTile.new("Màu nỉ", "table/cloth", mine.map(func(i): return [ClothPicker.COLORS[i][0], ClothPicker.COLORS[i][1]]), "", "")
+	var cloth := OptionTile.new("Màu nỉ", "table/cloth", mine.map(func(i): return [ClothPicker.COLORS[i][0], Lang.t(ClothPicker.COLORS[i][1])]), "", "")
 	cloth.paint(mine.map(func(i): return ClothPicker.shown(i)))
 	cloth.chosen.connect(func(): cloth_picked.emit(ClothPicker.load_choice()))
 	where.add_child(cloth)
@@ -215,7 +215,7 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	_look_at_table(v)
 	var where := given if given != "" else GameSettings.read("table/hall") as String
 	var words := _caption(_pane, ClothPicker.HALLS[where],
-		"%s, gặp %s, đua %d ván" % [Cup.ROUNDS[Cup.current()["round"]], cfg["names"][1], cfg["race"]] if given != "" else "")
+		Lang.t("%s, gặp %s, đua %d ván") % [Lang.t(Cup.ROUNDS[Cup.current()["round"]]), cfg["names"][1], cfg["race"]] if given != "" else "")
 	if given == "":
 		var row := UiKit.hbox(12)
 		v.add_child(row)
@@ -245,12 +245,12 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	left.add_child(pick)
 	var pick_out := func(i: int):
 		pick.select(i)
-		cloth.text = "Màu nỉ: " + ClothPicker.COLORS[i][1].to_lower()
+		cloth.text = Lang.t("Màu nỉ: ") + Lang.t(ClothPicker.COLORS[i][1]).to_lower()
 	pick_out.call(ClothPicker.load_choice())
 	pick.picked.connect(func(i):
 		pick_out.call(i)
 		cloth_picked.emit(i))
-	pick.refused.connect(func(i): cloth.text = "%s: thắng %s để mở" % [ClothPicker.COLORS[i][1], Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"]])
+	pick.refused.connect(func(i): cloth.text = Lang.t("%s: thắng %s để mở") % [Lang.t(ClothPicker.COLORS[i][1]), Lang.t(Cup.CUPS[Cup.giving("cloth", ClothPicker.COLORS[i][0])]["name"])])
 	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
 	go.custom_minimum_size = Vector2(270, 60)
 	go.size_flags_horizontal = Control.SIZE_FILL
@@ -379,7 +379,7 @@ class CodeSlots extends Control:
 func new_room() -> void:
 	GameSettings.write("online/secs", Online.wanted_secs())
 	_setup("Tạo phòng", friends, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
-		new_room, "Mở phòng", func(): online.emit("host", ""))
+		new_room, Lang.t("Mở phòng"), func(): online.emit("host", ""))
 
 
 ## A text field bound to a setting; empty is the default again.
@@ -415,7 +415,7 @@ func dialling() -> void:
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
 func room(code: String, guest := false) -> void:
 	if guest:
-		var w := _room_screen("Phòng %s" % code)
+		var w := _room_screen(Lang.t("Phòng %s") % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
 		return
 	var v := _room_screen("Phòng của bạn")
@@ -424,7 +424,7 @@ func room(code: String, guest := false) -> void:
 	var copy := UiKit.button("Chép mã", Callable(), 320)
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(code)
-		copy.text = "Đã chép")
+		copy.text = Lang.t("Đã chép"))
 	v.add_child(copy)
 	v.add_child(_gap(8))
 	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
@@ -433,7 +433,7 @@ func room(code: String, guest := false) -> void:
 func _room_screen(title: String) -> VBoxContainer:
 	var v := _screen(title, func():
 		online.emit("cancel", "")
-		friends(), 0.35, true, "Hủy")
+		friends(), 0.35, true, Lang.t("Hủy"))
 	return v
 
 
@@ -449,7 +449,7 @@ func practice() -> void:
 	var ten := MenuTile.new("10 bi một mình", "Phải gọi lỗ, bi 10 vào cuối cùng", "res://assets/menu/solo_ten.webp", func(): choose_table({"mode": "solo", "game": "ten"}, practice))
 	for pair in [[solo, "solo/best"], [ten, "solo/best_ten"]]:
 		var rec_solo: int = GameSettings.read(pair[1])
-		pair[0].fact = "Kỷ lục %d lượt" % rec_solo if rec_solo > 0 else ""
+		pair[0].fact = Lang.t("Kỷ lục %d lượt") % rec_solo if rec_solo > 0 else ""
 	for b: MenuTile in [free, solo, ten]:
 		b.big = 36
 		b.custom_minimum_size.y = 120
@@ -497,7 +497,7 @@ func cups() -> void:
 	v.add_child(row)
 	for i in Cup.CUPS.size():
 		var c: Dictionary = Cup.CUPS[i]
-		var b := MenuTile.new(c["name"], "%s, %d ván\nChung kết: %s\nThưởng: %s" % [ClothPicker.HALLS[c["hall"]], c["race"], AiPlayer.NAMES[c["levels"][2] - 1].to_lower(), Cup.prizes(i)],
+		var b := MenuTile.new(c["name"], Lang.t("%s, %d ván\nChung kết: %s\nThưởng: %s") % [ClothPicker.HALLS[c["hall"]], c["race"], Lang.t(AiPlayer.NAMES[c["levels"][2] - 1]).to_lower(), Cup.prizes(i)],
 			"", func():
 				if Cup.under_way(i):
 					Cup.take(i)
@@ -509,8 +509,8 @@ func cups() -> void:
 		b.trophy = Cup.picture(i)
 		b.won = Cup.wins(i) > 0
 		b.disabled = not Cup.open(i)
-		b.fact = "Đang đấu: %s" % Cup.ROUNDS[Cup.run_of(i)["round"]].to_lower() if Cup.under_way(i) \
-			else "Vô địch %d lần" % Cup.wins(i) if b.won else "Tham gia" if Cup.open(i) else "Chưa mở"
+		b.fact = Lang.t("Đang đấu: %s") % Lang.t(Cup.ROUNDS[Cup.run_of(i)["round"]]).to_lower() if Cup.under_way(i) \
+			else Lang.t("Vô địch %d lần") % Cup.wins(i) if b.won else Lang.t("Tham gia") if Cup.open(i) else Lang.t("Chưa mở")
 		row.add_child(b)
 
 
@@ -522,7 +522,7 @@ func bracket() -> void:
 		return
 	in_match = false
 	var cup: Dictionary = Cup.CUPS[run["cup"]]
-	var v := _screen("%s, %s" % [cup["name"], ClothPicker.HALLS[cup["hall"]]], cups, 0.35, false)
+	var v := _screen("%s, %s" % [Lang.t(cup["name"]), ClothPicker.HALLS[cup["hall"]]], cups, 0.35, false)
 	var cols := UiKit.hbox(28)
 	cols.custom_minimum_size = Vector2(960, 340)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -531,7 +531,7 @@ func bracket() -> void:
 		var col := UiKit.vbox(10)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cols.add_child(col)
-		col.add_child(_heading(Cup.ROUNDS[r]))
+		col.add_child(_heading(Lang.t(Cup.ROUNDS[r])))
 		for k in 4 >> r:
 			var m: Array = run["rounds"][r][k] if r < run["rounds"].size() else []
 			var hold := CenterContainer.new()   # each match sits level with the two that feed it
@@ -546,7 +546,7 @@ func bracket() -> void:
 	prize.modulate = Color.WHITE if Cup.wins(run["cup"]) > 0 else Color.BLACK
 	cols.add_child(prize)
 	if Cup.finished():
-		v.add_child(UiKit.label("Bạn dừng bước ở %s" % Cup.ROUNDS[run["round"]].to_lower() if run["out"] else "Bạn vô địch!", 30, UiKit.GOLD, UiKit.HEAD))
+		v.add_child(UiKit.label(Lang.t("Bạn dừng bước ở %s") % Lang.t(Cup.ROUNDS[run["round"]]).to_lower() if run["out"] else "Bạn vô địch!", 30, UiKit.GOLD, UiKit.HEAD))
 		v.add_child(UiKit.primary("Các giải đấu", func():
 			Cup.leave()
 			cups()))
@@ -554,7 +554,7 @@ func bracket() -> void:
 	var foe := Cup.opponent()
 	var foot := UiKit.hbox(12)
 	v.add_child(foot)
-	var go := UiKit.primary("%s: gặp %s (%s)" % [Cup.ROUNDS[run["round"]], foe[0], AiPlayer.NAMES[foe[1] - 1].to_lower()], func():
+	var go := UiKit.primary(Lang.t("%s: gặp %s (%s)") % [Lang.t(Cup.ROUNDS[run["round"]]), foe[0], Lang.t(AiPlayer.NAMES[foe[1] - 1]).to_lower()], func():
 		choose_table({
 			"mode": "cup", "hall": cup["hall"], "race": cup["race"], "ai": [0, foe[1]],
 			"names": [GameSettings.read("match/name1"), foe[0]],
@@ -597,7 +597,7 @@ func _confirmed(v: Container, text: String, act: Callable) -> void:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func():
 		if b.text == text:
-			b.text = "Bấm lần nữa"
+			b.text = Lang.t("Bấm lần nữa")
 		else:
 			act.call())
 	v.add_child(b)
@@ -609,10 +609,10 @@ func statistics() -> void:
 	var top := UiKit.hbox(0)
 	v.add_child(top)
 	for f in [
-		["Tỉ lệ vào bi", Stats.rate("pots", "shots")],
-		["Tỉ lệ thắng trận", Stats.rate("won", "matches")],
-		["Dọn bàn một lượt", str(Stats.n("run_outs"))],
-		["Chuỗi thắng dài nhất", str(Stats.n("best_streak"))],
+		[Lang.t("Tỉ lệ vào bi"), Stats.rate("pots", "shots")],
+		[Lang.t("Tỉ lệ thắng trận"), Stats.rate("won", "matches")],
+		[Lang.t("Dọn bàn một lượt"), str(Stats.n("run_outs"))],
+		[Lang.t("Chuỗi thắng dài nhất"), str(Stats.n("best_streak"))],
 	]:
 		var c := UiKit.vbox(-6)
 		c.custom_minimum_size.x = 240
@@ -625,18 +625,18 @@ func statistics() -> void:
 	v.add_child(cols)
 	var racks := Stats.n("racks")
 	var games := [
-		["Trận thắng", "%d / %d" % [Stats.n("won"), Stats.n("matches")]],
-		["Ván thắng", "%d / %d" % [Stats.n("racks_won"), racks]],
-		["Chuỗi thắng hiện tại", str(Stats.n("streak"))],
-		["Phá rồi dọn luôn", str(Stats.n("break_runs"))],
-		["Nhiều bi nhất một lượt", str(Stats.n("best_run"))],
-		["Phá có bi vào lỗ", Stats.rate("break_pots", "breaks")],
-		["Lỗi mỗi ván", "%.1f" % (float(Stats.n("fouls")) / racks) if racks > 0 else "–"],
+		[Lang.t("Trận thắng"), "%d / %d" % [Stats.n("won"), Stats.n("matches")]],
+		[Lang.t("Ván thắng"), "%d / %d" % [Stats.n("racks_won"), racks]],
+		[Lang.t("Chuỗi thắng hiện tại"), str(Stats.n("streak"))],
+		[Lang.t("Phá rồi dọn luôn"), str(Stats.n("break_runs"))],
+		[Lang.t("Nhiều bi nhất một lượt"), str(Stats.n("best_run"))],
+		[Lang.t("Phá có bi vào lỗ"), Stats.rate("break_pots", "breaks")],
+		[Lang.t("Lỗi mỗi ván"), "%.1f" % (float(Stats.n("fouls")) / racks) if racks > 0 else "–"],
 	]
 	var levels := []
 	for i in AiPlayer.NAMES.size():
-		levels.append([AiPlayer.NAMES[i], "%d / %d" % [Stats.n("won_%d" % (i + 1)), Stats.n("matches_%d" % (i + 1))]])
-	for list in [["Ván và trận", games], ["Thắng theo trình độ máy", levels]]:
+		levels.append([Lang.t(AiPlayer.NAMES[i]), "%d / %d" % [Stats.n("won_%d" % (i + 1)), Stats.n("matches_%d" % (i + 1))]])
+	for list in [[Lang.t("Ván và trận"), games], [Lang.t("Thắng theo trình độ máy"), levels]]:
 		var col := UiKit.vbox(5)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cols.add_child(col)
@@ -662,9 +662,9 @@ func pause(kind: String) -> void:
 	var v := _screen("Đang đấu" if over_net else "Tạm dừng", go, 0.55, true, "")
 	v.add_child(UiKit.primary("Chơi tiếp", go, 320))
 	for c in {
-		"free": [["Đánh lại cú vừa rồi", "undo"], ["Tự xếp bi", "_toggle_edit"], ["Xếp lại bi", "_rerack"], ["Bài tập", "pick_drill"]],
-		"solo": [["Đánh lại cú vừa rồi", "undo"], ["Bỏ ván này, xếp ván mới", "new_solo_rack"]],
-		"drill": [["Đánh lại cú vừa rồi", "undo"], ["Làm lại bài này", "_rerack"], ["Bài khác", "pick_drill"]],
+		"free": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Tự xếp bi"), "_toggle_edit"], [Lang.t("Xếp lại bi"), "_rerack"], [Lang.t("Bài tập"), "pick_drill"]],
+		"solo": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Bỏ ván này, xếp ván mới"), "new_solo_rack"]],
+		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Bài khác"), "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
 	if not over_net:
@@ -678,13 +678,14 @@ func settings(from: Callable) -> void:
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UiKit.segments(tabs, [["play", "Điều khiển"], ["look", "Hình và tiếng"], ["about", "Giới thiệu"]], _tab, func(t):
+	UiKit.segments(tabs, [["play", "Chung"], ["look", "Hình và tiếng"], ["about", "Giới thiệu"]], _tab, func(t):
 		_tab = t
 		settings(from), 160, 50)
 	v.add_child(tabs)
 	v.add_child(_gap(8))
 	match _tab:
 		"play":
+			_language(v, settings.bind(from))
 			_choice(v, "Kiểu đánh", "control/style", [["stroke", "Đẩy cơ"], ["drag", "Kéo-thả"], ["slider", "Thanh lực"]])
 			_slider(v, "Tốc độ ngắm", "control/aim", 0.3, 2.5, 0.1, "%.1f", 1.0)
 			_slider(v, "Độ nhạy lực", "control/stroke", 0.5, 3.0, 0.1, "%.1f", 1.0)
@@ -697,7 +698,7 @@ func settings(from: Callable) -> void:
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
 			_choice(v, "Tiếng menu", "sound/ui", [[true, "Bật"], [false, "Tắt"]])
 		"about":
-			for p in [["privacy", "Chính sách quyền riêng tư", "Game lưu gì và không lưu gì"], ["terms", "Điều khoản sử dụng", "Bạn được làm gì với game"]]:
+			for p in [["privacy", Lang.t("Chính sách quyền riêng tư"), Lang.t("Game lưu gì và không lưu gì")], ["terms", Lang.t("Điều khoản sử dụng"), Lang.t("Bạn được làm gì với game")]]:
 				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))
 			v.add_child(_line("Giấy phép", "Phần mềm và phông chữ của người khác có trong game", "", UiKit.DIM, notices.bind(from), 700, 72))
 
@@ -705,13 +706,14 @@ func settings(from: Callable) -> void:
 ## Before the first game on a phone or tablet. There is no way round it.
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
-	for t in ["Game không cần tài khoản và không lưu dữ liệu cá nhân của bạn.",
-			"Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn.",
-			"Khi đấu với bạn qua mạng, người cùng phòng thấy tên bạn đặt."]:
+	_language(v, consent)
+	for t in [Lang.t("Game không cần tài khoản và không lưu dữ liệu cá nhân của bạn."),
+			Lang.t("Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn."),
+			Lang.t("Khi đấu với bạn qua mạng, người cùng phòng thấy tên bạn đặt.")]:
 		v.add_child(UiKit.label(t, 22))
 	v.add_child(_gap(6))
-	for p in [["privacy", "Chính sách quyền riêng tư"], ["terms", "Điều khoản sử dụng"]]:
-		var b := UiKit.button("Đọc " + p[1].to_lower(), func(): _read(p[1], Legal.page(p[0]), consent), 420, 56)
+	for p in [["privacy", Lang.t("Chính sách quyền riêng tư")], ["terms", Lang.t("Điều khoản sử dụng")]]:
+		var b := UiKit.button(Lang.t("Đọc %s") % Lang.t(p[1]).to_lower(), func(): _read(p[1], Legal.page(p[0]), consent), 420, 56)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(b)
 	v.add_child(_gap(6))
@@ -791,7 +793,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))
 	else:
-		for i in [["home", "Chơi", home], ["cues", "Xưởng cơ", workshop.bind(home)], ["stats", "Thống kê", statistics], ["settings", "Cài đặt", settings.bind(home)]]:
+		for i in [["home", Lang.t("Chơi"), home], ["cues", Lang.t("Xưởng cơ"), workshop.bind(home)], ["stats", Lang.t("Thống kê"), statistics], ["settings", Lang.t("Cài đặt"), settings.bind(home)]]:
 			var b := UiKit.button(i[1], i[2] if i[0] != tab else Callable(), 148, 50, "TabOn" if i[0] == tab else "Tab")
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(b)
@@ -992,6 +994,16 @@ func _choice(v: Container, title: String, key: String, options: Array) -> void:
 		GameSettings.write(key, value)
 		settings_changed.emit(), 84)
 	_row(v, title, track)
+
+
+## Which language; the page (`again`) comes back in it.
+func _language(v: Container, again: Callable) -> void:
+	var track := PanelContainer.new()
+	UiKit.segments(track, Lang.CHOICES, "en" if Lang.english else "vi", func(id):
+		GameSettings.write("game/lang", id)
+		Lang.apply()
+		again.call_deferred(), 130)
+	_row(v, "Ngôn ngữ (Language)", track)
 
 
 func _slider(v: Container, title: String, key: String, lo: float, hi: float, step: float, fmt: String, mul: float) -> void:

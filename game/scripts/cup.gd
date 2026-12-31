@@ -61,9 +61,9 @@ static func owned(kind: String, id: String) -> bool:
 
 static func prizes(cup: int) -> String:
 	var c: Dictionary = CUPS[cup]
-	var out: Array = c["cues"].map(func(id): return "cơ %s %d\u00a0sao" % [CueParts.name_of(id), CueParts.stars_of(id)])
+	var out: Array = c["cues"].map(func(id): return Lang.t("cơ %s (%d\u00a0sao)") % [CueParts.name_of(id), CueParts.stars_of(id)])
 	for id in c.get("cloths", []):
-		out.append("nỉ " + ClothPicker.COLORS[ClothPicker.index_of(id)][1])
+		out.append(Lang.t("nỉ %s") % Lang.t(ClothPicker.COLORS[ClothPicker.index_of(id)][1]))
 	return ", ".join(out)
 
 

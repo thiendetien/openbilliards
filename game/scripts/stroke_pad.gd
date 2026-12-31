@@ -313,7 +313,7 @@ func _draw() -> void:
 		return
 	var text := "%.1f" % live_speed()
 	if release_fires:
-		text = "%.0f%%" % (share * 100.0) if _pull > ADDRESS + LEAST else "Bỏ"
+		text = "%.0f%%" % (share * 100.0) if _pull > ADDRESS + LEAST else Lang.t("Bỏ")
 	var at := Rect2(x - GROOVE * 0.5 - 24.0 - 76.0, clampf(tip - 21.0, 0.0, size.y - 42.0), 76, 42)
 	draw_style_box(UiKit.box(Color(UiKit.PANEL, 0.92), 21), at)
 	draw_string(UiKit.HEAD, at.position + Vector2(0, 30), text, HORIZONTAL_ALIGNMENT_CENTER, at.size.x, 26, _heat(share) if share > 0.0 else UiKit.IVORY)

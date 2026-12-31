@@ -137,7 +137,7 @@ func _show() -> void:
 ## A long name gets smaller letters rather than lose its end.
 func _squeeze() -> void:
 	var px := 24
-	while px > 16 and UiKit.HEAD.get_string_size(_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _value.size.x - 10.0:
+	while px > 16 and UiKit.HEAD.get_string_size(Lang.t(_value.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _value.size.x - 10.0:
 		px -= 1
 	_value.add_theme_font_size_override("font_size", px)
 

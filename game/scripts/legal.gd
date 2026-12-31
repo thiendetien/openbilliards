@@ -20,15 +20,15 @@ static func agree() -> void:
 	GameSettings.write("game/legal", VERSION)
 
 
-## "privacy" or "terms": without its first line, the title.
+## "privacy" or "terms", in the language of the game: without its first line, the title.
 static func page(id: String) -> String:
-	var text := FileAccess.get_file_as_string(DIR + id + ".txt")
+	var text := FileAccess.get_file_as_string(DIR + id + ("_en" if Lang.english else "") + ".txt")
 	return text.substr(text.find("\n") + 1).strip_edges()
 
 
 ## [title, what it is, its text]: the text is a Callable, the engine's is long.
 static func notices() -> Array:
-	var out := [["Godot Engine", "Bộ máy chạy game và các thư viện của nó, giấy phép MIT", _engine]]
+	var out := [["Godot Engine", Lang.t("Bộ máy chạy game và các thư viện của nó, giấy phép MIT"), _engine]]
 	for part in FileAccess.get_file_as_string(DIR + "licenses.txt").split("@@@ ", false):
 		var cut := part.find("\n")
 		var head := part.left(cut).split(" | ")

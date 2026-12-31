@@ -134,7 +134,7 @@ func toggle_pause() -> void:
 
 func _set_paused(on: bool) -> void:
 	_paused = on
-	_pause_btn.text = ("Xem lại" if _t >= _bar.max_value else "Chạy") if on else "Dừng"
+	_pause_btn.text = (Lang.t("Xem lại") if _t >= _bar.max_value else Lang.t("Chạy")) if on else Lang.t("Dừng")
 
 
 func _pick_view(view: String) -> void:

@@ -29,8 +29,8 @@ var _frame := Transform2D.IDENTITY   # what all of it is drawn in
 
 
 func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -> void:
-	title = p_title
-	about = p_about
+	title = Lang.t(p_title)
+	about = Lang.t(p_about)
 	if p_picture != "":
 		picture = load(p_picture)
 	focus_mode = Control.FOCUS_NONE

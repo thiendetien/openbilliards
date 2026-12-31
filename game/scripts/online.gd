@@ -151,13 +151,13 @@ func _hello(again := false) -> void:
 
 func _meet(m: Dictionary) -> void:
 	if _num(m, "v") != VERSION or str(m.get("kernel")) != main.sim.kernel_version():
-		_stop("Hai máy khác phiên bản game, cập nhật cả hai rồi thử lại")
+		_stop(Lang.t("Hai máy khác phiên bản game, cập nhật cả hai rồi thử lại"))
 		return
 	friend = _name(m.get("name"))
 	build = _cue(m.get("build"))
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
-		friend = "Đối thủ"
+		friend = Lang.t("Đối thủ")
 	var rules: Dictionary = m if _seat == 1 else {"game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
 	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
 	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true}
@@ -196,9 +196,9 @@ func _heard(m: Dictionary) -> void:
 			_joined(m.get("on") == true)
 		"no":
 			if _key != "":   # I was in it
-				_stop("Phòng đã đóng vì không còn ai trong đó")
+				_stop(Lang.t("Phòng đã đóng vì không còn ai trong đó"))
 				return
-			_stop({"no-room": "Không có phòng này, xem lại mã", "full": "Phòng này đủ hai người rồi"}.get(str(m.get("why")), "Không vào được phòng"))
+			_stop({"no-room": Lang.t("Không có phòng này, xem lại mã"), "full": Lang.t("Phòng này đủ hai người rồi")}.get(str(m.get("why")), Lang.t("Không vào được phòng")))
 		"hello":
 			if phase == Phase.ROOM:
 				_meet(m)
@@ -207,7 +207,7 @@ func _heard(m: Dictionary) -> void:
 				_owe = true
 		"bye":
 			if phase == Phase.PLAY:   # (else the room stays open for the next one)
-				_stop("%s đã rời phòng" % friend)
+				_stop(Lang.t("%s đã rời phòng") % friend)
 		"aim":
 			if phase == Phase.PLAY:
 				_left = _num(m, "l")
@@ -298,7 +298,7 @@ func _hold_the_line(delta: float) -> void:
 	_apart += delta
 	if link.state == NetLink.DOWN:
 		if _key == "":
-			_stop("Không nối được máy chủ, kiểm tra mạng rồi thử lại")
+			_stop(Lang.t("Không nối được máy chủ, kiểm tra mạng rồi thử lại"))
 			return
 		_redial -= delta
 		if _redial <= 0.0:
@@ -307,9 +307,9 @@ func _hold_the_line(delta: float) -> void:
 			link.dial("%s/join/%s" % [relay(), _code], _key)
 	if _apart > GIVE_UP:
 		if link.state != NetLink.UP:
-			_stop("Mất mạng quá lâu, trận đấu dừng ở đây" if phase == Phase.PLAY else "Mất mạng quá lâu")
+			_stop(Lang.t("Mất mạng quá lâu, trận đấu dừng ở đây") if phase == Phase.PLAY else Lang.t("Mất mạng quá lâu"))
 		else:
-			_stop("%s mất mạng và không quay lại" % friend if phase == Phase.PLAY else "Người tạo phòng không còn ở đó")
+			_stop(Lang.t("%s mất mạng và không quay lại") % friend if phase == Phase.PLAY else Lang.t("Người tạo phòng không còn ở đó"))
 
 
 func my_turn() -> bool:
@@ -360,7 +360,7 @@ func _extend(seat: int) -> void:
 	_ext[seat] -= 1
 	_left += MORE
 	main.flow.extras = _ext
-	main.ui.announce("%s thêm %d giây" % [main.flow.names[seat], int(MORE)], "Còn %d lần trong ván này" % _ext[seat] if _ext[seat] > 0 else "Hết lượt thêm giờ trong ván này")
+	main.ui.announce(Lang.t("%s thêm %d giây") % [main.flow.names[seat], int(MORE)], Lang.t("Còn %d lần trong ván này") % _ext[seat] if _ext[seat] > 0 else Lang.t("Hết lượt thêm giờ trong ván này"))
 	main.ui.board.queue_redraw()
 
 
@@ -385,7 +385,7 @@ func _judged(r: Dictionary, who: int) -> void:
 
 ## The clock of this match in words, "" if there is none.
 func clock_rule() -> String:
-	return "mỗi cú %d giây" % _secs if playing() and _secs > 0 else ""
+	return Lang.t("mỗi cú %d giây") % _secs if playing() and _secs > 0 else ""
 
 
 ## What the host has chosen (an older version had other times).
@@ -420,7 +420,7 @@ func _take(m: Dictionary) -> void:
 	if r["rack"] or main.sim.ball_count() != flow.balls() + 1:   # (the first rack may have passed me by)
 		main.deal()
 	if not flow.take_over(m) or not main.sim.lay_table(str(m.get("table"))):
-		_stop("Hai máy không hiểu nhau, cập nhật game rồi thử lại")
+		_stop(Lang.t("Hai máy không hiểu nhau, cập nhật game rồi thử lại"))
 		return
 	_n = int(_num(m, "n"))
 	var who := clampi(int(_num(m, "who")), 0, 1)
@@ -455,19 +455,19 @@ func status() -> String:
 	if not playing():
 		return ""
 	if link.state != NetLink.UP:
-		return "Mất mạng, đang nối lại (%d giây)" % ceili(GIVE_UP - _apart)
+		return Lang.t("Mất mạng, đang nối lại (%d giây)") % ceili(GIVE_UP - _apart)
 	if not _here:
-		return "%s mất mạng, chờ %d giây" % [friend, ceili(GIVE_UP - _apart)]
+		return Lang.t("%s mất mạng, chờ %d giây") % [friend, ceili(GIVE_UP - _apart)]
 	if main.state == main.State.AI:
-		var slow := "\nMạng máy này đang chậm" if link.lag() > SLOW else ""
-		return ("%s đang đặt bi cái" if _aim.get("h") == true else "Lượt của %s") % friend + slow
+		var slow := Lang.t("\nMạng máy này đang chậm") if link.lag() > SLOW else ""
+		return (Lang.t("%s đang đặt bi cái") if _aim.get("h") == true else Lang.t("Lượt của %s")) % friend + slow
 	if main.state == main.State.WAIT:
 		if _stage == "push":
-			return "Chờ %s chọn ai đánh tiếp" % friend if not main.ui.dialog_open() else ""
+			return Lang.t("Chờ %s chọn ai đánh tiếp") % friend if not main.ui.dialog_open() else ""
 		if _next_by_itself():
-			return "Ván sau bắt đầu sau %d giây" % ceili(_left)
+			return Lang.t("Ván sau bắt đầu sau %d giây") % ceili(_left)
 		if _stage == "over" and _ready[_seat]:
-			return "Chờ %s bấm tiếp" % friend
+			return Lang.t("Chờ %s bấm tiếp") % friend
 	return ""
 
 
@@ -531,7 +531,7 @@ static func _name(v: Variant) -> String:
 	for c in str(v).left(16):
 		out += c if c.unicode_at(0) >= 32 else ""
 	out = out.strip_edges()
-	return out if v is String and out != "" else "Người chơi"
+	return out if v is String and out != "" else Lang.t("Người chơi")
 
 
 static func _cue(v: Variant) -> Dictionary:

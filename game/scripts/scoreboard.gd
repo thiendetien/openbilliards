@@ -57,6 +57,11 @@ static func draw_ball(on: CanvasItem, font: Font, c: Vector2, r: float, id: int)
 	on.draw_string(font, c + Vector2(-r, fs * 0.36), str(id), HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color.BLACK)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw()
+
+
 func _draw() -> void:
 	if flow == null:
 		return
@@ -70,7 +75,7 @@ func _draw() -> void:
 
 
 func _draw_solo(mid: float) -> void:
-	var cells := [["Ván", flow.rack], ["Lượt", flow.visits], ["Lỗi", flow.fouls]]
+	var cells := [[Lang.t("Ván"), flow.rack], [Lang.t("Lượt"), flow.visits], [Lang.t("Lỗi"), flow.fouls]]
 	for i in 3:
 		var c := Vector2(mid + (i - 1) * 200.0, H * 0.5)
 		_centred(UiKit.HEAD, c - Vector2(30, 0), cells[i][0], 24, UiKit.DIM)
@@ -80,7 +85,7 @@ func _draw_solo(mid: float) -> void:
 
 
 func _draw_seats(mid: float) -> void:
-	var far := ("tới %d" if flow.game == "den" else "đua %d") % flow.race
+	var far := (Lang.t("tới %d") if flow.game == "den" else Lang.t("đua %d")) % flow.race
 	if flow.clock >= 0:
 		_centred(UiKit.BODY, Vector2(mid, 12), far, 13, UiKit.DIM)
 		_centred(UiKit.TITLE, Vector2(mid, H * 0.5 + 7), str(flow.clock), 28, UiKit.RED if flow.clock <= 10 else UiKit.IVORY)
@@ -103,7 +108,7 @@ func _draw_seats(mid: float) -> void:
 			var left: int = flow.extras[s]
 			var at := Vector2(0.0 if s == 0 else W - 112.0, H + 7)
 			draw_style_box(_off, Rect2(at, Vector2(112, 26)))
-			draw_string(UiKit.BODY, at + Vector2(0, 18), "Thêm giờ: %d" % left, HORIZONTAL_ALIGNMENT_CENTER, 112, 15, UiKit.GOLD if left > 0 else UiKit.DIM)
+			draw_string(UiKit.BODY, at + Vector2(0, 18), Lang.t("Thêm giờ: %d") % left, HORIZONTAL_ALIGNMENT_CENTER, 112, 15, UiKit.GOLD if left > 0 else UiKit.DIM)
 
 
 func _draw_balls(mid: float) -> void:

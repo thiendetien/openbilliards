@@ -55,7 +55,7 @@ func _listen(n: Node) -> void:
 static func _kind(b: BaseButton) -> String:
 	if b.has_meta("sfx"):
 		return b.get_meta("sfx")
-	if b is Button and b.text in BACK:
+	if b is Button and BACK.any(func(w): return b.text in [w, Lang.t(w)]):
 		return "back"
 	match b.theme_type_variation:
 		&"Primary": return "go"

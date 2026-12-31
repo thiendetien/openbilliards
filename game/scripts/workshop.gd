@@ -241,7 +241,7 @@ func _show(slot: String) -> void:
 func _pick(slot: String, id: String) -> void:
 	if not CueParts.owned(slot, id):
 		_tell(CueParts.whole(id) if slot == "cue" else {slot: id})
-		_about.text = "Thắng %s để dùng" % Cup.CUPS[Cup.giving("cue", id)]["name"]
+		_about.text = Lang.t("Thắng %s để dùng") % Lang.t(Cup.CUPS[Cup.giving("cue", id)]["name"])
 		return
 	CueParts.choose(slot, id)
 	_tell()
@@ -255,13 +255,13 @@ func _tell(trying := {}) -> void:
 	_cue.take("play")
 	if _slot == "cue":
 		var id := CueParts.cue_of(build)
-		_name.text = CueParts.name_of(id) if id != "" else "Cơ tự ráp"
-		_about.text = "Ngọn %s, tẩy %s, nặng %s" % [CueParts.part("shaft", build["shaft"])["name"].to_lower(),
-			CueParts.part("tip", build["tip"])["name"].to_lower(), CueParts.part("weight", build["weight"])["name"]]
+		_name.text = CueParts.name_of(id) if id != "" else Lang.t("Cơ tự ráp")
+		_about.text = Lang.t("Ngọn %s, tẩy %s, nặng %s") % [Lang.t(CueParts.part("shaft", build["shaft"])["name"]).to_lower(),
+			Lang.t(CueParts.part("tip", build["tip"])["name"]).to_lower(), CueParts.part("weight", build["weight"])["name"]]
 	else:
 		var p := CueParts.part(_slot, build[_slot])
 		_name.text = p["name"]
-		_about.text = p.get("about", "Chỉ đổi hình thức")
+		_about.text = p.get("about", Lang.t("Chỉ đổi hình thức"))
 	_grade = CueParts.stars_of(CueParts.cue_of(build)) if _slot == "cue" else 0
 	_stars.queue_redraw()
 	var s := CueParts.strengths(build)
@@ -285,7 +285,7 @@ func _draw_part(b: Button, slot: String, o: Dictionary, pictures: Array) -> void
 	var own := CueParts.owned(slot, o["id"])
 	var fade := Color(1, 1, 1, 1.0 if own else 0.55)
 	var w := b.size.x - 28.0
-	b.draw_string(UiKit.HEAD, Vector2(14, 31), o["name"], HORIZONTAL_ALIGNMENT_LEFT, w, 21, UiKit.IVORY if own else UiKit.DIM)
+	b.draw_string(UiKit.HEAD, Vector2(14, 31), Lang.t(o["name"]), HORIZONTAL_ALIGNMENT_LEFT, w, 21, UiKit.IVORY if own else UiKit.DIM)
 	var x := 14.0
 	for p in pictures:
 		var tex: Texture2D = p[0]
@@ -309,9 +309,9 @@ func _draw_part(b: Button, slot: String, o: Dictionary, pictures: Array) -> void
 			b.draw_colored_polygon(dome, c)
 			b.draw_polyline(dome, c.lightened(0.25), 1.5, true)
 		"weight":
-			b.draw_multiline_string(UiKit.BODY, Vector2(14, 60), o["about"], HORIZONTAL_ALIGNMENT_LEFT, w, 17, 2, UiKit.DIM)
+			b.draw_multiline_string(UiKit.BODY, Vector2(14, 60), Lang.t(o["about"]), HORIZONTAL_ALIGNMENT_LEFT, w, 17, 2, UiKit.DIM)
 	if slot == "cue":
 		UiKit.stars(b, Vector2(21, 100), o["stars"], 5.5)
 	if not own:
-		b.draw_string(UiKit.BODY, Vector2(164 if slot == "cue" else 14, 105), ("" if slot == "cue" else "Thắng ") + Cup.CUPS[Cup.giving("cue", o["id"])]["name"],
+		b.draw_string(UiKit.BODY, Vector2(164 if slot == "cue" else 14, 105), ("%s" if slot == "cue" else Lang.t("Thắng %s")) % Lang.t(Cup.CUPS[Cup.giving("cue", o["id"])]["name"]),
 			HORIZONTAL_ALIGNMENT_RIGHT if slot == "cue" else HORIZONTAL_ALIGNMENT_LEFT, w - 150.0 if slot == "cue" else w, 15, UiKit.IVORY)

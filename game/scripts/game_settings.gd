@@ -28,6 +28,7 @@ const DEFAULTS := {
 	"cue/ring": "",
 	"cue/weight": "",
 	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | blue: arena_room.gd
+	"game/lang": "vi",             # vi | en (lang.gd)
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/prepared": false,        # has been started once: the shaders are compiled (curtain.gd)
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball
@@ -67,7 +68,8 @@ static func read(key: String, missing: Variant = null) -> Variant:
 		# a ball on a tablet then looks as large as on a real table, at 1.0 not two thirds of it. A
 		# phone is less than half as high, and so wide that this still shows as much of the table.
 		d = 2.4 if UiKit.phone() else 1.6
-	return _file().get_value(k[0], k[1], d)
+	var v: Variant = _file().get_value(k[0], k[1], d)
+	return Lang.t(v) if key.begins_with("match/name") and v == d else v      # a name nobody has chosen
 
 
 ## A device played on the PC keeps its own choices.
