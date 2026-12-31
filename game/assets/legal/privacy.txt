@@ -1,13 +1,15 @@
 Chính sách quyền riêng tư
-Cập nhật: 29/12/2026
+Cập nhật: 31/12/2026
 
-Nói ngắn gọn: Bida Sim không cần tài khoản và không lưu dữ liệu cá nhân của bạn. Game chơi hoàn toàn trên máy, chỉ dùng mạng khi bạn chọn đấu với bạn bè qua mạng.
+Nói ngắn gọn: Bida Sim không cần tài khoản, không hỏi tên thật, email hay số điện thoại của bạn. Game chơi trên máy, chỉ dùng mạng khi bạn mở phần Đấu qua mạng.
 
 1. Game lưu gì
-Tên người chơi bạn tự đặt, cài đặt, thống kê trận đấu, kỷ lục bài tập và tiến trình giải đấu. Tất cả nằm trên thiết bị của bạn. Trừ những gì ghi ở mục 2, chúng tôi không nhận được và không xem được những thứ này. Nếu bạn bật sao lưu thiết bị, bản sao lưu của Apple có thể chứa chúng.
+Tên người chơi bạn tự đặt, cài đặt, thống kê trận đấu, kỷ lục bài tập, tiến trình giải đấu, một mã số ngẫu nhiên của máy bạn và danh sách mã số của những người bạn đã chặn. Tất cả nằm trên thiết bị của bạn. Trừ những gì ghi ở mục 2, chúng tôi không nhận được và không xem được những thứ này. Nếu bạn bật sao lưu thiết bị, bản sao lưu của Apple có thể chứa chúng.
 
-2. Khi đấu với bạn bè qua mạng
+2. Khi đấu qua mạng
 Máy của bạn gửi tên bạn đặt, kiểu cơ và các cú đánh qua máy chủ trung chuyển tới máy của người cùng phòng. Máy chủ chỉ chuyển tiếp, không lưu lại nội dung trận đấu. Mã phòng và khóa vào lại phòng được xóa khoảng hai phút sau khi cả hai người rời đi. Máy chủ chạy trên dịch vụ của Cloudflare, bên này xử lý địa chỉ IP để kết nối theo chính sách riêng của họ. Người cùng phòng thấy tên bạn đặt, nên đừng dùng thông tin bạn không muốn cho họ biết. Không mở phần này thì game không gửi gì.
+Mở trang Đấu qua mạng thì game tải danh sách phòng công khai. Khi bạn tạo phòng cho mọi người vào, tên bạn đặt, mã số ngẫu nhiên của máy, thể thức, số ván và thời gian mỗi cú nằm trong danh sách đó cho ai cũng xem được. Phòng ra khỏi danh sách khi có người vào hoặc khi bạn đóng phòng, muộn nhất sau khoảng 15 phút nếu mất kết nối. Trong phòng công khai, máy bạn gửi mã số ngẫu nhiên cho người cùng phòng để hai bên chặn hoặc báo cáo nhau được. Mã số này không gắn với tên thật hay thiết bị, xóa game là mất.
+Khi bạn báo cáo một người chơi, máy chủ lưu mã số và tên của người đó, lý do, mã số của bạn và thời điểm. Chúng tôi chỉ dùng để xử lý báo cáo và xóa sau khoảng 90 ngày.
 
 3. Game không làm gì
 Không quảng cáo, không theo dõi bạn qua các ứng dụng khác, không dùng công cụ phân tích của bên thứ ba. Không xin quyền vị trí, danh bạ, máy ảnh, micro hay ảnh.
@@ -19,7 +21,7 @@ Khi bạn tải game từ App Store hoặc TestFlight, Apple xử lý dữ liệ
 Vào Thống kê, chọn Xóa thống kê để xóa số liệu trận đấu. Xóa game khỏi thiết bị là xóa toàn bộ dữ liệu đã lưu trên máy.
 
 6. Trẻ em
-Game không lưu dữ liệu cá nhân của bất kỳ ai, kể cả trẻ em. Trẻ em nên hỏi người lớn trước khi đấu qua mạng.
+Game không hỏi thông tin cá nhân của bất kỳ ai, kể cả trẻ em. Trẻ em nên hỏi người lớn trước khi đấu qua mạng, nhất là trong phòng công khai.
 
 7. Khi chính sách thay đổi
 Nếu sau này game có thêm tính năng cần dữ liệu, ví dụ tài khoản hay xếp hạng, chúng tôi sẽ sửa trang này và hỏi lại sự đồng ý của bạn trước khi bạn chơi tiếp.

@@ -9,6 +9,9 @@
 # apart. `n` counts these states: after a break in the line the higher one is right.
 # Friends trust each other: a game for points would need a referee nobody can tamper with.
 #
+# A room is for whoever has its code, or open: then it is on a list that everybody sees (lobby.gd).
+#
+#   open   (to the relay) put my room on the list
 #   hello  who I am, what I play with; the host also says which game it is
 #   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
 #   shot   the stroke, and the table it starts from if that is not the one of the last state.
@@ -21,10 +24,11 @@
 class_name Online
 extends Node
 
-const VERSION := 7             # of these messages: both sides must have the same
+const VERSION := 8             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
+const LIST_EVERY := 300.0      # my open room is put on the list again [s] (the relay forgets it after 15 min)
 const HERE_EVERY := 5.0        # never quiet for longer than this [s]
 const SILENT := 14.0           # the friend has been: gone, though the relay may not know it yet
 const AIM_EVERY := 0.2         # (these are most of what a match sends)
@@ -47,6 +51,8 @@ enum Phase { OFF, ROOM, PLAY }
 var main: Node3D
 var phase := Phase.OFF
 var friend := ""
+var open := false              # this room is, or was, for everybody
+var stranger := ""             # there: who the other one is (Lobby.me)
 var build := {}                # what the friend's cue is put together from
 var link := NetLink.new()
 var _path := ""
@@ -71,6 +77,7 @@ var _apart := 0.0              # one of us has been away this long [s]
 var _quiet := 0.0              # since the friend was last heard [s]
 var _said := 0.0               # since I last said something [s]
 var _redial := 0.0
+var _listed := 0.0             # since my room was put on the list [s]
 var _owe := false              # back on the line: say where I am
 var _aim := {}
 var _seen := false             # the friend's cue, in this turn
@@ -95,11 +102,13 @@ static func relay() -> String:
 
 
 # ---- the room -------------------------------------------------------------------
-func host() -> void:
+func host(for_all: bool) -> void:
+	open = for_all
 	_enter("/new")
 
 
 func join(code: String) -> void:
+	open = false               # (the relay says)
 	_enter("/join/" + code)
 
 
@@ -143,9 +152,16 @@ func _say(what: Dictionary) -> void:
 	link.send(what)
 
 
+## My room, for the list.
+func _advertise() -> void:
+	_listed = 0.0
+	var game := GameMenu.chosen_game()
+	_say({"t": "open", "v": VERSION, "id": Lobby.me(), "name": GameSettings.read("match/name1"), "game": game["game"], "race": game["race"], "secs": wanted_secs()})
+
+
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
-	_say({"t": "hello", "again": again, "v": VERSION, "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
+	_say({"t": "hello", "again": again, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
 		"build": CueParts.chosen(), "game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
@@ -154,6 +170,16 @@ func _meet(m: Dictionary) -> void:
 		_stop(Lang.t("Hai máy khác phiên bản game, cập nhật cả hai rồi thử lại"))
 		return
 	friend = _name(m.get("name"))
+	stranger = str(m.get("id")).left(32) if open else ""
+	if open:
+		friend = Lobby.shown(friend)
+		if Lobby.blocked(stranger):
+			_say({"t": "bye"})
+			if _seat == 0:
+				host(true)     # another room, without them
+			else:
+				_stop(Lang.t("Bạn đã chặn người trong phòng này"))
+			return
 	build = _cue(m.get("build"))
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
@@ -189,10 +215,17 @@ func _heard(m: Dictionary) -> void:
 			_seat = 1 if _num(m, "seat") == 1.0 else 0
 			_code = str(m.get("code")).left(8)
 			_key = str(m.get("key")).left(64)
+			if _seat == 1:
+				open = m.get("open") == true
 			_joined(m.get("peer") == true)
 			if phase == Phase.ROOM and not _here:
-				main.menu.room(_code, _seat == 1)
+				main.menu.room(_code, _seat == 1, open)
+				if open and _seat == 0:
+					_advertise()
 		"peer":
+			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true:   # came and went: nobody else can sit there now
+				host(true)
+				return
 			_joined(m.get("on") == true)
 		"no":
 			if _key != "":   # I was in it
@@ -207,7 +240,7 @@ func _heard(m: Dictionary) -> void:
 				_owe = true
 		"bye":
 			if phase == Phase.PLAY:   # (else the room stays open for the next one)
-				_stop(Lang.t("%s đã rời phòng") % friend)
+				_stop(_walked_out(Lang.t("%s đã rời phòng")))
 		"aim":
 			if phase == Phase.PLAY:
 				_left = _num(m, "l")
@@ -253,6 +286,9 @@ func _process(delta: float) -> void:
 		return
 	_hold_the_line(minf(delta, 1.0))
 	if phase != Phase.PLAY:
+		_listed += delta
+		if open and _seat == 0 and not _here and _listed > LIST_EVERY and link.state == NetLink.UP:
+			_advertise()
 		return
 	var state: int = main.state
 	if state != main.State.PLAYBACK:
@@ -309,7 +345,12 @@ func _hold_the_line(delta: float) -> void:
 		if link.state != NetLink.UP:
 			_stop(Lang.t("Mất mạng quá lâu, trận đấu dừng ở đây") if phase == Phase.PLAY else Lang.t("Mất mạng quá lâu"))
 		else:
-			_stop(Lang.t("%s mất mạng và không quay lại") % friend if phase == Phase.PLAY else Lang.t("Người tạo phòng không còn ở đó"))
+			_stop(_walked_out(Lang.t("%s mất mạng và không quay lại")) if phase == Phase.PLAY else Lang.t("Người tạo phòng không còn ở đó"))
+
+
+## Leaving a match with a stranger before its end loses it.
+func _walked_out(how: String) -> String:
+	return how % friend + (Lang.t(".\nTrận này bạn thắng") if open and _n > 0 and main.flow.match_winner() < 0 else "")
 
 
 func my_turn() -> bool:

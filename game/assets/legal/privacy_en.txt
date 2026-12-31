@@ -1,13 +1,15 @@
 Privacy policy
-Updated: 29 December 2026
+Updated: 31 December 2026
 
-In short: Bida Sim needs no account and stores none of your personal data. The game is played entirely on your device and only uses the network when you choose to play a friend online.
+In short: Bida Sim needs no account and never asks for your real name, email or phone number. The game is played on your device and only uses the network when you open Play online.
 
 1. What the game stores
-The player name you choose, settings, match statistics, drill records and cup progress. All of it stays on your device. Except for what section 2 describes, we do not receive it and cannot see it. If you back up your device, Apple's backup may contain it.
+The player name you choose, settings, match statistics, drill records, cup progress, a random number for your device and the numbers of players you have blocked. All of it stays on your device. Except for what section 2 describes, we do not receive it and cannot see it. If you back up your device, Apple's backup may contain it.
 
-2. When you play a friend online
+2. When you play online
 Your device sends the name you chose, the look of your cue and your shots through a relay server to the device of the other person in the room. The server only passes them on and does not keep the content of the match. The room code and the key for rejoining the room are deleted about two minutes after both players have left. The server runs on Cloudflare, which processes IP addresses to make the connection under its own policy. The other person in the room sees the name you chose, so do not use anything you would not want them to know. If you do not open this part, the game sends nothing.
+When you open the Play online page, the game downloads the list of open rooms. When you create a room for everyone, the name you chose, your device's random number, the game, the race and the time per shot are on that list for anybody to see. The room leaves the list when somebody joins or when you close it, and after about 15 minutes at the latest if the connection is lost. In an open room your device sends its random number to the other player, so that you can block or report each other. The number is not tied to your real name or your device and is gone when you delete the game.
+When you report a player, the server stores their number and name, the reason, your number and the time. We use this only to deal with the report and delete it after about 90 days.
 
 3. What the game does not do
 No advertising, no tracking across other apps, no third-party analytics. It does not ask for your location, contacts, camera, microphone or photos.
@@ -19,7 +21,7 @@ When you download the game from the App Store or TestFlight, Apple processes dat
 Open Statistics and choose Clear statistics to delete your match figures. Deleting the game from your device deletes everything it has stored there.
 
 6. Children
-The game stores no personal data about anyone, children included. Children should ask an adult before playing online.
+The game asks nobody for personal information, children included. Children should ask an adult before playing online, above all in open rooms.
 
 7. When this policy changes
 If the game later gains features that need data, such as accounts or rankings, we will update this page and ask for your consent again before you play on.

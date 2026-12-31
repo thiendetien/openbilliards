@@ -45,6 +45,9 @@ const DEFAULTS := {
 	"match/name2": "Người chơi 2",
 	"online/secs": 30,             # for each shot against a friend; 0: no clock
 	"online/exts": 1,              # how often each may have more time in a rack (online.gd)
+	"online/open": false,          # my room is on the list for everybody (lobby.gd)
+	"online/id": "",               # what I am to players who do not know me: a random number
+	"online/blocked": [],          # theirs, if I do not want to meet them again
 }
 const LEVELS := ["low", "medium", "high"]
 

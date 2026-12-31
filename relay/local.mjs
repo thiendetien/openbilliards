@@ -76,17 +76,25 @@ globalThis.WebSocketRequestResponsePair = class {
   }
 };
 globalThis.Response = class {   // (Node's own knows no status 101)
-  constructor(body, { status = 200, webSocket = null } = {}) {
-    Object.assign(this, { body, status, webSocket });
+  constructor(body, { status = 200, webSocket = null, headers = {} } = {}) {
+    Object.assign(this, { body, status, webSocket, headers });
   }
 };
 globalThis.Request = class {   // (and drops the header Upgrade)
-  constructor(url, { headers }) {
-    Object.assign(this, { url, headers });
+  constructor(url, { headers = { get: () => null }, method = "GET", body = "" } = {}) {
+    Object.assign(this, { url, headers, method, body });
+  }
+
+  async text() {
+    return this.body;
+  }
+
+  async json() {
+    return JSON.parse(this.body);
   }
 };
 
-const { default: worker, Room } = await import("./worker.mjs");
+const { default: worker, Room, Lobby } = await import("./worker.mjs");
 
 class Ctx {
   constructor(name) {
@@ -95,6 +103,8 @@ class Ctx {
     this.storage = {
       get: async (k) => structuredClone(kept.get(k)),
       put: async (k, v) => void kept.set(k, structuredClone(v)),
+      delete: async (k) => kept.delete(k),
+      list: async ({ prefix }) => new Map([...kept].filter(([k]) => k.startsWith(prefix)).sort().map(([k, v]) => [k, structuredClone(v)])),
       deleteAll: async () => {
         kept.clear();
         rooms.delete(name);
@@ -122,13 +132,16 @@ class Ctx {
 }
 
 const rooms = new Map();
+const hall = new Lobby(new Ctx("lobby"));
 const env = {
+  REPORT_KEY: process.env.REPORT_KEY,
+  LOBBY: { idFromName: (name) => name, get: () => hall },
   ROOM: {
     idFromName: (name) => name,
     get(name) {
       if (!rooms.has(name)) {
         const ctx = new Ctx(name);
-        ctx.room = new Room(ctx);
+        ctx.room = new Room(ctx, env);
         rooms.set(name, ctx.room);
       }
       return rooms.get(name);
@@ -136,7 +149,17 @@ const env = {
   },
 };
 
-const server = createServer((_, res) => res.end("Bida relay\n"));
+const server = createServer(async (req, res) => {
+  let body = "";
+  for await (const part of req) {
+    body += part;
+    if (body.length > MOST) return req.destroy();
+  }
+  const headers = { get: (name) => req.headers[name.toLowerCase()] ?? null };
+  const answer = await worker.fetch(new Request(new URL(req.url, "http://relay").href, { headers, method: req.method, body }), env);
+  res.writeHead(answer.status, answer.headers);
+  res.end(answer.body);
+});
 server.on("upgrade", async (req, wire) => {
   wire.on("error", () => wire.destroy());
   wire.setNoDelay(true);

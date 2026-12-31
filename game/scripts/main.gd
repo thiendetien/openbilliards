@@ -612,7 +612,7 @@ func _build_hud() -> void:
 			intro.loop(reel))
 	menu.online.connect(func(what: String, code: String):
 		match what:
-			"host": online.host()
+			"host": online.host(GameSettings.read("online/open"))
 			"join": online.join(code)
 			"cancel": online.leave()
 		)
@@ -2164,6 +2164,7 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	flow.names = names
 	flow.play_as(game)
 	flow.remote = remote
+	menu.stranger = {"id": online.stranger, "name": online.friend} if online.stranger != "" else {}
 	state = State.WAIT
 	_capture_mouse()
 
@@ -2235,7 +2236,10 @@ func online_over(why: String) -> void:
 	film.visible = false
 	follow_t = -1.0
 	state = State.WAIT
-	ui.ask(Lang.t("Trận đấu dừng lại"), why, [[Lang.t("Về menu"), go_home]])
+	var ways := [[Lang.t("Về menu"), go_home]]
+	if not menu.stranger.is_empty():
+		ways.append([Lang.t("Báo cáo, chặn"), menu.about_stranger.bind(online_over.bind(why))])
+	ui.ask(Lang.t("Trận đấu dừng lại"), why, ways)
 
 
 func go_home() -> void:

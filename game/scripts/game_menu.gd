@@ -17,6 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 const RACES := [3, 5, 7, 9]
 
 var in_match := false
+var stranger := {}                 # {id, name}: who I am playing in an open room, else empty
 var hall := ""                     # the one that goes with this page and its match; "": the player's own choice
 var _tab := "play"                # the settings page last looked at
 var _root: Control
@@ -78,7 +79,7 @@ func home() -> void:
 	var two := UiKit.hbox(16)
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(two)
-	var net := MenuTile.new("Đấu qua mạng", "Mời bạn bằng mã phòng", "res://assets/menu/online.webp", friends)
+	var net := MenuTile.new("Đấu qua mạng", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
 	net.focus = Vector2(0.5, 0.9)
 	two.add_child(net.arrive(0.10))
 	two.add_child(MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat).arrive(0.15))
@@ -298,8 +299,8 @@ func _name_tile(title: String, key: String) -> PanelContainer:
 	return p
 
 
-## A friend on their own device: open a room, or type the code of theirs. `error`: why it did
-## not work a moment ago.
+## Somebody on their own device: open a room, take a seat in an open one, or type the code of a
+## friend's. `error`: why it did not work a moment ago.
 func friends(error := "") -> void:
 	in_match = false
 	var v := _page("Đấu qua mạng", home)
@@ -312,10 +313,7 @@ func friends(error := "") -> void:
 	var who := _name_tile("Tên của bạn", "match/name1")
 	who.size_flags_vertical = Control.SIZE_FILL
 	left.add_child(who)
-	var open := MenuTile.new("Mời bạn chơi", "Tạo phòng, rồi đưa mã 5 số cho bạn.", "res://assets/menu/online.webp", new_room)
-	open.big = 46
-	open.focus = Vector2(0.5, 1.0)
-	left.add_child(open)
+	_open_rooms(left)
 	left.add_child(UiKit.primary("Tạo phòng", new_room))
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -323,7 +321,7 @@ func friends(error := "") -> void:
 	cols.add_child(card)
 	var right := Slant.Column.new(10)
 	card.add_child(right)
-	right.add_child(UiKit.label("Nhập mã phòng", 34, UiKit.IVORY, UiKit.TITLE))
+	right.add_child(UiKit.label("Vào bằng mã phòng", 34, UiKit.IVORY, UiKit.TITLE))
 	var code := CodeSlots.new()
 	right.add_child(code)
 	var join := func():
@@ -352,6 +350,47 @@ func friends(error := "") -> void:
 	_root.set_meta("digits", press)
 
 
+## The rooms anybody may walk into, as they come and go.
+func _open_rooms(into: Container) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("1b3444"), Color("0f1f29"), Slant.BLUE, 0.5, 20).even())
+	into.add_child(card)
+	var col := Slant.Column.new(6)
+	card.add_child(col)
+	col.add_child(UiKit.label("Phòng đang chờ người", 28, UiKit.IVORY, UiKit.TITLE))
+	var note := UiKit.label("Đang tìm phòng…", 19, UiKit.DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 380      # (measured without a width it would be as tall as the page)
+	col.add_child(note)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var list := UiKit.vbox(0)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var lobby := Lobby.new()
+	var shown := [[]]
+	lobby.listed.connect(func(rooms: Variant):
+		note.visible = rooms == null or rooms.is_empty()
+		note.text = Lang.t("Không lấy được danh sách phòng, kiểm tra mạng.") if rooms == null else Lang.t("Chưa có phòng nào. Tạo phòng cho mọi người vào, ai mở game cũng thấy.")
+		var now: Array = [] if rooms == null else rooms
+		if now == shown[0]:
+			return
+		shown[0] = now
+		for old in list.get_children():
+			old.queue_free()
+		for r: Dictionary in now:
+			var clock := Lang.t("mỗi cú %d giây") % r["secs"] if r["secs"] > 0 else Lang.t("không giới hạn giờ")
+			var far := (Lang.t("%d điểm") if r["game"] == "den" else Lang.t("%d ván")) % r["race"]
+			var line := _line(r["name"], "%s, %s, %s" % [Lang.t(MatchFlow.GAMES[r["game"]]["name"]), far, clock], Lang.t("Vào"), UiKit.GOLD,
+				func(): online.emit("join", r["code"]), 0, 64)
+			line.mouse_filter = Control.MOUSE_FILTER_PASS      # (so that the list can be dragged)
+			list.add_child(line))
+	card.add_child(lobby)
+
+
 ## The code of a room as it is typed: a place for each digit, the next one lit.
 class CodeSlots extends Control:
 	const MOST := 5
@@ -378,7 +417,7 @@ class CodeSlots extends Control:
 
 func new_room() -> void:
 	GameSettings.write("online/secs", Online.wanted_secs())
-	_setup("Tạo phòng", friends, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
+	_setup("Tạo phòng", friends, [OptionTile.new("Ai vào được", "online/open", [[false, "Bạn có mã"], [true, "Mọi người"]]), OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
 		new_room, Lang.t("Mở phòng"), func(): online.emit("host", ""))
 
 
@@ -413,13 +452,13 @@ func dialling() -> void:
 
 
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
-func room(code: String, guest := false) -> void:
+func room(code: String, guest := false, for_all := false) -> void:
 	if guest:
 		var w := _room_screen(Lang.t("Phòng %s") % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
 		return
 	var v := _room_screen("Phòng của bạn")
-	v.add_child(UiKit.label("Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
+	v.add_child(UiKit.label("Phòng đang hiện cho mọi người, bạn bè vào bằng mã này" if for_all else "Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
 	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.TITLE))
 	var copy := UiKit.button("Chép mã", Callable(), 320)
 	copy.pressed.connect(func():
@@ -428,6 +467,30 @@ func room(code: String, guest := false) -> void:
 	v.add_child(copy)
 	v.add_child(_gap(8))
 	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
+
+
+## Who I am playing, or have just played, in an open room.
+func about_stranger(from: Callable) -> void:
+	in_match = true
+	var who := stranger.duplicate()
+	var v := _screen(who["name"], from, 0.55)
+	v.add_child(UiKit.label("Báo cáo với người làm game", 19, UiKit.DIM))
+	for why: Array in Lobby.REASONS:
+		var b := UiKit.button(why[1], Callable(), 320)
+		b.pressed.connect(func():
+			Lobby.report(self, who["id"], who["name"], why[0])
+			b.text = Lang.t("Đã báo cáo")
+			b.disabled = true)
+		v.add_child(b)
+	v.add_child(_gap(4))
+	v.add_child(UiKit.label("Chặn rồi thì không gặp lại trong phòng công khai", 19, UiKit.DIM))
+	var stop := UiKit.button("Đã chặn" if Lobby.blocked(who["id"]) else "Chặn người này", Callable(), 320)
+	stop.disabled = Lobby.blocked(who["id"])
+	stop.pressed.connect(func():
+		Lobby.block(who["id"])
+		stop.text = Lang.t("Đã chặn")
+		stop.disabled = true)
+	v.add_child(stop)
 
 
 func _room_screen(title: String) -> VBoxContainer:
@@ -670,6 +733,8 @@ func pause(kind: String) -> void:
 	if not over_net:
 		v.add_child(UiKit.button("Xưởng cơ", workshop.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
+	if over_net and not stranger.is_empty():
+		v.add_child(UiKit.button("Báo cáo, chặn", about_stranger.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Rời phòng" if over_net else "Về menu chính", func(): quit_to_home.emit(), 320))
 
 
@@ -689,6 +754,11 @@ func settings(from: Callable) -> void:
 			_choice(v, "Kiểu đánh", "control/style", [["stroke", "Đẩy cơ"], ["drag", "Kéo-thả"], ["slider", "Thanh lực"]])
 			_slider(v, "Tốc độ ngắm", "control/aim", 0.3, 2.5, 0.1, "%.1f", 1.0)
 			_slider(v, "Độ nhạy lực", "control/stroke", 0.5, 3.0, 0.1, "%.1f", 1.0)
+			var out: int = GameSettings.read("online/blocked").size()
+			if out > 0:
+				_confirmed(v, Lang.t("Bỏ chặn %d người") % out, func():
+					GameSettings.write("online/blocked", [])
+					settings(from))
 		"look":
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
@@ -707,9 +777,9 @@ func settings(from: Callable) -> void:
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
 	_language(v, consent)
-	for t in [Lang.t("Game không cần tài khoản và không lưu dữ liệu cá nhân của bạn."),
+	for t in [Lang.t("Game không cần tài khoản, không hỏi tên thật hay email của bạn."),
 			Lang.t("Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn."),
-			Lang.t("Khi đấu với bạn qua mạng, người cùng phòng thấy tên bạn đặt.")]:
+			Lang.t("Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
 		v.add_child(UiKit.label(t, 22))
 	v.add_child(_gap(6))
 	for p in [["privacy", Lang.t("Chính sách quyền riêng tư")], ["terms", Lang.t("Điều khoản sử dụng")]]:
