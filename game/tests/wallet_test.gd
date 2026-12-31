@@ -12,7 +12,7 @@ func _init():
 	ok("azure locked, ebony not", not CueParts.owned("azure") and CueParts.owned("ebony") and not CueParts.owned("carved") and not CueParts.owned("dragon"))
 	ok("cannot afford", not Wallet.buy("cue", "azure") and Wallet.coins() == 100)
 	Wallet.aim_for("azure")
-	ok("target", Wallet.target() == "azure"); Wallet.earn(250)
+	ok("target", Wallet.target() == "azure"); Wallet._add(250)
 	ok("buy", Wallet.buy("cue", "azure") and Wallet.coins() == 50 and Wallet.target() == "" and CueParts.owned("azure") and not Wallet.buy("cue", "azure"))
 	ok("special and prize cannot be bought", not Wallet.buy("cue", "carved") and not Wallet.buy("cue", "dragon"))
 	ok("day cap", Wallet.earn_playing(150) == 150 and Wallet.earn_playing(150) == 50 and Wallet.earn_playing(5) == 0)

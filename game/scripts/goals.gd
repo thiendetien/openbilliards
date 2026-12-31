@@ -92,7 +92,7 @@ static func step(kind: String, by := 1, most := false, arg: Variant = null) -> A
 		moved = moved or have != g["have"]
 		g["have"] = have
 		if have >= g["goal"]:
-			out.append([text(g), Wallet.earn(g["coins"])])
+			out.append([text(g), Wallet.earn_goal(g["coins"])])
 			Wallet.file().set_value("goals", "done", Wallet.file().get_value("goals", "done", 0) + 1)
 			list[i] = _new(list, kind)
 	if moved:

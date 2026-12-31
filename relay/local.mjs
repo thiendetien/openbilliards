@@ -2,12 +2,15 @@
 //
 // local.mjs: worker.mjs, unchanged, on your own computer. For trying things out and for
 // playing within one Wi-Fi. Needs only Node:   node relay/local.mjs [port]
+// Signing in goes to a stand-in for Google here, unless GOOGLE_ID and GOOGLE_SECRET are set. Accounts
+// are forgotten when it stops.
 // This file is the little of Cloudflare that the worker uses: sockets, storage, an alarm.
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 
 const MOST = 65_536;   // bytes a socket may make us keep
+const BODY = 500_000;  // and a request
 
 class Socket {
   constructor() {
@@ -79,6 +82,14 @@ globalThis.Response = class {   // (Node's own knows no status 101)
   constructor(body, { status = 200, webSocket = null, headers = {} } = {}) {
     Object.assign(this, { body, status, webSocket, headers });
   }
+
+  async text() {
+    return this.body;
+  }
+
+  async json() {
+    return JSON.parse(this.body);
+  }
 };
 globalThis.Request = class {   // (and drops the header Upgrade)
   constructor(url, { headers = { get: () => null }, method = "GET", body = "" } = {}) {
@@ -94,10 +105,14 @@ globalThis.Request = class {   // (and drops the header Upgrade)
   }
 };
 
-const { default: worker, Room, Lobby } = await import("./worker.mjs");
+const { default: worker, Room, Lobby, Account, Login } = await import("./worker.mjs");
+const { PROVIDERS } = await import("./account.mjs");
+if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player there is (BIDA_WHO: another)
+  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => process.env.BIDA_WHO ?? "1" };
+}
 
 class Ctx {
-  constructor(name) {
+  constructor(over, wake = () => {}) {   // `over`: nothing is kept here any more
     this.sockets = new Map();   // socket → tags
     const kept = new Map();
     this.storage = {
@@ -107,10 +122,16 @@ class Ctx {
       list: async ({ prefix }) => new Map([...kept].filter(([k]) => k.startsWith(prefix)).sort().map(([k, v]) => [k, structuredClone(v)])),
       deleteAll: async () => {
         kept.clear();
-        rooms.delete(name);
+        over();
       },
-      setAlarm: async (at) => void setTimeout(() => rooms.get(name)?.alarm(), at - Date.now()).unref(),
+      setAlarm: async (at) => void setTimeout(wake, at - Date.now()).unref(),
     };
+  }
+
+  blockConcurrencyWhile(what) {
+    const mine = (this.before ?? Promise.resolve()).then(what);
+    this.before = mine.catch(() => {});
+    return mine;
   }
 
   setWebSocketAutoResponse(pair) {
@@ -132,15 +153,31 @@ class Ctx {
 }
 
 const rooms = new Map();
-const hall = new Lobby(new Ctx("lobby"));
+const hall = new Lobby(new Ctx(() => {}));
+
+/// Objects of one kind, each made when somebody asks for it.
+function kind(Kind) {
+  const all = new Map();
+  return {
+    idFromName: (name) => name,
+    get(name) {
+      if (!all.has(name)) all.set(name, new Kind(new Ctx(() => {}, () => all.get(name)?.alarm?.())));
+      return all.get(name);
+    },
+  };
+}
 const env = {
   REPORT_KEY: process.env.REPORT_KEY,
+  GOOGLE_ID: process.env.GOOGLE_ID,
+  GOOGLE_SECRET: process.env.GOOGLE_SECRET,
+  ACCOUNT: kind(Account),
+  LOGIN: kind(Login),
   LOBBY: { idFromName: (name) => name, get: () => hall },
   ROOM: {
     idFromName: (name) => name,
     get(name) {
       if (!rooms.has(name)) {
-        const ctx = new Ctx(name);
+        const ctx = new Ctx(() => rooms.delete(name), () => rooms.get(name)?.alarm());
         ctx.room = new Room(ctx, env);
         rooms.set(name, ctx.room);
       }
@@ -153,10 +190,10 @@ const server = createServer(async (req, res) => {
   let body = "";
   for await (const part of req) {
     body += part;
-    if (body.length > MOST) return req.destroy();
+    if (body.length > BODY) return req.destroy();
   }
   const headers = { get: (name) => req.headers[name.toLowerCase()] ?? null };
-  const answer = await worker.fetch(new Request(new URL(req.url, "http://relay").href, { headers, method: req.method, body }), env);
+  const answer = await worker.fetch(new Request(new URL(req.url, `http://${req.headers.host}`).href, { headers, method: req.method, body }), env);
   res.writeHead(answer.status, answer.headers);
   res.end(answer.body);
 });

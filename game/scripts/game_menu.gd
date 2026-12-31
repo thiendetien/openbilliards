@@ -17,6 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 const RACES := [3, 5, 7, 9]
 
 var in_match := false
+var account := Account.new()
 var stranger := {}                 # {id, name}: who I am playing in an open room, else empty
 var hall := ""                     # the one that goes with this page and its match; "": the player's own choice
 var _tab := "play"                # the settings page last looked at
@@ -28,6 +29,19 @@ var _pressed := Vector2.INF         # where the finger came down beside the shee
 
 func _init() -> void:
 	layer = 10
+	account.free = func() -> bool: return is_open() and not in_match
+	account.changed.connect(func(): if _on("account"): settings(home))
+	account.arrived.connect(func():
+		if not ClothPicker.unlocked(ClothPicker.index_of(GameSettings.read("table/cloth"))):
+			cloth_picked.emit(0)
+		settings_changed.emit()
+		if _on("home"): home())
+	add_child(account)
+
+
+## Is this page (its "page" mark) the one on the screen?
+func _on(page: String) -> bool:
+	return _root != null and _root.get_meta("page", "") == page
 
 
 func is_open() -> bool:
@@ -64,6 +78,7 @@ func home() -> void:
 	if Legal.must_ask():
 		consent()
 		return
+	account.look()
 	var v := _page("Bida Sim", Callable(), "home")
 	var rows := _slope(v, 16)
 	var top := UiKit.hbox(16)
@@ -775,7 +790,9 @@ func settings(from: Callable) -> void:
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	UiKit.segments(tabs, [["play", "Chung"], ["look", "Hình và tiếng"], ["about", "Giới thiệu"]], _tab, func(t):
+	if in_match and _tab == "account":
+		_tab = "play"
+	UiKit.segments(tabs, [["play", "Chung"], ["look", "Hình và tiếng"]] + ([] if in_match else [["account", "Tài khoản"]]) + [["about", "Giới thiệu"]], _tab, func(t):
 		_tab = t
 		settings(from), 160, 50)
 	v.add_child(tabs)
@@ -799,18 +816,58 @@ func settings(from: Callable) -> void:
 			_choice(v, "Hiện FPS", "video/fps", [[false, "Tắt"], [true, "Bật"]])
 			_slider(v, "Âm lượng", "sound/volume", 0.0, 1.0, 0.05, "%.0f%%", 100.0)
 			_choice(v, "Tiếng menu", "sound/ui", [[true, "Bật"], [false, "Tắt"]])
+		"account":
+			_account(v)
 		"about":
 			for p in [["privacy", Lang.t("Chính sách quyền riêng tư"), Lang.t("Game lưu gì và không lưu gì")], ["terms", Lang.t("Điều khoản sử dụng"), Lang.t("Bạn được làm gì với game")]]:
 				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))
 			v.add_child(_line("Giấy phép", "Phần mềm và phông chữ của người khác có trong game", "", UiKit.DIM, notices.bind(from), 700, 72))
 
 
+## Signed in or not, and what that means.
+func _account(v: Container) -> void:
+	var say := func(text: String, size := 21, color := UiKit.IVORY):
+		var l := UiKit.label(text, size, color)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 700
+		v.add_child(l)
+	var press := func(b: Button):
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(b)
+	match account.state:
+		Account.OUT:
+			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để giữ xu, cơ, cúp và thống kê. Đổi máy hay cài lại game vẫn còn."))
+			press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
+			say.call(Lang.t("Không đăng nhập vẫn chơi được đủ, mọi thứ chỉ nằm trên máy này."), 19, UiKit.DIM)
+			say.call(Lang.t("Game chỉ biết một mã số của tài khoản Google, không lấy tên hay email của bạn."), 19, UiKit.DIM)
+		Account.WAITING:
+			say.call(Lang.t("Trình duyệt vừa mở. Trang đó phải hiện đúng số này:"))
+			v.add_child(UiKit.label(account.code, 84, UiKit.GOLD, UiKit.TITLE))
+			say.call(Lang.t("Đang chờ bạn đăng nhập xong…"), 19, UiKit.DIM)
+			var row := UiKit.hbox(12)
+			row.add_child(UiKit.button("Mở lại trang", account.open_again, 200))
+			row.add_child(UiKit.button("Thôi", account.give_up, 140))
+			v.add_child(row)
+		Account.IN:
+			say.call(Lang.t("Đã đăng nhập bằng Google."))
+			if account.trouble == "":
+				say.call(Lang.t("Đang lưu…") if account.saved_at() == "" else Lang.t("Đã lưu lúc %s.") % account.saved_at(), 19, UiKit.DIM)
+			v.add_child(_gap(6))
+			_confirmed(v, Lang.t("Đăng xuất"), account.sign_out)
+			say.call(Lang.t("Đăng xuất thì máy này trở về như mới, đồ của bạn vẫn nằm trong tài khoản."), 19, UiKit.DIM)
+			v.add_child(_gap(6))
+			_confirmed(v, Lang.t("Xóa tài khoản"), account.delete)
+			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được."), 19, UiKit.DIM)
+	if account.trouble != "":
+		say.call(account.trouble, 20, Color("ff7a66"))
+
+
 ## Before the first game on a phone or tablet. There is no way round it.
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
 	_language(v, consent)
-	for t in [Lang.t("Game không cần tài khoản, không hỏi tên thật hay email của bạn."),
-			Lang.t("Cài đặt, thống kê và tiến trình chỉ lưu trên máy của bạn."),
+	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy tên thật hay email."),
+			Lang.t("Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ."),
 			Lang.t("Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
 		v.add_child(UiKit.label(t, 22))
 	v.add_child(_gap(6))
@@ -875,7 +932,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	ground.material = m
 	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ground.theme = UiKit.theme()
-	ground.set_meta("page", true)
+	ground.set_meta("page", "account" if tab == "settings" and _tab == "account" else tab)
 	ground.resized.connect(func(): m.set_shader_parameter("size", ground.size))
 	add_child(ground)
 	_root = ground
@@ -892,6 +949,10 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	head.add_child(l)
 	if tab != "" or title in ["Cửa hàng cơ", "Mục tiêu"]:
 		head.add_child(PurseView.Chip.new())
+	if tab == "home" and account.state != Account.IN:
+		head.add_child(_corner("Đăng nhập", func():
+			_tab = "account"
+			settings(home)))
 	if tab == "":
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))

@@ -11,6 +11,14 @@ class_name = "Room"
 name = "LOBBY"
 class_name = "Lobby"
 
+[[durable_objects.bindings]]
+name = "ACCOUNT"
+class_name = "Account"
+
+[[durable_objects.bindings]]
+name = "LOGIN"
+class_name = "Login"
+
 # (the free plan only has rooms with SQLite storage)
 [[migrations]]
 tag = "v1"
@@ -19,3 +27,25 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Lobby"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Account", "Login"]
+
+# how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
+[[ratelimits]]
+name = "KNOCKS"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "DOORS"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+# what account.mjs logs is kept for a few days; not each request, whose address may hold a sign-in code
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

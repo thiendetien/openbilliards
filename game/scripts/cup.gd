@@ -38,6 +38,12 @@ static func _file() -> ConfigFile:
 	return _cfg
 
 
+## None won, none under way.
+static func wipe() -> void:
+	_file().clear()
+	_file().save(path)
+
+
 static func wins(cup: int) -> int:
 	return _file().get_value("won", str(cup), 0)
 

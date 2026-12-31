@@ -300,6 +300,8 @@ godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
 godot --headless --path game --script res://tests/stats_test.gd   # phép đếm thống kê
 godot --headless --path game --script res://tests/wallet_test.gd  # xu, mục tiêu, lý lịch cơ
+godot --headless --path game --script res://tests/account_test.gd # gộp tiến trình của hai máy
+node relay/test.mjs                                               # máy chủ: đăng nhập, xu, quyền truy cập
 godot --headless --path game --script res://tests/cup_test.gd     # nhánh đấu, mở giải, phần thưởng
 godot --path game --script res://tests/replay_test.gd     # xem lại cú vừa rồi
 ```
@@ -364,7 +366,10 @@ hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng 
 
 ## Xu, mục tiêu, lý lịch cơ
 
-Tất cả nằm trong `user://wallet.cfg`, chỉ trên máy này. Ai sửa file là sửa được xu, nên trước khi bán gì phải chuyển lên máy chủ.
+Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm lại xu và số của máy chủ mới được tính (`relay/README.md`, phần Tài khoản).
+
+- `scripts/account.gd`: đăng nhập Google qua trình duyệt, lưu và gộp tiến trình giữa các máy. Không đăng nhập hay mất mạng vẫn chơi được, có mạng thì tự lưu.
+  Chỉ lưu và nhận khi đang ở menu, không đụng vào giữa trận. Đăng xuất thì máy trở về như mới.
 
 - `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày, cây cơ đang nhắm. Xu không bao giờ được đem cược.
 - `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.

@@ -1,0 +1,390 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# account.gd — signing in, and keeping what the player has the same on all their devices. One
+# signs in at Google in the browser and the game only learns that it worked; the server
+# (relay/account.mjs) counts the coins. Everything can still be played signed out or without a
+# network: what happens then is kept here and told later. The game menu owns the one there is.
+class_name Account
+extends Node
+
+signal changed                     # signed in or out, saved, or could not be
+signal arrived                     # what the player has is no longer what it was: another device's play, or nothing
+
+enum { OUT, WAITING, IN }
+
+const EVERY := 30.0                # looks whether there is something to tell [s]
+const LISTEN := 2.0                # asks whether the browser is done
+const PATIENCE := 600.0            # the server gives as long
+const MOST := ["best_run", "best_streak"]      # of stats.gd: the best there has been, not a sum
+
+static var path := "user://account.cfg"        # scripts that try things point this elsewhere
+
+var state := OUT
+var code := ""                     # the number the browser must show too
+var trouble := ""                  # what went wrong last, for the page
+var free := func() -> bool: return true        # may what the player has change now? Not in a match
+var _cfg := ConfigFile.new()
+var _login := {}                   # {id, key, url} while signing in
+var _since := 0.0
+var _busy := false
+var _told_at := -1e9
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	_cfg.load(path)
+	state = IN if _token() != "" else OUT
+	var t := Timer.new()
+	t.wait_time = EVERY
+	t.timeout.connect(func(): if _unsaid(): sync())
+	add_child(t)
+	t.start()
+	sync.call_deferred()
+
+
+func _notification(what: int) -> void:
+	if state == WAITING and what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+		_listen()
+
+
+func _token() -> String:
+	return _cfg.get_value("me", "token", "")
+
+
+func _keep(key: String, value: Variant) -> void:
+	_cfg.set_value("me", key, value)
+	_cfg.save(path)
+
+
+## Signed in once, and the server no longer knows this device.
+func lapsed() -> bool:
+	return state != IN and _cfg.get_value("me", "who", "") != ""
+
+
+## When it was last saved, "" for not yet.
+func saved_at() -> String:
+	return _cfg.get_value("me", "at", "")
+
+
+## `done`: called with the status (0: no answer) and what came.
+func _ask(where: String, what: Dictionary, headers: Array, done: Callable) -> void:
+	var http := HTTPRequest.new()
+	http.timeout = 12.0
+	http.body_size_limit = 1 << 19
+	http.max_redirects = 0         # (a token goes to nobody else)
+	http.request_completed.connect(func(result: int, status: int, _h: PackedStringArray, body: PackedByteArray):
+		http.queue_free()
+		var json := JSON.new()
+		var good := result == HTTPRequest.RESULT_SUCCESS and json.parse(body.get_string_from_utf8()) == OK and json.data is Dictionary
+		done.call(status if good else 0, whole(json.data) if good else {}))
+	add_child(http)
+	if http.request(Lobby._site() + where, PackedStringArray(headers + ["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(what)) != OK:
+		http.queue_free()
+		done.call_deferred(0, {})
+
+
+func _ask_mine(how: String, what: Dictionary, done: Callable) -> void:
+	_ask("/me/" + how, what, ["Authorization: Bearer " + _token()], done)
+
+
+# ---- signing in --------------------------------------------------------------------
+func sign_in() -> void:
+	if state != OUT or _busy:
+		return
+	_busy = true
+	trouble = ""
+	_ask("/login/new", {"lang": "en" if Lang.english else "vi"}, [], func(status: int, r: Dictionary):
+		_busy = false
+		var url := str(r.get("url", ""))
+		if status != 200 or not url.begins_with(Lobby._site() + "/login/"):      # (nothing else is opened)
+			trouble = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.")
+		else:
+			_login = r
+			code = str(r.get("code", ""))
+			state = WAITING
+			_since = Time.get_unix_time_from_system()
+			OS.shell_open(url)
+			_wait()
+		changed.emit())
+
+
+func open_again() -> void:
+	OS.shell_open(_login["url"])
+
+
+func give_up(why := "") -> void:
+	_login = {}
+	code = ""
+	state = OUT
+	trouble = why
+	changed.emit()
+
+
+func _wait() -> void:
+	get_tree().create_timer(LISTEN).timeout.connect(_listen)
+
+
+func _listen() -> void:
+	if state != WAITING or _busy:
+		return
+	_busy = true
+	var id := str(_login["id"])
+	_ask("/login/%s/take" % id, {}, ["X-Bida-Key: " + str(_login["key"])], func(status: int, r: Dictionary):
+		_busy = false
+		if state != WAITING or str(_login["id"]) != id:
+			return
+		if status == 200 and r.get("t") == "in":
+			_come_in(str(r["token"]), str(r.get("how", "")))
+		elif status == 404 or Time.get_unix_time_from_system() - _since > PATIENCE:
+			give_up(Lang.t("Lần đăng nhập này đã hết hạn, thử lại nhé."))
+		else:
+			_wait())
+
+
+func _come_in(token: String, how: String) -> void:
+	var who := token.get_slice(".", 0)
+	var before: String = _cfg.get_value("me", "who", "")
+	if before != "" and before != who:         # what lies here is somebody else's
+		_wipe()
+	_login = {}
+	code = ""
+	state = IN
+	_keep("who", who)
+	_keep("how", how)
+	_keep("token", token)
+	get_window().request_attention()
+	changed.emit()
+	sync()
+
+
+# ---- telling and hearing ---------------------------------------------------------------
+func _unsaid() -> bool:
+	return state == IN and free.call() and (Wallet.untold() or gather() != _cfg.get_value("me", "base", {}))
+
+
+## From the home screen: other devices may have something new.
+func look() -> void:
+	if state == IN and (_unsaid() or Time.get_ticks_msec() / 1000.0 - _told_at > 60.0):
+		sync()
+
+
+## Tells the server what has happened and takes what it holds. `done` is called with whether it did.
+func sync(done := Callable(), tries := 3) -> void:
+	if state != IN or _busy:
+		if done.is_valid():
+			done.call(false)
+		return
+	_busy = true
+	_told_at = Time.get_ticks_msec() / 1000.0
+	var mine := gather()
+	var what := Wallet.telling()
+	what["rev"] = _cfg.get_value("me", "rev", 0)
+	what["save"] = mine
+	_ask_mine("sync", what, func(status: int, r: Dictionary):
+		_busy = false
+		var good := status == 200
+		if status == 401:
+			_lapse()
+		elif good:
+			Wallet.told(r["coins"], r["bought"])
+			if not r.has("save"):
+				_keep("base", mine)
+				_keep("rev", r["rev"])
+			elif free.call():
+				var anew: bool = r["rev"] < _cfg.get_value("me", "rev", 0)      # the account was deleted and begun again
+				var both := merge({} if anew else _cfg.get_value("me", "base", {}), gather(), r["save"])
+				put(both)
+				_keep("base", r["save"])
+				_keep("rev", r["rev"])
+				arrived.emit()
+				if both != r["save"]:
+					if tries > 0:
+						sync(done, tries - 1)
+						return
+					good = false
+			else:
+				good = false
+		trouble = "" if good or status == 401 else Lang.t("Chưa lưu được, có mạng game sẽ tự lưu lại.")
+		if good:
+			var t := Time.get_time_dict_from_system()
+			_keep("at", "%02d:%02d" % [t["hour"], t["minute"]])
+		changed.emit()
+		if done.is_valid():
+			done.call(good))
+
+
+func _lapse() -> void:
+	state = OUT
+	_keep("token", "")
+
+
+## Out: only once everything is on the server, for it leaves this device.
+func sign_out() -> void:
+	sync(func(good: bool):
+		if not good:
+			if state == IN:
+				trouble = Lang.t("Chưa lưu xong nên chưa đăng xuất được. Kiểm tra mạng rồi thử lại.")
+				changed.emit()
+			return
+		_ask_mine("out", {}, func(_s, _r): pass)
+		_leave())
+
+
+## The account and all it holds.
+func delete() -> void:
+	if _busy:
+		return
+	_busy = true
+	_ask_mine("delete", {}, func(status: int, _r: Dictionary):
+		_busy = false
+		if status == 200:
+			_leave()
+		elif status == 401:
+			_lapse()
+			changed.emit()
+		else:
+			trouble = Lang.t("Chưa xóa được. Kiểm tra mạng rồi thử lại.")
+			changed.emit())
+
+
+func _leave() -> void:
+	_wipe()
+	state = OUT
+	trouble = ""
+	arrived.emit()
+	changed.emit()
+
+
+## This device is as new, but for its settings.
+func _wipe() -> void:
+	_cfg.clear()
+	_cfg.save(path)
+	Wallet.wipe()
+	Stats.reset()
+	Cup.wipe()
+	for key in _records():
+		GameSettings.write(key, 0)
+	GameSettings.write("match/name1", GameSettings.DEFAULTS["match/name1"])
+	CueParts.choose(CueParts.PLAIN)
+
+
+# ---- what is kept ----------------------------------------------------------------------
+static func _records() -> Array:
+	return ["solo/best", "solo/best_ten"] + Practice.DRILLS.map(func(d): return "drill/" + d["id"])
+
+
+static func _section(f: ConfigFile, name_: String) -> Dictionary:
+	var out := {}
+	if f.has_section(name_):
+		for key in f.get_section_keys(name_):
+			out[key] = f.get_value(name_, key)
+	return out
+
+
+## All of it but the coins and what they bought, as it would come back from the server.
+static func gather() -> Dictionary:
+	var best := {}
+	for key in _records():
+		best[key] = GameSettings.read(key, 0)
+	var called: String = GameSettings.read("match/name1")
+	var out := {
+		"stats": _section(Stats._file(), "stats"),
+		"won": _section(Cup._file(), "won"),
+		"runs": _section(Cup._file(), "runs"),
+		"cues": _section(Wallet.file(), "cues"),
+		"goals": _section(Wallet.file(), "goals"),
+		"me": {"name": "" if called == Lang.t(GameSettings.DEFAULTS["match/name1"]) else called, "cue": CueParts.chosen(), "target": Wallet.target()},
+		"best": best,
+	}
+	return whole(JSON.parse_string(JSON.stringify(out)))
+
+
+static func put(all: Dictionary) -> void:
+	for part: Array in [[Stats._file(), "stats"], [Cup._file(), "won"], [Cup._file(), "runs"], [Wallet.file(), "cues"], [Wallet.file(), "goals"]]:
+		var f: ConfigFile = part[0]
+		if f.has_section(part[1]):
+			f.erase_section(part[1])
+		for key: String in all[part[1]]:
+			f.set_value(part[1], key, all[part[1]][key])
+	Stats._file().save(Stats.path)
+	Cup._file().save(Cup.path)
+	Wallet.aim_for(all["me"]["target"])        # (saves)
+	if all["me"]["name"] != "":
+		GameSettings.write("match/name1", all["me"]["name"])
+	CueParts.choose(all["me"]["cue"])
+	for key in _records():
+		GameSettings.write(key, all["best"].get(key, 0))
+
+
+## JSON knows no whole numbers; the game does.
+static func whole(v: Variant) -> Variant:
+	if v is float and v == floorf(v) and absf(v) < 1e15:
+		return int(v)
+	if v is Array:
+		return v.map(whole)
+	if v is Dictionary:
+		var out := {}
+		for key in v:
+			out[key] = whole(v[key])
+		return out
+	return v
+
+
+# ---- two devices --------------------------------------------------------------------------
+## What both have done since `base`, the last they agreed on (empty at the first meeting).
+static func merge(base: Dictionary, mine: Dictionary, theirs: Dictionary) -> Dictionary:
+	var by := func(part: String, how: Callable) -> Dictionary: return _each(_dict(base, part), _dict(mine, part), _dict(theirs, part), how)
+	return {
+		"stats": by.call("stats", func(key, b, m, t): return _best(b, m, t) if key in MOST else (_changed(b, m, t) if key == "streak" else _sum(b, m, t))),
+		"won": by.call("won", func(_k, b, m, t): return _sum(b, m, t)),
+		"runs": by.call("runs", func(_k, b, m, t): return _changed(b, m, t)),
+		"cues": by.call("cues", func(_k, b, m, t): return _each(b if b is Dictionary else {}, m if m is Dictionary else {}, t if t is Dictionary else {}, _cue)),
+		"goals": by.call("goals", func(key, b, m, t): return _sum(b, m, t) if key == "done" else _changed(b, m, t)),
+		"me": by.call("me", func(_k, b, m, t): return _changed(b, m, t)),
+		"best": by.call("best", func(key, b, m, t): return _least(m, t) if key.begins_with("solo/") else _best(b, m, t)),
+	}
+
+
+static func _dict(of: Dictionary, part: String) -> Dictionary:
+	return of[part] if of.get(part) is Dictionary else {}
+
+
+static func _each(b: Dictionary, m: Dictionary, t: Dictionary, how: Callable) -> Dictionary:
+	var out := {}
+	for key: String in m.keys() + t.keys():
+		if not out.has(key):
+			out[key] = how.call(key, b.get(key), m.get(key), t.get(key))
+	return out
+
+
+static func _cue(key: String, b: Variant, m: Variant, t: Variant) -> Variant:
+	if key != "cups":
+		return _best(b, m, t) if key == "run" else _sum(b, m, t)
+	var all: Array = (m if m is Array else []).duplicate()
+	for c in (t if t is Array else []):
+		if not c in all:
+			all.append(c)
+	all.sort()
+	return all
+
+
+static func _n(v: Variant) -> int:
+	return v if v is int else 0
+
+
+static func _sum(b: Variant, m: Variant, t: Variant) -> int:
+	return maxi(0, _n(t) + _n(m) - _n(b))
+
+
+## (less than it was: the player has cleared it)
+static func _best(b: Variant, m: Variant, t: Variant) -> int:
+	return _n(m) if _n(m) < _n(b) else maxi(_n(m), _n(t))
+
+
+## The fewest, 0 for none yet.
+static func _least(m: Variant, t: Variant) -> int:
+	return maxi(_n(m), _n(t)) if mini(_n(m), _n(t)) == 0 else mini(_n(m), _n(t))
+
+
+static func _changed(b: Variant, m: Variant, t: Variant) -> Variant:
+	return t if t != null and (b == null or m == b or m == null) else m

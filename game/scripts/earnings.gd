@@ -88,7 +88,7 @@ func match_over(won: bool, level: int, in_cup: bool) -> void:
 func title(cup: int) -> void:
 	CueLog.title(CueParts.chosen(), cup)
 	if Cup.wins(cup) == 1:
-		coins += Wallet.earn(CUP[cup])
+		coins += Wallet.earn_cup(cup, CUP[cup])
 		lines.append([Lang.t("vô địch lần đầu"), CUP[cup]])
 
 

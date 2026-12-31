@@ -1,4 +1,4 @@
-# Máy chủ chuyển tin cho "Đấu qua mạng"
+# Máy chủ: chuyển tin cho "Đấu qua mạng" và giữ tài khoản
 
 `worker.mjs` là một Cloudflare Worker, mỗi phòng một Durable Object, thêm một cái (`Lobby`) giữ danh sách phòng công khai và báo cáo. `local.mjs` chạy đúng file đó trên máy tính, chỉ cần Node.
 
@@ -23,6 +23,30 @@ Mở game kèm `-- --relay=ws://127.0.0.1:8787` để nối vào đó. Dùng đ�
    Đang dùng: `wss://bida-relay.bidasim9.workers.dev` (đưa lên lần đầu 30/12/2026).
 
 Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh lúc đó bị đứt, game tự nối lại.
+
+## Tài khoản
+
+`account.mjs` lo đăng nhập và giữ xu, đồ đã mua, tiến trình. Mỗi tài khoản một Durable Object, không cần tạo cơ sở dữ liệu.
+Game mở trình duyệt, người chơi đăng nhập ở Google, game hỏi máy chủ tới khi xong. Máy chủ chỉ giữ mã băm của số định danh Google, không giữ tên hay email.
+
+Bật lên, làm một lần:
+
+1. Vào https://console.cloud.google.com, tạo một project. Phần Google Auth Platform: điền tên app và email hỗ trợ, chọn External, bấm Publish app.
+2. Clients → Create client → Web application. Authorized redirect URIs điền `https://bida-relay.bidasim9.workers.dev/login/back`.
+3. Trong thư mục `relay`, dán Client ID và Client secret khi được hỏi. Hai thứ này không bao giờ nằm trong repo:
+   ```bash
+   npx wrangler deploy
+   npx wrangler secret put GOOGLE_ID
+   npx wrangler secret put GOOGLE_SECRET
+   ```
+
+Đổi sang tên miền riêng thì thêm một redirect URI nữa. Số định danh của người chơi không đổi nên ai cũng vào đúng tài khoản cũ.
+
+- Xu: game báo mỗi ngày kiếm bao nhiêu và mua gì, máy chủ cộng lại theo trần mỗi ngày và giá của chính nó. Sửa giá hay trần thì sửa cả `wallet.gd` và `account.mjs`, `test.mjs` so hai bên.
+- Máy chủ không xem lại trận đấu, nên người sửa game vẫn khai khống được tới kịch trần, và lần đăng nhập đầu khai được cả những ngày trước đó. Đồ bán bằng tiền thật không được dựa vào số xu này.
+- Tiến trình (thống kê, cúp, lý lịch cơ) do game gửi lên, chỉ chủ tài khoản đọc lại được. Hai máy chơi song song thì game gộp lại (`merge` trong `account.gd`).
+- Chạy thử: `node relay/local.mjs` có nút "người chơi thử" thay cho Google, tắt đi là quên hết. Kiểm tra: `node relay/test.mjs`.
+- App Store đòi thêm một cách đăng nhập như Apple khi đã có Google: thêm vào `PROVIDERS`.
 
 ## Phòng công khai và báo cáo
 

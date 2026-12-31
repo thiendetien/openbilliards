@@ -16,6 +16,10 @@
 //
 // The relay itself says: room, no, peer. Everything else is the players'.
 
+// /login and /me are the accounts: account.mjs.
+import { accounts } from "./account.mjs";
+export { Account, Login } from "./account.mjs";
+
 const EMPTY_MS = 120_000;     // a room both have left is kept this long
 const LONGEST = 16_384;       // characters in one message
 const NO_ROOM = "no-room", FULL = "full";
@@ -33,13 +37,18 @@ export default {
   async fetch(request, env) {
     const [what, code] = new URL(request.url).pathname.split("/").filter(Boolean);
     if ((request.headers.get("Upgrade") ?? "").toLowerCase() !== "websocket") {
+      if (what === "login" || what === "me") return accounts(request, env);
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
-      if (what === "report" && request.method === "POST") return report(request, env);
+      if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
       return new Response("Bida relay\n");
     }
     const ask = (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}`, request));
-    if (what === "join" && /^\d{5}$/.test(code ?? "")) return ask(code, "join");
+    if (what === "join" && /^\d{5}$/.test(code ?? "")) {
+      // (so that nobody goes through all the codes; who comes back to their seat has a key)
+      if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
+      return ask(code, "join");
+    }
     if (what === "new") {
       for (let i = 0; i < 8; i++) {
         const answer = await ask(digits(), "new");
@@ -49,6 +58,11 @@ export default {
     return new Response("not here\n", { status: 404 });
   },
 };
+
+/// More than `limit` (wrangler.toml) from one address.
+export async function often(limit, request) {
+  return limit ? !(await limit.limit({ key: request.headers.get("CF-Connecting-IP") ?? "" })).success : false;
+}
 
 async function report(request, env) {
   const said = await request.text();

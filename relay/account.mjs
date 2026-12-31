@@ -1,0 +1,313 @@
+// Copyright (c) 2026 Bida Sim fork authors.
+//
+// account.mjs: who a player is and what they have, for every device they sign in on. One Durable
+// Object for each account and, for ten minutes, one for each attempt to sign in.
+//
+// Signing in happens in the browser; the game never sees a password (game/scripts/account.gd):
+//   POST /login/new            the game begins     → {"id","key","code","url"}
+//   GET  /login/<id>           the page the game opens: shows the code the game shows
+//   POST /login/<id>/google    its button; on to Google, and from there to
+//   GET  /login/back           which notes who it is
+//   POST /login/<id>/take      the game asks, with its key, until it gets its token
+// With "Authorization: Bearer <account>.<secret>":
+//   POST /me/sync              what was earned, bought and played since; answers with what holds
+//   POST /me/out, /me/delete
+//
+// Kept of a person: a hash of the number Google knows them by. No name, no e-mail address.
+// Coins are counted here: how many a day can bring and what things cost is decided by this file.
+
+import { often } from "./worker.mjs";
+
+const LOGIN_MS = 10 * 60_000;
+const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
+const SESSIONS = 10;                   // devices to an account
+const SAID = 100_000, SAVED = 64_000;  // characters
+const BACK_DAYS = 60;                  // how late a day without a network may still be told
+const SYNCS = 30;                      // for one account in a minute
+
+// as in game/scripts/wallet.gd and earnings.gd (test.mjs compares them)
+export const GIFT = 100;
+export const A_DAY = { play: 200, net: 200, goal: 600 };
+export const CUPS = [150, 250, 400, 600, 1000];
+export const PRICES = {
+  cue_azure: 300, cue_emerald: 500, cue_lagoon: 800, cue_lotus: 1200, cue_lava: 1200, cue_amethyst: 1800, cue_brocade: 1800,
+  cloth_charcoal: 120, cloth_slate: 120, cloth_powder_blue: 120, cloth_electric_blue: 120, cloth_burgundy: 120, cloth_camel: 120,
+};
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const secret = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const hash = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+const log = (what, more = {}) => console.log(JSON.stringify({ what, ...more }));   // (never a token, a code or a whole account number)
+const answer = (what, status = 200) => new Response(JSON.stringify(what), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+const no = (status) => answer({ error: status }, status);
+const post = (stub, how, body = {}) => stub.fetch(new Request(`https://do/${how}`, { method: "POST", body: JSON.stringify(body) }));
+const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
+const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
+
+/// Where one can sign in. `go`: the page to send them to; `who`: who came back, or null.
+export const PROVIDERS = {
+  google: {
+    name: "Google",
+    ready: (env) => Boolean(env.GOOGLE_ID && env.GOOGLE_SECRET),
+    go: (env, back, state, nonce) => "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+      client_id: env.GOOGLE_ID, redirect_uri: back, response_type: "code", scope: "openid", state, nonce, prompt: "select_account" }),
+    async who(env, back, code, nonce) {
+      const got = await fetch("https://oauth2.googleapis.com/token", { method: "POST", signal: AbortSignal.timeout(10_000),
+        body: new URLSearchParams({ client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRET, code, redirect_uri: back, grant_type: "authorization_code" }) });
+      if (!got.ok) return null;
+      return google((await got.json()).id_token, env.GOOGLE_ID, nonce);
+    },
+  },
+};
+
+/// The number in a token that came straight from Google over TLS, so that its signature adds
+/// nothing (OpenID Connect Core 3.1.3.7); everything else about it is checked.
+export function google(token, audience, nonce, now = Date.now()) {
+  try {
+    const c = JSON.parse(atob(token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
+    const good = ["https://accounts.google.com", "accounts.google.com"].includes(c.iss) && c.aud === audience && c.exp * 1000 > now && c.nonce === nonce;
+    return good && typeof c.sub === "string" && c.sub !== "" ? c.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- what comes from outside -------------------------------------------------------
+export async function accounts(request, env) {
+  try {
+    const url = new URL(request.url);
+    const [area, id, how] = url.pathname.split("/").filter(Boolean);
+    if (area === "me") return request.method === "POST" ? await me(request, env, id) : no(405);
+    if (id === "new" && request.method === "POST") return await begin(request, env, url);
+    if (id === "back" && request.method === "GET") return await back(request, env, url);
+    if (!/^[0-9a-f]{64}$/.test(id ?? "")) return no(404);
+    if (how === undefined && request.method === "GET") return await door(env, id);
+    if (how === "take" && request.method === "POST") return await take(request, env, id);
+    if (Object.hasOwn(PROVIDERS, how ?? "") && request.method === "POST") return await go(request, env, url, id, how);
+    return no(404);
+  } catch (e) {
+    log("error", { name: e?.name, message: String(e?.message).slice(0, 200) });
+    return no(500);
+  }
+}
+
+async function begin(request, env, url) {
+  if (await often(env.KNOCKS, request)) return no(429);
+  const said = await body(request, 200);
+  const id = secret(), key = secret();
+  const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+  await post(attempt(env, id), "new", { key: await hash(key), code, en: said?.lang === "en" });
+  return answer({ id, key, code, url: `${url.origin}/login/${id}` });
+}
+
+/// The page with the code. Only its own button goes on (see `go`), so nobody can be sent past it.
+async function door(env, id) {
+  const l = await (await post(attempt(env, id), "look")).json();
+  if (!l) return page(false, "Trang này đã hết hạn", "Quay lại game và bấm Đăng nhập lần nữa.", "", 404);
+  const open = Object.entries(PROVIDERS).filter(([, p]) => p.ready(env));
+  const words = l.en ? ["Sign in to Bida Sim", "The game shows this number now. If it does not, or you did not press Sign in, close this page.", "Continue with "]
+    : ["Đăng nhập Bida Sim", "Game đang hiện đúng số này. Nếu không giống, hoặc bạn không bấm Đăng nhập trong game, hãy đóng trang này.", "Tiếp tục với "];
+  const buttons = open.map(([key, p]) => `<form method="post" action="/login/${id}/${key}"><button>${words[2]}${p.name}</button></form>`).join("");
+  return page(l.en, words[0], words[1], `<p class="code">${l.code}</p>${buttons || (l.en ? "<p>Signing in is not set up yet.</p>" : "<p>Máy chủ chưa bật đăng nhập.</p>")}`);
+}
+
+async function go(request, env, url, id, how) {
+  if (request.headers.get("Origin") !== url.origin || !PROVIDERS[how].ready(env)) return no(403);
+  const nonce = secret(), tie = secret();
+  const l = await (await post(attempt(env, id), "go", { how, nonce, tie: await hash(tie) })).json();
+  if (!l) return page(false, "Trang này đã hết hạn", "Quay lại game và bấm Đăng nhập lần nữa.", "", 404);
+  return new Response("", { status: 303, headers: { Location: PROVIDERS[how].go(env, `${url.origin}/login/back`, id, nonce), "Cache-Control": "no-store",
+    "Set-Cookie": `__Host-bida=${tie}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax` } });
+}
+
+/// Back from Google, in the browser that went there: the cookie says so.
+async function back(request, env, url) {
+  const id = url.searchParams.get("state") ?? "", code = url.searchParams.get("code") ?? "";
+  const tie = /(?:^|;\s*)__Host-bida=([0-9a-f]{64})(?:;|$)/.exec(request.headers.get("Cookie") ?? "")?.[1];
+  const failed = (en) => (en ? page(true, "Not signed in", "Go back to the game and try again.", "", 400) : page(false, "Chưa đăng nhập được", "Quay lại game và thử lại.", "", 400));
+  if (!/^[0-9a-f]{64}$/.test(id) || !tie) return failed(false);
+  const l = await (await post(attempt(env, id), "back", { tie: await hash(tie) })).json();
+  if (!l) return failed(false);
+  const sub = code === "" ? null : await PROVIDERS[l.how].who(env, `${url.origin}/login/back`, code, l.nonce);
+  if (!sub) {
+    log("login refused", { how: l.how });
+    return failed(l.en);
+  }
+  await post(attempt(env, id), "known", { who: await hash(`${l.how}:${sub}`), how: l.how });
+  return l.en ? page(true, "Signed in", "You can close this page and go back to the game.") : page(false, "Đã đăng nhập", "Đóng trang này và quay lại game.");
+}
+
+async function take(request, env, id) {
+  const l = await (await post(attempt(env, id), "take", { key: await hash(request.headers.get("X-Bida-Key") ?? "") })).json();
+  if (!l) return no(404);
+  if (!l.who) return answer({ t: "wait" });
+  const { key } = await (await post(account(env, l.who), "in")).json();
+  log("login", { how: l.how, who: l.who.slice(0, 8) });
+  return answer({ t: "in", token: `${l.who}.${key}`, how: l.how });
+}
+
+async function me(request, env, how) {
+  const token = /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "");
+  if (!token) return no(401);
+  if (!["sync", "out", "delete"].includes(how)) return no(404);
+  const said = await body(request, SAID);
+  if (!said) return no(400);
+  const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
+  if (got.status === 401) log("session refused", { who: token[1].slice(0, 8) });
+  if (how === "delete" && got.status === 200) log("deleted", { who: token[1].slice(0, 8) });
+  return answer(JSON.parse(await got.text()), got.status);
+}
+
+/// What was sent, when it is an object and no longer than `most`; else null.
+async function body(request, most) {
+  if (Number(request.headers.get("Content-Length") ?? 0) > most * 4) return null;
+  const text = await request.text();
+  if (text.length > most) return null;
+  try {
+    const what = JSON.parse(text);
+    return what && typeof what === "object" && !Array.isArray(what) ? what : null;
+  } catch {
+    return null;
+  }
+}
+
+/// All the words are this file's own: nothing from outside is ever put into a page.
+function page(en, title, about, more = "", status = 200) {
+  return new Response(`<!doctype html><html lang="${en ? "en" : "vi"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1b24;color:#efe9dc;font:18px/1.5 system-ui,sans-serif}
+main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.7rem;margin:0 0 .5rem}.code{font-size:3.4rem;font-weight:700;letter-spacing:.2em;margin:1rem 0;color:#e8b84a}
+button{font:inherit;font-weight:600;padding:.8rem 1.6rem;border:0;border-radius:.4rem;background:#e8b84a;color:#14100a;cursor:pointer}</style><main><h1>${title}</h1><p>${about}</p>${more}</main></html>`,
+  { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+    "Strict-Transport-Security": "max-age=31536000", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'" } });
+}
+
+// ---- one attempt to sign in ----------------------------------------------------------
+/// new → go (to Google) → back, once → known → take, once.
+export class Login {
+  constructor(ctx) {
+    this.kept = ctx.storage;
+  }
+
+  async fetch(request) {
+    const how = new URL(request.url).pathname.slice(1), said = await request.json();
+    if (how === "new") {
+      await this.kept.put("login", { ...said, until: Date.now() + LOGIN_MS });
+      await this.kept.setAlarm(Date.now() + LOGIN_MS);
+      return answer({});
+    }
+    const l = await this.kept.get("login");
+    if (!l || l.until < Date.now()) return answer(null);
+    if (how === "look") return answer(l.who ? null : { code: l.code, en: l.en });
+    if (how === "go") {
+      if (l.who) return answer(null);
+      await this.kept.put("login", { ...l, how: said.how, nonce: said.nonce, tie: said.tie });
+      return answer({});
+    }
+    if (how === "back") {
+      if (l.who || !l.tie || l.tie !== said.tie) return answer(null);
+      await this.kept.put("login", { ...l, tie: null, nonce: null });
+      return answer({ how: l.how, nonce: l.nonce, en: l.en });
+    }
+    if (how === "known") {
+      await this.kept.put("login", { ...l, who: said.who, how: said.how });
+      return answer({});
+    }
+    if (how === "take") {
+      if (l.key !== said.key) return answer(null);
+      if (l.who) await this.kept.deleteAll();
+      return answer({ who: l.who ?? null, how: l.how ?? null });
+    }
+    return no(404);
+  }
+
+  async alarm() {
+    await this.kept.deleteAll();
+  }
+}
+
+// ---- one account -----------------------------------------------------------------------
+export class Account {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.kept = ctx.storage;
+    this.times = [];
+  }
+
+  // (one thing at a time: two devices may be telling their stories at once)
+  fetch(request) {
+    return this.ctx.blockConcurrencyWhile(() => this.answer(request));
+  }
+
+  async answer(request) {
+    const how = new URL(request.url).pathname.slice(1), { key, said } = await request.json();
+    const now = Date.now();
+    let sessions = ((await this.kept.get("sessions")) ?? []).filter((s) => now - s.seen < SESSION_MS);
+    if (how === "in") {
+      const fresh = secret();
+      sessions = [...sessions, { key: await hash(fresh), seen: now }].sort((a, b) => b.seen - a.seen).slice(0, SESSIONS);
+      if (!(await this.kept.get("purse"))) await this.kept.put("purse", { coins: GIFT, bought: {}, cups: [], days: {}, batches: [], told: false });
+      await this.kept.put("sessions", sessions);
+      return answer({ key: fresh });
+    }
+    const session = sessions.find((s) => s.key === key);
+    if (!session) return no(401);
+    if (how === "out") {
+      await this.kept.put("sessions", sessions.filter((s) => s !== session));
+      return answer({});
+    }
+    if (how === "delete") {
+      await this.kept.deleteAll();
+      this.times = [];
+      return answer({});
+    }
+    this.times = this.times.filter((t) => now - t < 60_000);
+    if (this.times.length >= SYNCS) return no(429);
+    this.times.push(now);
+    if (now - session.seen > 3_600_000) {
+      session.seen = now;
+      await this.kept.put("sessions", sessions);
+    }
+    const purse = await this.kept.get("purse");
+    if (count(purse, said, now)) await this.kept.put("purse", purse);
+    const save = (await this.kept.get("save")) ?? { rev: 0, data: {} };
+    const mine = said.save && typeof said.save === "object" && !Array.isArray(said.save) ? said.save : null;
+    const holds = { coins: purse.coins, bought: Object.keys(purse.bought) };
+    if (!mine || said.rev !== save.rev) return answer({ ...holds, rev: save.rev, save: save.data });   // another device was here first: the game puts the two together
+    if (JSON.stringify(mine).length > SAVED) return no(413);
+    await this.kept.put("save", { rev: save.rev + 1, data: mine });
+    return answer({ ...holds, rev: save.rev + 1 });
+  }
+}
+
+/// Puts what a device has to tell into the purse, once for each batch. True when it changed.
+export function count(purse, said, now) {
+  const batch = said.batch;
+  if (typeof batch !== "string" || !/^[0-9a-f]{32}$/.test(batch) || purse.batches.includes(batch)) return false;
+  const latest = day(now + 14 * 3_600_000), earliest = purse.told ? day(now - BACK_DAYS * 86_400_000) : "2026-12-01";   // (a first time brings all from before the account)
+  const days = said.days && typeof said.days === "object" ? said.days : {};
+  for (const d of Object.keys(days).sort().slice(-400)) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > latest || d < earliest) continue;
+    const had = (purse.days[d] ??= { play: 0, net: 0, goal: 0 });
+    for (const k of Object.keys(A_DAY)) {
+      const n = days[d]?.[k];
+      const got = Number.isSafeInteger(n) && n > 0 ? Math.min(n, A_DAY[k] - had[k]) : 0;
+      had[k] += got;
+      purse.coins += got;
+    }
+  }
+  for (const c of Array.isArray(said.cups) ? said.cups.slice(0, CUPS.length) : []) {
+    if (!Number.isInteger(c) || !(c in CUPS) || purse.cups.includes(c)) continue;
+    purse.cups.push(c);
+    purse.coins += CUPS[c];
+  }
+  for (const what of Array.isArray(said.buys) ? said.buys.slice(0, 50) : []) {
+    if (typeof what !== "string" || !Object.hasOwn(PRICES, what) || Object.hasOwn(purse.bought, what) || purse.coins < PRICES[what]) continue;
+    purse.bought[what] = true;
+    purse.coins -= PRICES[what];
+  }
+  purse.told = true;
+  purse.batches = [...purse.batches, batch].slice(-50);
+  for (const d of Object.keys(purse.days)) if (d < day(now - (BACK_DAYS + 2) * 86_400_000)) delete purse.days[d];
+  return true;
+}
