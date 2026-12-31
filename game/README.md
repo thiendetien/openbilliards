@@ -368,7 +368,7 @@ hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng 
 
 Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm lại xu và số của máy chủ mới được tính (`relay/README.md`, phần Tài khoản).
 
-- `scripts/account.gd`: đăng nhập Google qua trình duyệt, lưu và gộp tiến trình giữa các máy. Không đăng nhập hay mất mạng vẫn chơi được, có mạng thì tự lưu.
+- `scripts/account.gd`: đăng nhập Google (`login_door.gd`: đường từ trình duyệt về game), lưu và gộp tiến trình giữa các máy. Không đăng nhập hay mất mạng vẫn chơi được, có mạng thì tự lưu.
   Chỉ lưu và nhận khi đang ở menu, không đụng vào giữa trận. Đăng xuất thì máy trở về như mới.
 
 - `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày, cây cơ đang nhắm. Xu không bao giờ được đem cược.

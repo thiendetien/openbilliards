@@ -613,4 +613,6 @@ const WORDS := {
 	"Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được.": "Deleting the account erases all coins, cues, cups and statistics for good.",
 	"Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy tên thật hay email.": "You can play without an account. Signing in with Google is optional, and the game never gets your real name or email.",
 	"Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ.": "Settings and progress stay on your device. If you sign in, a copy of your progress is kept on our server.",
+	"Xong rồi. Đóng trang này và quay lại game.": "All done. Close this page and go back to the game.",
+	"Chọn tài khoản Google của bạn. Xong là game tự vào.": "Choose your Google account. The game continues by itself afterwards.",
 }

@@ -841,8 +841,11 @@ func _account(v: Container) -> void:
 			say.call(Lang.t("Không đăng nhập vẫn chơi được đủ, mọi thứ chỉ nằm trên máy này."), 19, UiKit.DIM)
 			say.call(Lang.t("Game chỉ biết một mã số của tài khoản Google, không lấy tên hay email của bạn."), 19, UiKit.DIM)
 		Account.WAITING:
-			say.call(Lang.t("Trình duyệt vừa mở. Trang đó phải hiện đúng số này:"))
-			v.add_child(UiKit.label(account.code, 84, UiKit.GOLD, UiKit.TITLE))
+			if account.code == "":
+				say.call(Lang.t("Chọn tài khoản Google của bạn. Xong là game tự vào."))
+			else:
+				say.call(Lang.t("Trình duyệt vừa mở. Trang đó phải hiện đúng số này:"))
+				v.add_child(UiKit.label(account.code, 84, UiKit.GOLD, UiKit.TITLE))
 			say.call(Lang.t("Đang chờ bạn đăng nhập xong…"), 19, UiKit.DIM)
 			var row := UiKit.hbox(12)
 			row.add_child(UiKit.button("Mở lại trang", account.open_again, 200))

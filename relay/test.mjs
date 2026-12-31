@@ -3,7 +3,7 @@
 // test.mjs: accounts, tried from outside against local.mjs.   node relay/test.mjs
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { A_DAY, CUPS, GIFT, PRICES, count, google } from "./account.mjs";
+import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count } from "./account.mjs";
 
 let bad = 0;
 const ok = (what, good) => {
@@ -24,9 +24,27 @@ ok("same prices as the game", JSON.stringify(Object.entries(prices).sort()) === 
 ok("same limits", num("GIFT") === GIFT && num("A_DAY") === A_DAY.play && num("NET_WIN") * num("NET_WINS") === A_DAY.net && num("GOALS_A_DAY") === A_DAY.goal);
 ok("same cups", /const CUP := (\[.*?\])/.exec(earnings)[1].replaceAll(" ", "") === JSON.stringify(CUPS));
 
-const claims = (c) => `x.${Buffer.from(JSON.stringify({ iss: "https://accounts.google.com", aud: "me", exp: 2e9, nonce: "n", sub: "7", ...c })).toString("base64url")}.x`;
-ok("Google's token", google(claims({}), "me", "n", 1e12) === "7");
-ok("not somebody else's", [{ iss: "https://evil" }, { aud: "you" }, { exp: 1 }, { nonce: "m" }, { sub: 7 }].every((c) => google(claims(c), "me", "n", 1e12) === null) && google("junk", "me", "n") === null);
+// Google and Firebase, played by a few lines: what is sent to them, and what comes of it
+{
+  const env = { GOOGLE_ID: "id", GOOGLE_SECRET: "s", FIREBASE_KEY: "k" }, real = globalThis.fetch, sent = [], quiet = console.log;
+  let firebase = [200, { localId: "abc", refreshToken: "r" }];
+  globalThis.fetch = async (where, { body }) => {
+    sent.push([where, body]);
+    const [status, what] = where.includes("oauth2") ? [200, { id_token: "a.b.c" }] : firebase;
+    return new Response(JSON.stringify(what), { status });
+  };
+  console.log = () => {};
+  const who = () => PROVIDERS.google.who(env, "https://x/login/back", "code");
+  const good = await who(), form = new URLSearchParams(JSON.parse(sent[1][1]).postBody);
+  firebase = [400, { error: { message: "USER_DISABLED" } }];
+  const banned = await who();
+  firebase = [200, {}];
+  const odd = await who();
+  globalThis.fetch = real;
+  console.log = quiet;
+  ok("Google's token goes to Firebase", good.who === "firebase:abc" && good.keep === "r" && sent[0][1].get("code") === "code" && form.get("id_token") === "a.b.c" && form.get("providerId") === "google.com");
+  ok("nobody unless Firebase says so", banned === null && odd === null);
+}
 
 const now = Date.parse("2027-03-01T12:00:00Z"), id = (n) => String(n).padStart(32, "0");
 const purse = () => ({ coins: 100, bought: {}, cups: [], days: {}, batches: [], told: true });
@@ -84,6 +102,21 @@ try {
   ok("nobody without a token", (await call("/me/sync")).status === 401 && (await call("/me/sync", {}, { Authorization: `Bearer ${one.token.split(".")[0]}.${"0".repeat(64)}` })).status === 401 && (await fetch(`${at}/me/sync`)).status === 405);
   ok("nothing odd or huge", (await as(one, "sync", "[]")).status === 400 && (await as(one, "sync", "{")).status === 400 && (await as(one, "sync", { save: { x: "x".repeat(70_000) }, rev: 2 })).status === 413 && (await as(one, "sync", "x".repeat(200_000))).status === 400);
   ok("signed out is out", (await as(one, "out")).status === 200 && (await as(one, "sync")).status === 401 && (await as(two, "sync")).status === 200);
+
+  // the way the game goes: straight on, and back to the device it began on
+  const direct = async (how) => {
+    const d = await (await call("/login/new", how)).json();
+    const on = await fetch(d.url, { redirect: "manual" });
+    const end = await fetch(on.headers.get("Location"), { headers: { Cookie: on.headers.get("Set-Cookie").split(";")[0] }, redirect: "manual" });
+    return { d, to: end.headers.get("Location"), take: async (proof) => (await call(`/login/${d.id}/take`, {}, { "X-Bida-Key": d.key, "X-Bida-Proof": proof })).json() };
+  };
+  const pc = await direct({ port: 50123 });
+  ok("no page between, back to the game's own port", /^http:\/\/127\.0\.0\.1:50123\/\?k=[0-9a-f]{64}$/.test(pc.to));
+  ok("no token without the proof", (await pc.take("")).t === "wait" && (await pc.take("0".repeat(64))).t === "wait");
+  ok("with it", (await pc.take(pc.to.split("k=")[1])).t === "in");
+  ok("or to the app", (await direct({ app: true })).to.startsWith("bidasim://in?k="));
+  const odd = await (await call("/login/new", { port: "80@evil.example" })).json();
+  ok("nowhere else", (await fetch(odd.url, { redirect: "manual" })).status === 200);
   let last = 0;
   for (let i = 0; i < 40; i++) last = (await as(two, "sync")).status;
   ok("not too often", last === 429);

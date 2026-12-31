@@ -27,20 +27,26 @@ Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh 
 ## Tài khoản
 
 `account.mjs` lo đăng nhập và giữ xu, đồ đã mua, tiến trình. Mỗi tài khoản một Durable Object, không cần tạo cơ sở dữ liệu.
-Game mở trình duyệt, người chơi đăng nhập ở Google, game hỏi máy chủ tới khi xong. Máy chủ chỉ giữ mã băm của số định danh Google, không giữ tên hay email.
+Người chơi chọn tài khoản Google, Firebase Authentication xác nhận, rồi trình duyệt tự quay về game: trên PC qua một cổng nội bộ, trên iPhone và iPad qua bảng đăng nhập của iOS.
+Máy chủ chỉ giữ mã băm của tài khoản Firebase, không giữ tên hay email. Xem danh sách và khóa đăng nhập của ai đó ở Firebase Console; người bị khóa vẫn chơi tiếp được trên máy đang đăng nhập.
 
 Bật lên, làm một lần:
 
-1. Vào https://console.cloud.google.com, tạo một project. Phần Google Auth Platform: điền tên app và email hỗ trợ, chọn External, bấm Publish app.
-2. Clients → Create client → Web application. Authorized redirect URIs điền `https://bida-relay.bidasim9.workers.dev/login/back`.
-3. Trong thư mục `relay`, dán Client ID và Client secret khi được hỏi. Hai thứ này không bao giờ nằm trong repo:
+1. https://console.firebase.google.com: tạo project, tắt Google Analytics. Vào Authentication, tab Sign-in method, bật **Google**, bấm Save.
+2. https://console.cloud.google.com/apis/credentials, chọn đúng project đó, mở OAuth client loại Web mà Firebase vừa tạo. Thêm vào Authorized redirect URIs:
+   `https://bida-relay.bidasim9.workers.dev/login/back`. Client ID và Client secret nằm ở trang này.
+3. Firebase, Project settings, General: chép **Web API Key**.
+4. Trong thư mục `relay`, dán từng thứ khi được hỏi. Không bao giờ để chúng trong repo:
    ```bash
    npx wrangler deploy
    npx wrangler secret put GOOGLE_ID
    npx wrangler secret put GOOGLE_SECRET
+   npx wrangler secret put FIREBASE_KEY
    ```
 
-Đổi sang tên miền riêng thì thêm một redirect URI nữa. Số định danh của người chơi không đổi nên ai cũng vào đúng tài khoản cũ.
+Người ngoài đăng nhập mà Google báo app đang thử nghiệm thì vào Google Auth Platform, Audience, bấm Publish app.
+Đổi sang tên miền riêng thì thêm một redirect URI nữa, ai cũng vẫn vào đúng tài khoản cũ.
+Sửa phần iOS (`web_sign_in.rs`) thì trên Mac phải chạy lại `./game/build-native.sh ios`.
 
 - Xu: game báo mỗi ngày kiếm bao nhiêu và mua gì, máy chủ cộng lại theo trần mỗi ngày và giá của chính nó. Sửa giá hay trần thì sửa cả `wallet.gd` và `account.mjs`, `test.mjs` so hai bên.
 - Máy chủ không xem lại trận đấu, nên người sửa game vẫn khai khống được tới kịch trần, và lần đăng nhập đầu khai được cả những ngày trước đó. Đồ bán bằng tiền thật không được dựa vào số xu này.

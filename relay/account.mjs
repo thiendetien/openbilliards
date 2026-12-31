@@ -5,15 +5,19 @@
 //
 // Signing in happens in the browser; the game never sees a password (game/scripts/account.gd):
 //   POST /login/new            the game begins     → {"id","key","code","url"}
-//   GET  /login/<id>           the page the game opens: shows the code the game shows
-//   POST /login/<id>/google    its button; on to Google, and from there to
-//   GET  /login/back           which notes who it is
-//   POST /login/<id>/take      the game asks, with its key, until it gets its token
+//   GET  /login/<id>           what the game opens: goes straight on to Google, and from there to
+//   GET  /login/back           which has Firebase say who it is and sends the browser back to the
+//                              game on the same device with a proof
+//   POST /login/<id>/take      the game asks, with its key and the proof, and gets its token
+// The proof is there because anybody may be sent such an address by somebody else: the proof then
+// ends up on the wrong device. A game that nothing can be sent back to has the page show a code
+// instead, the same as the game shows, with a button to go on (POST /login/<id>/google).
 // With "Authorization: Bearer <account>.<secret>":
 //   POST /me/sync              what was earned, bought and played since; answers with what holds
 //   POST /me/out, /me/delete
 //
-// Kept of a person: a hash of the number Google knows them by. No name, no e-mail address.
+// Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. No
+// name, no e-mail address: Google is not asked for them, so Firebase does not have them either.
 // Coins are counted here: how many a day can bring and what things cost is decided by this file.
 
 import { often } from "./worker.mjs";
@@ -45,32 +49,42 @@ const post = (stub, how, body = {}) => stub.fetch(new Request(`https://do/${how}
 const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
 
-/// Where one can sign in. `go`: the page to send them to; `who`: who came back, or null.
+/// Where one can sign in. `go`: the page to send them to; `who`: who came back, {who, keep}, or null.
 export const PROVIDERS = {
   google: {
     name: "Google",
-    ready: (env) => Boolean(env.GOOGLE_ID && env.GOOGLE_SECRET),
-    go: (env, back, state, nonce) => "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
-      client_id: env.GOOGLE_ID, redirect_uri: back, response_type: "code", scope: "openid", state, nonce, prompt: "select_account" }),
-    async who(env, back, code, nonce) {
-      const got = await fetch("https://oauth2.googleapis.com/token", { method: "POST", signal: AbortSignal.timeout(10_000),
-        body: new URLSearchParams({ client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRET, code, redirect_uri: back, grant_type: "authorization_code" }) });
-      if (!got.ok) return null;
-      return google((await got.json()).id_token, env.GOOGLE_ID, nonce);
+    ready: (env) => Boolean(env.GOOGLE_ID && env.GOOGLE_SECRET && env.FIREBASE_KEY),
+    go: (env, back, state) => "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+      client_id: env.GOOGLE_ID, redirect_uri: back, response_type: "code", scope: "openid", state, prompt: "select_account" }),
+    async who(env, back, code) {
+      const got = await ask("https://oauth2.googleapis.com/token", new URLSearchParams({
+        client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRET, code, redirect_uri: back, grant_type: "authorization_code" }));
+      return got?.id_token ? firebase(env, back, new URLSearchParams({ id_token: got.id_token, providerId: "google.com" })) : null;
     },
   },
 };
 
-/// The number in a token that came straight from Google over TLS, so that its signature adds
-/// nothing (OpenID Connect Core 3.1.3.7); everything else about it is checked.
-export function google(token, audience, nonce, now = Date.now()) {
-  try {
-    const c = JSON.parse(atob(token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
-    const good = ["https://accounts.google.com", "accounts.google.com"].includes(c.iss) && c.aud === audience && c.exp * 1000 > now && c.nonce === nonce;
-    return good && typeof c.sub === "string" && c.sub !== "" ? c.sub : null;
-  } catch {
-    return null;
-  }
+/// What a server answers, null when it says no (which is logged).
+async function ask(where, what) {
+  const form = what instanceof URLSearchParams;
+  const got = await fetch(where, { method: "POST", signal: AbortSignal.timeout(10_000), body: form ? what : JSON.stringify(what), headers: form ? {} : { "Content-Type": "application/json" } });
+  const said = await got.json().catch(() => null);
+  if (got.ok) return said ?? {};
+  const why = said?.error?.message ?? said?.error;
+  log("no from", { host: new URL(where).host, status: got.status, why: typeof why === "string" ? why.slice(0, 80) : "" });
+  return null;
+}
+
+/// Firebase looks the provider's token over and knows the player by a number of its own.
+async function firebase(env, back, token) {
+  const got = await ask(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${env.FIREBASE_KEY}`,
+    { requestUri: back, postBody: token.toString(), returnSecureToken: true, returnIdpCredential: false });
+  return typeof got?.localId === "string" && got.localId !== "" ? { who: `firebase:${got.localId}`, keep: got.refreshToken } : null;
+}
+
+async function forget(env, keep) {
+  const got = await ask(`https://securetoken.googleapis.com/v1/token?key=${env.FIREBASE_KEY}`, new URLSearchParams({ grant_type: "refresh_token", refresh_token: keep }));
+  return Boolean(got?.id_token && (await ask(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${env.FIREBASE_KEY}`, { idToken: got.id_token })));
 }
 
 // ---- what comes from outside -------------------------------------------------------
@@ -82,9 +96,11 @@ export async function accounts(request, env) {
     if (id === "new" && request.method === "POST") return await begin(request, env, url);
     if (id === "back" && request.method === "GET") return await back(request, env, url);
     if (!/^[0-9a-f]{64}$/.test(id ?? "")) return no(404);
-    if (how === undefined && request.method === "GET") return await door(env, id);
+    if (how === undefined && request.method === "GET") return await door(env, url, id);
     if (how === "take" && request.method === "POST") return await take(request, env, id);
-    if (Object.hasOwn(PROVIDERS, how ?? "") && request.method === "POST") return await go(request, env, url, id, how);
+    if (Object.hasOwn(PROVIDERS, how ?? "") && request.method === "POST") {
+      return request.headers.get("Origin") === url.origin && PROVIDERS[how].ready(env) ? await go(env, url, id, how) : no(403);
+    }
     return no(404);
   } catch (e) {
     log("error", { name: e?.name, message: String(e?.message).slice(0, 200) });
@@ -97,27 +113,30 @@ async function begin(request, env, url) {
   const said = await body(request, 200);
   const id = secret(), key = secret();
   const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
-  await post(attempt(env, id), "new", { key: await hash(key), code, en: said?.lang === "en" });
+  const port = said?.port;
+  const to = Number.isInteger(port) && port > 1023 && port < 65_536 ? `http://127.0.0.1:${port}/` : said?.app === true ? "bidasim://in" : null;
+  await post(attempt(env, id), "new", { key: await hash(key), code, en: said?.lang === "en", to });
   return answer({ id, key, code, url: `${url.origin}/login/${id}` });
 }
 
-/// The page with the code. Only its own button goes on (see `go`), so nobody can be sent past it.
-async function door(env, id) {
+/// On to Google, or the page with the code. Only the page's own button goes on from there (see
+/// `accounts`), so nobody can be sent past it.
+async function door(env, url, id) {
   const l = await (await post(attempt(env, id), "look")).json();
   if (!l) return page(false, "Trang này đã hết hạn", "Quay lại game và bấm Đăng nhập lần nữa.", "", 404);
   const open = Object.entries(PROVIDERS).filter(([, p]) => p.ready(env));
+  if (l.to && open.length > 0) return go(env, url, id, open[0][0]);
   const words = l.en ? ["Sign in to Bida Sim", "The game shows this number now. If it does not, or you did not press Sign in, close this page.", "Continue with "]
     : ["Đăng nhập Bida Sim", "Game đang hiện đúng số này. Nếu không giống, hoặc bạn không bấm Đăng nhập trong game, hãy đóng trang này.", "Tiếp tục với "];
   const buttons = open.map(([key, p]) => `<form method="post" action="/login/${id}/${key}"><button>${words[2]}${p.name}</button></form>`).join("");
   return page(l.en, words[0], words[1], `<p class="code">${l.code}</p>${buttons || (l.en ? "<p>Signing in is not set up yet.</p>" : "<p>Máy chủ chưa bật đăng nhập.</p>")}`);
 }
 
-async function go(request, env, url, id, how) {
-  if (request.headers.get("Origin") !== url.origin || !PROVIDERS[how].ready(env)) return no(403);
-  const nonce = secret(), tie = secret();
-  const l = await (await post(attempt(env, id), "go", { how, nonce, tie: await hash(tie) })).json();
+async function go(env, url, id, how) {
+  const tie = secret();
+  const l = await (await post(attempt(env, id), "go", { how, tie: await hash(tie) })).json();
   if (!l) return page(false, "Trang này đã hết hạn", "Quay lại game và bấm Đăng nhập lần nữa.", "", 404);
-  return new Response("", { status: 303, headers: { Location: PROVIDERS[how].go(env, `${url.origin}/login/back`, id, nonce), "Cache-Control": "no-store",
+  return new Response("", { status: 303, headers: { Location: PROVIDERS[how].go(env, `${url.origin}/login/back`, id), "Cache-Control": "no-store",
     "Set-Cookie": `__Host-bida=${tie}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax` } });
 }
 
@@ -129,20 +148,23 @@ async function back(request, env, url) {
   if (!/^[0-9a-f]{64}$/.test(id) || !tie) return failed(false);
   const l = await (await post(attempt(env, id), "back", { tie: await hash(tie) })).json();
   if (!l) return failed(false);
-  const sub = code === "" ? null : await PROVIDERS[l.how].who(env, `${url.origin}/login/back`, code, l.nonce);
-  if (!sub) {
+  const send = (what) => new Response("", { status: 303, headers: { Location: `${l.to}?${what}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  const got = code === "" ? null : await PROVIDERS[l.how].who(env, `${url.origin}/login/back`, code);
+  if (!got) {
     log("login refused", { how: l.how });
-    return failed(l.en);
+    return l.to?.startsWith("bidasim:") ? send("no=1") : failed(l.en);
   }
-  await post(attempt(env, id), "known", { who: await hash(`${l.how}:${sub}`), how: l.how });
+  const proof = secret();
+  await post(attempt(env, id), "known", { who: await hash(got.who), keep: got.keep ?? null, proof: await hash(proof) });
+  if (l.to) return send(`k=${proof}`);
   return l.en ? page(true, "Signed in", "You can close this page and go back to the game.") : page(false, "Đã đăng nhập", "Đóng trang này và quay lại game.");
 }
 
 async function take(request, env, id) {
-  const l = await (await post(attempt(env, id), "take", { key: await hash(request.headers.get("X-Bida-Key") ?? "") })).json();
+  const l = await (await post(attempt(env, id), "take", { key: await hash(request.headers.get("X-Bida-Key") ?? ""), proof: await hash(request.headers.get("X-Bida-Proof") ?? "") })).json();
   if (!l) return no(404);
   if (!l.who) return answer({ t: "wait" });
-  const { key } = await (await post(account(env, l.who), "in")).json();
+  const { key } = await (await post(account(env, l.who), "in", { keep: l.keep })).json();
   log("login", { how: l.how, who: l.who.slice(0, 8) });
   return answer({ t: "in", token: `${l.who}.${key}`, how: l.how });
 }
@@ -155,8 +177,13 @@ async function me(request, env, how) {
   if (!said) return no(400);
   const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
   if (got.status === 401) log("session refused", { who: token[1].slice(0, 8) });
-  if (how === "delete" && got.status === 200) log("deleted", { who: token[1].slice(0, 8) });
-  return answer(JSON.parse(await got.text()), got.status);
+  const says = await got.json();
+  if (how === "delete" && got.status === 200) {
+    const gone = says.keep ? await forget(env, says.keep).catch(() => false) : true;
+    log("deleted", { who: token[1].slice(0, 8), firebase: gone });
+    return answer({});
+  }
+  return answer(says, got.status);
 }
 
 /// What was sent, when it is an object and no longer than `most`; else null.
@@ -198,25 +225,26 @@ export class Login {
     }
     const l = await this.kept.get("login");
     if (!l || l.until < Date.now()) return answer(null);
-    if (how === "look") return answer(l.who ? null : { code: l.code, en: l.en });
+    if (how === "look") return answer(l.who ? null : { code: l.code, en: l.en, to: l.to });
     if (how === "go") {
       if (l.who) return answer(null);
-      await this.kept.put("login", { ...l, how: said.how, nonce: said.nonce, tie: said.tie });
+      await this.kept.put("login", { ...l, how: said.how, tie: said.tie });
       return answer({});
     }
     if (how === "back") {
       if (l.who || !l.tie || l.tie !== said.tie) return answer(null);
-      await this.kept.put("login", { ...l, tie: null, nonce: null });
-      return answer({ how: l.how, nonce: l.nonce, en: l.en });
+      await this.kept.put("login", { ...l, tie: null });
+      return answer({ how: l.how, en: l.en, to: l.to });
     }
     if (how === "known") {
-      await this.kept.put("login", { ...l, who: said.who, how: said.how });
+      await this.kept.put("login", { ...l, who: said.who, keep: said.keep, proof: said.proof });
       return answer({});
     }
     if (how === "take") {
       if (l.key !== said.key) return answer(null);
-      if (l.who) await this.kept.deleteAll();
-      return answer({ who: l.who ?? null, how: l.how ?? null });
+      if (!l.who || (l.to && l.proof !== said.proof)) return answer({ who: null });
+      await this.kept.deleteAll();
+      return answer({ who: l.who, how: l.how, keep: l.keep });
     }
     return no(404);
   }
@@ -240,7 +268,7 @@ export class Account {
   }
 
   async answer(request) {
-    const how = new URL(request.url).pathname.slice(1), { key, said } = await request.json();
+    const how = new URL(request.url).pathname.slice(1), { key, said, keep } = await request.json();
     const now = Date.now();
     let sessions = ((await this.kept.get("sessions")) ?? []).filter((s) => now - s.seen < SESSION_MS);
     if (how === "in") {
@@ -248,6 +276,7 @@ export class Account {
       sessions = [...sessions, { key: await hash(fresh), seen: now }].sort((a, b) => b.seen - a.seen).slice(0, SESSIONS);
       if (!(await this.kept.get("purse"))) await this.kept.put("purse", { coins: GIFT, bought: {}, cups: [], days: {}, batches: [], told: false });
       await this.kept.put("sessions", sessions);
+      if (keep) await this.kept.put("keep", keep);
       return answer({ key: fresh });
     }
     const session = sessions.find((s) => s.key === key);
@@ -257,9 +286,10 @@ export class Account {
       return answer({});
     }
     if (how === "delete") {
+      const last = (await this.kept.get("keep")) ?? null;
       await this.kept.deleteAll();
       this.times = [];
-      return answer({});
+      return answer({ keep: last });
     }
     this.times = this.times.filter((t) => now - t < 60_000);
     if (this.times.length >= SYNCS) return no(429);

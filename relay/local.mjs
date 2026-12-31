@@ -2,7 +2,7 @@
 //
 // local.mjs: worker.mjs, unchanged, on your own computer. For trying things out and for
 // playing within one Wi-Fi. Needs only Node:   node relay/local.mjs [port]
-// Signing in goes to a stand-in for Google here, unless GOOGLE_ID and GOOGLE_SECRET are set. Accounts
+// Signing in goes to a stand-in for Google here, unless GOOGLE_ID, GOOGLE_SECRET and FIREBASE_KEY are set. Accounts
 // are forgotten when it stops.
 // This file is the little of Cloudflare that the worker uses: sockets, storage, an alarm.
 import { createHash } from "node:crypto";
@@ -108,7 +108,7 @@ globalThis.Request = class {   // (and drops the header Upgrade)
 const { default: worker, Room, Lobby, Account, Login } = await import("./worker.mjs");
 const { PROVIDERS } = await import("./account.mjs");
 if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player there is (BIDA_WHO: another)
-  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => process.env.BIDA_WHO ?? "1" };
+  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => ({ who: `trial:${process.env.BIDA_WHO ?? 1}` }) };
 }
 
 class Ctx {
@@ -170,6 +170,7 @@ const env = {
   REPORT_KEY: process.env.REPORT_KEY,
   GOOGLE_ID: process.env.GOOGLE_ID,
   GOOGLE_SECRET: process.env.GOOGLE_SECRET,
+  FIREBASE_KEY: process.env.FIREBASE_KEY,
   ACCOUNT: kind(Account),
   LOGIN: kind(Login),
   LOBBY: { idFromName: (name) => name, get: () => hall },

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # account.gd — signing in, and keeping what the player has the same on all their devices. One
-# signs in at Google in the browser and the game only learns that it worked; the server
+# signs in at Google in the browser (login_door.gd) and the game only learns that it worked; the server
 # (relay/account.mjs) counts the coins. Everything can still be played signed out or without a
 # network: what happens then is kept here and told later. The game menu owns the one there is.
 class_name Account
@@ -20,11 +20,13 @@ const MOST := ["best_run", "best_streak"]      # of stats.gd: the best there has
 static var path := "user://account.cfg"        # scripts that try things point this elsewhere
 
 var state := OUT
-var code := ""                     # the number the browser must show too
+var code := ""                     # the number the browser must show too, "" when it finds its own way back
 var trouble := ""                  # what went wrong last, for the page
 var free := func() -> bool: return true        # may what the player has change now? Not in a match
 var _cfg := ConfigFile.new()
 var _login := {}                   # {id, key, url} while signing in
+var _door: LoginDoor
+var _proof := ""                   # what the browser has brought back
 var _since := 0.0
 var _busy := false
 var _told_at := -1e9
@@ -93,28 +95,44 @@ func sign_in() -> void:
 		return
 	_busy = true
 	trouble = ""
-	_ask("/login/new", {"lang": "en" if Lang.english else "vi"}, [], func(status: int, r: Dictionary):
+	_door = LoginDoor.new()
+	add_child(_door)
+	_door.came.connect(func(proof: String):
+		_proof = proof
+		_listen())
+	_door.closed.connect(give_up)
+	var where := _door.address()
+	_ask("/login/new", where.merged({"lang": "en" if Lang.english else "vi"}), [], func(status: int, r: Dictionary):
 		_busy = false
 		var url := str(r.get("url", ""))
 		if status != 200 or not url.begins_with(Lobby._site() + "/login/"):      # (nothing else is opened)
+			_shut_door()
 			trouble = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.")
 		else:
 			_login = r
-			code = str(r.get("code", ""))
+			code = str(r.get("code", "")) if where.is_empty() else ""
 			state = WAITING
 			_since = Time.get_unix_time_from_system()
-			OS.shell_open(url)
+			_door.open(url)
 			_wait()
 		changed.emit())
 
 
 func open_again() -> void:
-	OS.shell_open(_login["url"])
+	_door.open(_login["url"])
+
+
+func _shut_door() -> void:
+	_login = {}
+	_proof = ""
+	code = ""
+	if _door:
+		_door.queue_free()
+		_door = null
 
 
 func give_up(why := "") -> void:
-	_login = {}
-	code = ""
+	_shut_door()
 	state = OUT
 	trouble = why
 	changed.emit()
@@ -127,9 +145,12 @@ func _wait() -> void:
 func _listen() -> void:
 	if state != WAITING or _busy:
 		return
+	if code == "" and _proof == "" and Time.get_unix_time_from_system() - _since <= PATIENCE:
+		_wait()                    # nothing to ask before the browser is back
+		return
 	_busy = true
 	var id := str(_login["id"])
-	_ask("/login/%s/take" % id, {}, ["X-Bida-Key: " + str(_login["key"])], func(status: int, r: Dictionary):
+	_ask("/login/%s/take" % id, {}, ["X-Bida-Key: " + str(_login["key"]), "X-Bida-Proof: " + _proof], func(status: int, r: Dictionary):
 		_busy = false
 		if state != WAITING or str(_login["id"]) != id:
 			return
@@ -146,12 +167,12 @@ func _come_in(token: String, how: String) -> void:
 	var before: String = _cfg.get_value("me", "who", "")
 	if before != "" and before != who:         # what lies here is somebody else's
 		_wipe()
-	_login = {}
-	code = ""
+	_shut_door()
 	state = IN
 	_keep("who", who)
 	_keep("how", how)
 	_keep("token", token)
+	get_window().grab_focus()
 	get_window().request_attention()
 	changed.emit()
 	sync()

@@ -25,6 +25,8 @@ mod pocket_fall;
 mod rack;
 mod sound;
 mod turning;
+#[cfg(target_os = "ios")]
+mod web_sign_in;
 mod wire;
 
 use std::sync::atomic::{AtomicBool, Ordering};

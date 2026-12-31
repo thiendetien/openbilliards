@@ -47,6 +47,8 @@ def rust():
             continue
         folder = os.path.dirname(p["manifest_path"])
         names = [n for pattern in ("LICENSE-MIT*", "LICENSE.txt", "LICENSE", "COPYING") for n in glob.glob(os.path.join(folder, pattern))]
+        if not names and p["repository"] == "https://github.com/madsmtm/objc2":      # (its crates come without one)
+            names = [os.path.join(ROOT, "game", "tools", "objc2-LICENSE-MIT.txt")]
         assert names, "no licence file in " + folder
         with open(names[0], encoding="utf8") as f:
             out.append(head + "\n\n" + f.read().strip())
