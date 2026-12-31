@@ -94,7 +94,55 @@ static func set_liner_balls(at: PackedVector4Array) -> void:
 
 
 static var on_cloth: Array[ShaderMaterial] = []   # what lies on it: the cue's shadow falls there too
-static var _shell := {}          # what (see table.gdshader): material
+static var _shell := {}          # what (see table.gdshaderinc): material
+static var _built: Array[Node3D] = []      # the bed and the cushions as build() made them
+static var _lit := {}            # name of a surface in lit_*.res: its material
+static var _lit_on := false
+static var _tint := Color(0.3, 0.3, 0.3)
+
+# Tables whose light has been worked out (tools/table_light.gd): the whole table is one mesh.
+const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 8}
+const LIT_GAIN := 3.1            # brightness of the cloth on the screen
+
+
+## The whole table, `model`, with its light worked out, mirroring `around`.
+static func lit(model: String, around: Cubemap, hall_half: Vector3, half: Vector2) -> MeshInstance3D:
+	if _lit.is_empty():
+		for id: String in ["cloth", "lip", "cushions"] + LIT_WHAT.keys():
+			var on_top := id in ["cloth", "lip", "cushions"]
+			var m := ShaderMaterial.new()
+			if on_top:
+				m.shader = preload("res://shaders/cloth_lit.gdshader")
+				m.set_shader_parameter("weave", twill())
+				m.set_shader_parameter("repeat_m", TWILL_SIZE)
+				m.set_shader_parameter("gain", LIT_GAIN)
+			else:
+				m.shader = preload("res://shaders/table_lit.gdshader")
+				m.set_shader_parameter("what", LIT_WHAT[id])
+				m.set_shader_parameter("grain", CueStick.grain())
+				m.set_shader_parameter("touch", preload("res://assets/table/touch.png"))
+			m.set_shader_parameter("light_map", load("res://assets/table/light_%s_%s.webp" % [model, "cloth" if on_top else "shell"]))
+			_lit[id] = m
+		_lit["cloth"].set_shader_parameter("chalked", half)
+		_lit["cloth"].set_shader_parameter("wear", preload("res://assets/table/wear.png"))
+		_lit["cloth"].set_shader_parameter("worn", WORN)
+		set_cloth_color(_tint)
+	for id: String in LIT_WHAT:
+		_lit[id].set_shader_parameter("hall", around)
+		_lit[id].set_shader_parameter("hall_half", hall_half)
+	var mi := MeshInstance3D.new()
+	mi.mesh = load("res://assets/table/lit_%s.res" % model)
+	for s in mi.mesh.get_surface_count():      # the leather in the pockets keeps its own light: smoother than a bake
+		mi.set_surface_override_material(s, _lit.get((mi.mesh as ArrayMesh).surface_get_name(s), liner_material()))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## With a lit table the pieces from build() have nothing to show.
+static func use_lit(on: bool) -> void:
+	_lit_on = on
+	for n in _built:
+		n.visible = not on
 
 
 ## Wood, castings, metal strip, body, black wood or chrome of the table.
@@ -111,12 +159,18 @@ static func shell(what: int) -> ShaderMaterial:
 
 ## The cue's shadow on the cloth; Vector3.INF = there is no cue.
 static func set_cue(tip: Vector3, butt: Vector3) -> void:
-	for m in [_cloth, _cushion_cloth] + on_cloth + _shell.values():
+	for m in [_cloth, _cushion_cloth] + on_cloth + _shell.values() + _lit.values():
 		m.set_shader_parameter("cue_tip", tip if tip != Vector3.INF else Vector3(0, 100, 0))
 		m.set_shader_parameter("cue_butt", butt if tip != Vector3.INF else Vector3(0, 100, 1))
 
 
 static func set_cloth_color(color: Color) -> void:
+	_tint = color
+	for m: ShaderMaterial in _lit.values():
+		m.set_shader_parameter("cloth_bounce", color)
+		m.set_shader_parameter("tint", color)
+	if _cloth == null:
+		return
 	_cloth.set_shader_parameter("tint", color)
 	_cushion_cloth.set_shader_parameter("tint", color.darkened(0.08))
 
@@ -364,6 +418,8 @@ static func build(parent: Node3D, table: Dictionary, cloth_color: Color, decor :
 	sm.material_override = shade
 	sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(sm)
+	_built.assign(parent.get_children().slice(-5))
+	use_lit(_lit_on)
 
 	if decor:   # wood rails, liners, apron, legs — replaced by the .glb model when present
 		# 3) wood rails: four pieces around the cushions, pocket mouths cut out

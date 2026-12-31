@@ -332,6 +332,10 @@ func _ready() -> void:
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 const OWN_LAMP := ["studio", "hanoi", "emerald"]   # halls that bring their own lamp: two rows of panels
 const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+const LIT := {"studio": "arch"}      # halls whose table has its light worked out (tools/table_light.gd): which bake
+const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
+# about how far off the walls of each hall are, for what mirrors them
+const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -371,6 +375,11 @@ func _load_table_model() -> Node3D:
 	var path: String = REF_MODEL if _use_ref() else TABLES.get(_hall_id, TABLE_MODEL)
 	if args.has("nomodel") or not ResourceLoader.exists(path):
 		return null
+	var one := _lit_table(_hall_id) if path != REF_MODEL and not args.has("oldlight") else null
+	TableBuilder.use_lit(one != null)
+	if one:
+		add_child(one)
+		return one
 	var scene: PackedScene = load(path)
 	var inst := scene.instantiate() as Node3D
 	add_child(inst)
@@ -385,6 +394,13 @@ func _load_table_model() -> Node3D:
 		if h:
 			h.visible = false
 	return inst
+
+
+## The table of a hall whose light has been worked out, or null.
+static func _lit_table(id: String) -> MeshInstance3D:
+	if not LIT.has(id):
+		return null
+	return TableBuilder.lit(LIT[id], BallTextures.hall(id), Vector3(HALF[id].x, 4.6, HALF[id].y), TABLE_HALF)
 
 
 ## Replace the exported flat colours with richer Godot materials, by name.
@@ -524,7 +540,7 @@ func _mirror_hall(id: String) -> void:
 	for n in _all_balls:
 		var m := n.material_override as ShaderMaterial
 		m.set_shader_parameter("hall", BallTextures.hall(id))
-		m.set_shader_parameter("hall_half", {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3)}[id])
+		m.set_shader_parameter("hall_half", HALF[id])
 		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
 
 

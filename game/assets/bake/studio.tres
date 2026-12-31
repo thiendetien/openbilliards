@@ -9,4 +9,5 @@ shader_parameter/per_vertex = null
 shader_parameter/gain = null
 shader_parameter/haze = null
 shader_parameter/grain_scale = null
+shader_parameter/grain_depth = null
 shader_parameter/sheen = null

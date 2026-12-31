@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/table_lit.gdshader" id="1_pq3ue"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_pq3ue")
+shader_parameter/exposure = null
+shader_parameter/cue_tip = null
+shader_parameter/cue_butt = null
+shader_parameter/cloth_bounce = null
+shader_parameter/hall_half = null
+shader_parameter/what = null
+shader_parameter/bed_half = null
+shader_parameter/lamp_y = null

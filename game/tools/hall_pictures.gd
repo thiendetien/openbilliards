@@ -62,9 +62,14 @@ func enter(id: String) -> void:
 		hall.seen_from(0.0)
 	if model:
 		model.free()
-	model = load(main.TABLES.get(id, main.TABLE_MODEL)).instantiate()
-	top.add_child(model)
-	main._restyle(model)
+	model = main._lit_table(id)
+	TableBuilder.use_lit(model != null)
+	if model:
+		top.add_child(model)
+	else:
+		model = load(main.TABLES.get(id, main.TABLE_MODEL)).instantiate()
+		top.add_child(model)
+		main._restyle(model)
 	main._mirror_hall(id)
 	dress("light_grey" if id == "studio" else "tournament_blue")
 
