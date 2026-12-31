@@ -3,7 +3,7 @@
 // test.mjs: accounts, tried from outside against local.mjs.   node relay/test.mjs
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count } from "./account.mjs";
+import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
 const ok = (what, good) => {
@@ -27,7 +27,7 @@ ok("same cups", /const CUP := (\[.*?\])/.exec(earnings)[1].replaceAll(" ", "") =
 // Google and Firebase, played by a few lines: what is sent to them, and what comes of it
 {
   const env = { GOOGLE_ID: "id", GOOGLE_SECRET: "s", FIREBASE_KEY: "k" }, real = globalThis.fetch, sent = [], quiet = console.log;
-  let firebase = [200, { localId: "abc", refreshToken: "r" }];
+  let firebase = [200, { localId: "abc", refreshToken: "r", displayName: "Tí", photoUrl: "https://lh3.googleusercontent.com/a/x-1=s96-c" }];
   globalThis.fetch = async (where, { body }) => {
     sent.push([where, body]);
     const [status, what] = where.includes("oauth2") ? [200, { id_token: "a.b.c" }] : firebase;
@@ -43,6 +43,8 @@ ok("same cups", /const CUP := (\[.*?\])/.exec(earnings)[1].replaceAll(" ", "") =
   globalThis.fetch = real;
   console.log = quiet;
   ok("Google's token goes to Firebase", good.who === "firebase:abc" && good.keep === "r" && sent[0][1].get("code") === "code" && form.get("id_token") === "a.b.c" && form.get("providerId") === "google.com");
+  ok("their name and picture come along", good.name === "Tí" && good.photo === "https://lh3.googleusercontent.com/a/x-1=s192-c");
+  ok("no odd names or pictures from elsewhere", shown("a\n\u202eb".padEnd(99, "x")).name === "ab" + "x".repeat(38) && shown(undefined, 5).name === "" && ["https://evil.example/a", "http://lh3.googleusercontent.com/a", "https://lh3.googleusercontent.com.evil.example/a", "https://lh3.googleusercontent.com@evil.example/a"].every((u) => shown("", u).photo === ""));
   ok("nobody unless Firebase says so", banned === null && odd === null);
 }
 
@@ -87,7 +89,7 @@ try {
   ok("this one can, once", (await fetch(sent.headers.get("Location"), { headers: cookie })).status === 200 && (await fetch(sent.headers.get("Location"), { headers: cookie })).status === 400);
   ok("the token only for the game's key", (await call(`/login/${l.id}/take`, {}, { "X-Bida-Key": "x" })).status === 404);
   const one = await (await call(`/login/${l.id}/take`, {}, { "X-Bida-Key": l.key })).json();
-  ok("the token, once", one.t === "in" && (await call(`/login/${l.id}/take`, {}, { "X-Bida-Key": l.key })).status === 404);
+  ok("the token, once, and a name to show", one.t === "in" && typeof one.name === "string" && typeof one.photo === "string" && (await call(`/login/${l.id}/take`, {}, { "X-Bida-Key": l.key })).status === 404);
   const two = (await signIn()).got;
   ok("two devices, one account", one.token.split(".")[0] === two.token.split(".")[0] && one.token !== two.token);
 

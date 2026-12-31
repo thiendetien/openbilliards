@@ -108,7 +108,7 @@ globalThis.Request = class {   // (and drops the header Upgrade)
 const { default: worker, Room, Lobby, Account, Login } = await import("./worker.mjs");
 const { PROVIDERS } = await import("./account.mjs");
 if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player there is (BIDA_WHO: another)
-  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => ({ who: `trial:${process.env.BIDA_WHO ?? 1}` }) };
+  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => ({ who: `trial:${process.env.BIDA_WHO ?? 1}`, name: "Người chơi thử" }) };
 }
 
 class Ctx {

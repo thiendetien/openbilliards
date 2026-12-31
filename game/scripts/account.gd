@@ -21,6 +21,7 @@ static var path := "user://account.cfg"        # scripts that try things point t
 
 var state := OUT
 var code := ""                     # the number the browser must show too, "" when it finds its own way back
+var photo: Texture2D               # their picture at Google, null for none (yet)
 var trouble := ""                  # what went wrong last, for the page
 var free := func() -> bool: return true        # may what the player has change now? Not in a match
 var _cfg := ConfigFile.new()
@@ -36,6 +37,8 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	_cfg.load(path)
 	state = IN if _token() != "" else OUT
+	if state == IN:
+		_see_photo()
 	var t := Timer.new()
 	t.wait_time = EVERY
 	t.timeout.connect(func(): if _unsaid(): sync())
@@ -61,6 +64,66 @@ func _keep(key: String, value: Variant) -> void:
 ## Signed in once, and the server no longer knows this device.
 func lapsed() -> bool:
 	return state != IN and _cfg.get_value("me", "who", "") != ""
+
+
+## Their name at Google, "" when it has not been told. Shown on this device only.
+func called() -> String:
+	return _cfg.get_value("me", "name", "")
+
+
+static func _photo_path() -> String:
+	return path.get_basename() + "_photo.png"
+
+
+## The picture from this device, or else from Google.
+func _see_photo() -> void:
+	photo = null
+	var img := Image.new()
+	if FileAccess.file_exists(_photo_path()) and img.load(_photo_path()) == OK:
+		_hang(img)
+		return
+	var url: String = _cfg.get_value("me", "photo", "")
+	if RegEx.create_from_string("^https://lh\\d\\.googleusercontent\\.com/[\\w\\-./=]+$").search(url) == null:
+		return
+	var who: String = _cfg.get_value("me", "who", "")
+	var http := HTTPRequest.new()
+	http.timeout = 12.0
+	http.body_size_limit = 1 << 19
+	http.max_redirects = 0
+	http.request_completed.connect(func(result: int, status: int, _h: PackedStringArray, body: PackedByteArray):
+		http.queue_free()
+		if result != HTTPRequest.RESULT_SUCCESS or status != 200 or state != IN or who != _cfg.get_value("me", "who", ""):
+			return                     # (tried again when the game next starts)
+		var got := picture(body)
+		if got:
+			got.save_png(_photo_path())
+			_hang(got)
+			changed.emit())
+	add_child(http)
+	if http.request(url) != OK:
+		http.queue_free()
+
+
+func _hang(img: Image) -> void:
+	img.generate_mipmaps()
+	photo = ImageTexture.create_from_image(img)
+
+
+## A picture of one of the kinds Google sends, small and square; null when it is none.
+static func picture(body: PackedByteArray) -> Image:
+	var img := Image.new()
+	var bad := ERR_FILE_UNRECOGNIZED
+	match body.slice(0, 2).hex_encode():
+		"ffd8": bad = img.load_jpg_from_buffer(body)
+		"8950": bad = img.load_png_from_buffer(body)
+		"5249": bad = img.load_webp_from_buffer(body)
+	if bad != OK or img.is_empty():
+		return null
+	var side := mini(img.get_width(), img.get_height())
+	img = img.get_region(Rect2i((img.get_width() - side) / 2, (img.get_height() - side) / 2, side, side))
+	img.convert(Image.FORMAT_RGB8)
+	img.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+	return img
 
 
 ## When it was last saved, "" for not yet.
@@ -155,14 +218,14 @@ func _listen() -> void:
 		if state != WAITING or str(_login["id"]) != id:
 			return
 		if status == 200 and r.get("t") == "in":
-			_come_in(str(r["token"]), str(r.get("how", "")))
+			_come_in(str(r["token"]), r)
 		elif status == 404 or Time.get_unix_time_from_system() - _since > PATIENCE:
 			give_up(Lang.t("Lần đăng nhập này đã hết hạn, thử lại nhé."))
 		else:
 			_wait())
 
 
-func _come_in(token: String, how: String) -> void:
+func _come_in(token: String, r: Dictionary) -> void:
 	var who := token.get_slice(".", 0)
 	var before: String = _cfg.get_value("me", "who", "")
 	if before != "" and before != who:         # what lies here is somebody else's
@@ -170,8 +233,11 @@ func _come_in(token: String, how: String) -> void:
 	_shut_door()
 	state = IN
 	_keep("who", who)
-	_keep("how", how)
+	for what in ["how", "name", "photo"]:
+		_keep(what, str(r.get(what, "")))
 	_keep("token", token)
+	DirAccess.remove_absolute(_photo_path())      # (it may be another one now)
+	_see_photo()
 	get_window().grab_focus()
 	get_window().request_attention()
 	changed.emit()
@@ -280,6 +346,8 @@ func _leave() -> void:
 func _wipe() -> void:
 	_cfg.clear()
 	_cfg.save(path)
+	photo = null
+	DirAccess.remove_absolute(_photo_path())
 	Wallet.wipe()
 	Stats.reset()
 	Cup.wipe()

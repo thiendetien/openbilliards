@@ -16,8 +16,9 @@
 //   POST /me/sync              what was earned, bought and played since; answers with what holds
 //   POST /me/out, /me/delete
 //
-// Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. No
-// name, no e-mail address: Google is not asked for them, so Firebase does not have them either.
+// Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
+// name and picture only pass through to the game that asked, which shows them to nobody else; Firebase
+// has them too. No e-mail address: Google is not asked for it.
 // Coins are counted here: how many a day can bring and what things cost is decided by this file.
 
 import { often } from "./worker.mjs";
@@ -49,13 +50,13 @@ const post = (stub, how, body = {}) => stub.fetch(new Request(`https://do/${how}
 const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
 
-/// Where one can sign in. `go`: the page to send them to; `who`: who came back, {who, keep}, or null.
+/// Where one can sign in. `go`: the page to send them to; `who`: who came back, {who, keep, name, photo}, or null.
 export const PROVIDERS = {
   google: {
     name: "Google",
     ready: (env) => Boolean(env.GOOGLE_ID && env.GOOGLE_SECRET && env.FIREBASE_KEY),
     go: (env, back, state) => "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
-      client_id: env.GOOGLE_ID, redirect_uri: back, response_type: "code", scope: "openid", state, prompt: "select_account" }),
+      client_id: env.GOOGLE_ID, redirect_uri: back, response_type: "code", scope: "openid profile", state, prompt: "select_account" }),
     async who(env, back, code) {
       const got = await ask("https://oauth2.googleapis.com/token", new URLSearchParams({
         client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRET, code, redirect_uri: back, grant_type: "authorization_code" }));
@@ -79,7 +80,15 @@ async function ask(where, what) {
 async function firebase(env, back, token) {
   const got = await ask(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${env.FIREBASE_KEY}`,
     { requestUri: back, postBody: token.toString(), returnSecureToken: true, returnIdpCredential: false });
-  return typeof got?.localId === "string" && got.localId !== "" ? { who: `firebase:${got.localId}`, keep: got.refreshToken } : null;
+  return typeof got?.localId === "string" && got.localId !== "" ? { who: `firebase:${got.localId}`, keep: got.refreshToken, ...shown(got.displayName, got.photoUrl) } : null;
+}
+
+/// A name of one line, and a picture only from where Google keeps them.
+export function shown(name, photo) {
+  return {
+    name: typeof name === "string" ? [...name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim()].slice(0, 40).join("") : "",
+    photo: typeof photo === "string" && photo.length < 1000 && /^https:\/\/lh\d\.googleusercontent\.com\/[\w\-./=]+$/.test(photo) ? photo.replace(/=s\d+-c$/, "=s192-c") : "",
+  };
 }
 
 async function forget(env, keep) {
@@ -155,7 +164,7 @@ async function back(request, env, url) {
     return l.to?.startsWith("bidasim:") ? send("no=1") : failed(l.en);
   }
   const proof = secret();
-  await post(attempt(env, id), "known", { who: await hash(got.who), keep: got.keep ?? null, proof: await hash(proof) });
+  await post(attempt(env, id), "known", { who: await hash(got.who), keep: got.keep ?? null, name: got.name ?? "", photo: got.photo ?? "", proof: await hash(proof) });
   if (l.to) return send(`k=${proof}`);
   return l.en ? page(true, "Signed in", "You can close this page and go back to the game.") : page(false, "Đã đăng nhập", "Đóng trang này và quay lại game.");
 }
@@ -166,7 +175,7 @@ async function take(request, env, id) {
   if (!l.who) return answer({ t: "wait" });
   const { key } = await (await post(account(env, l.who), "in", { keep: l.keep })).json();
   log("login", { how: l.how, who: l.who.slice(0, 8) });
-  return answer({ t: "in", token: `${l.who}.${key}`, how: l.how });
+  return answer({ t: "in", token: `${l.who}.${key}`, how: l.how, name: l.name, photo: l.photo });
 }
 
 async function me(request, env, how) {
@@ -237,14 +246,14 @@ export class Login {
       return answer({ how: l.how, en: l.en, to: l.to });
     }
     if (how === "known") {
-      await this.kept.put("login", { ...l, who: said.who, keep: said.keep, proof: said.proof });
+      await this.kept.put("login", { ...l, who: said.who, keep: said.keep, name: said.name, photo: said.photo, proof: said.proof });
       return answer({});
     }
     if (how === "take") {
       if (l.key !== said.key) return answer(null);
       if (!l.who || (l.to && l.proof !== said.proof)) return answer({ who: null });
       await this.kept.deleteAll();
-      return answer({ who: l.who, how: l.how, keep: l.keep });
+      return answer({ who: l.who, how: l.how, keep: l.keep, name: l.name, photo: l.photo });
     }
     return no(404);
   }

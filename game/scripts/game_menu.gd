@@ -839,7 +839,7 @@ func _account(v: Container) -> void:
 			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để giữ xu, cơ, cúp và thống kê. Đổi máy hay cài lại game vẫn còn."))
 			press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
 			say.call(Lang.t("Không đăng nhập vẫn chơi được đủ, mọi thứ chỉ nằm trên máy này."), 19, UiKit.DIM)
-			say.call(Lang.t("Game chỉ biết một mã số của tài khoản Google, không lấy tên hay email của bạn."), 19, UiKit.DIM)
+			say.call(Lang.t("Game lấy tên và ảnh Google để hiện ở góc menu của bạn, người chơi khác không thấy. Game không lấy email."), 19, UiKit.DIM)
 		Account.WAITING:
 			if account.code == "":
 				say.call(Lang.t("Chọn tài khoản Google của bạn. Xong là game tự vào."))
@@ -852,7 +852,19 @@ func _account(v: Container) -> void:
 			row.add_child(UiKit.button("Thôi", account.give_up, 140))
 			v.add_child(row)
 		Account.IN:
-			say.call(Lang.t("Đã đăng nhập bằng Google."))
+			var me := UiKit.hbox(18)
+			v.add_child(me)
+			var face := Control.new()
+			face.custom_minimum_size = Vector2(76, 76)
+			face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			face.draw.connect(func(): Profile.face(face, Vector2(38, 38), 37.0, account))
+			me.add_child(face)
+			var words := UiKit.vbox(0)
+			words.alignment = BoxContainer.ALIGNMENT_CENTER
+			me.add_child(words)
+			if account.called() != "":
+				words.add_child(UiKit.label(account.called(), 30, UiKit.IVORY, UiKit.HEAD))
+			words.add_child(UiKit.label("Đã đăng nhập bằng Google.", 19, UiKit.DIM))
 			if account.trouble == "":
 				say.call(Lang.t("Đang lưu…") if account.saved_at() == "" else Lang.t("Đã lưu lúc %s.") % account.saved_at(), 19, UiKit.DIM)
 			v.add_child(_gap(6))
@@ -869,7 +881,7 @@ func _account(v: Container) -> void:
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
 	_language(v, consent)
-	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy tên thật hay email."),
+	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy email."),
 			Lang.t("Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ."),
 			Lang.t("Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
 		v.add_child(UiKit.label(t, 22))
@@ -946,16 +958,18 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	hold.add_child(v)
 	var head := UiKit.hbox(12)
 	v.add_child(head)
-	var l := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_constant_override("line_spacing", 0)
-	head.add_child(l)
-	if tab != "" or title in ["Cửa hàng cơ", "Mục tiêu"]:
-		head.add_child(PurseView.Chip.new())
-	if tab == "home" and account.state != Account.IN:
-		head.add_child(_corner("Đăng nhập", func():
+	if tab != "":                      # who is playing, in the corner
+		head.add_child(Profile.new(account, func():
 			_tab = "account"
 			settings(home)))
+		head.add_spacer(false)
+	else:
+		var l := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_theme_constant_override("line_spacing", 0)
+		head.add_child(l)
+		if title in ["Cửa hàng cơ", "Mục tiêu"]:
+			head.add_child(PurseView.Chip.new())
 	if tab == "":
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))

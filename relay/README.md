@@ -28,7 +28,7 @@ Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh 
 
 `account.mjs` lo đăng nhập và giữ xu, đồ đã mua, tiến trình. Mỗi tài khoản một Durable Object, không cần tạo cơ sở dữ liệu.
 Người chơi chọn tài khoản Google, Firebase Authentication xác nhận, rồi trình duyệt tự quay về game: trên PC qua một cổng nội bộ, trên iPhone và iPad qua bảng đăng nhập của iOS.
-Máy chủ chỉ giữ mã băm của tài khoản Firebase, không giữ tên hay email. Xem danh sách và khóa đăng nhập của ai đó ở Firebase Console; người bị khóa vẫn chơi tiếp được trên máy đang đăng nhập.
+Máy chủ chỉ giữ mã băm của tài khoản Firebase, không giữ tên hay email. Tên và ảnh Google chỉ đi qua để game hiện ở góc menu, game cất trên máy người chơi; Firebase cũng giữ tên và ảnh. Xem danh sách và khóa đăng nhập của ai đó ở Firebase Console; người bị khóa vẫn chơi tiếp được trên máy đang đăng nhập.
 
 Bật lên, làm một lần:
 
