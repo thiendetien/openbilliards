@@ -8,3 +8,4 @@ shader = ExtResource("1_a3swy")
 shader_parameter/radius = null
 shader_parameter/close = null
 shader_parameter/cast = null
+shader_parameter/shades = null

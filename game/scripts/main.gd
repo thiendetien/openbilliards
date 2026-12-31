@@ -331,10 +331,11 @@ func _ready() -> void:
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 const OWN_LAMP := ["studio", "hanoi", "emerald", "street"]   # halls that bring their own lamp: two rows of panels, or shades
-const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb", "red": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its wood, the light on the corners of its legs
-const LIT := {"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058)], "hanoi": ["arch", "arch_banks", Vector3(2.3, 1.6, 1.5), Vector3(0.050, 0.016, 0.013)], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85), Vector3(0.040, 0.046, 0.058)]}
-const DARK := ["hanoi"]                 # halls whose lamps only reach the table
+const LIT := {"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058)], "hanoi": ["arch", "arch_banks", Vector3(2.3, 1.6, 1.5), Vector3(0.050, 0.016, 0.013)], "emerald": ["arch", "arch_banks", Vector3(1.9, 1.75, 1.55), Vector3(0.026, 0.027, 0.025)], "red": ["arch", "arch_frame", Vector3(6.4, 2.1, 0.75), Vector3(0.050, 0.026, 0.012)], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85), Vector3(0.040, 0.046, 0.058)]}
+const DARK := ["hanoi", "emerald", "studio", "red"]      # halls whose lamps only reach the table
+const PLATE := {"red": Vector3(1.10, 0.66, 0.24)}      # castings that are not chrome
 const SHADES := ["street"]              # halls with two round lamps over the table
 const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
 # about how far off the walls of each hall are, for what mirrors them
@@ -403,7 +404,7 @@ func _load_table_model() -> Node3D:
 static func _lit_table(id: String) -> MeshInstance3D:
 	if not LIT.has(id):
 		return null
-	return TableBuilder.lit(LIT[id][0], LIT[id][1], BallTextures.hall(id), Vector3(HALF[id].x, 3.0 if id in SHADES else 4.6, HALF[id].y), TABLE_HALF, id in SHADES, LIT[id][2], LIT[id][3], id in DARK)
+	return TableBuilder.lit(LIT[id][0], LIT[id][1], BallTextures.hall(id), Vector3(HALF[id].x, 3.0 if id in SHADES else 4.6, HALF[id].y), TABLE_HALF, id in SHADES, LIT[id][2], LIT[id][3], id in DARK, not id in OWN_LAMP, PLATE.get(id, Vector3.ONE))
 
 
 ## Replace the exported flat colours with richer Godot materials, by name.

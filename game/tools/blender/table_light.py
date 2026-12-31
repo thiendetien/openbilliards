@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 from hall_kit import MAT, Build, material, only, scene
 
 DIR, MODEL, *LAMPS = sys.argv[sys.argv.index("--") + 1:]
-LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades | banks
+LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades | banks | frame
 BAKE = MODEL if LAMPS == "panels" else "%s_%s" % (MODEL, LAMPS)
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "table"))
 K = float(os.environ.get("BAKE_K", "1"))
@@ -51,6 +51,11 @@ def surroundings():
                 x, y = s * 0.545, -1.065 + i * 0.71
                 b.face([(x - 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y - 0.345, LAMP - 0.004), (x - 0.275, y - 0.345, LAMP - 0.004)], "panel")
         b.face([(s * 5.0, -5.8 * s, -BED), (s * 5.0, 5.8 * s, -BED), (s * 5.0, 5.8 * s, 0.25), (s * 5.0, -5.8 * s, 0.25)], "wall")
+    if LAMPS == "frame":           # one bright frame about the size of the table: arena_lamp.gd
+        MAT["panel"].node_tree.nodes["Emission"].inputs[1].default_value = 10.2
+        for sx, sy, w, d in ((0.715, 0, 0.146, 2.82), (-0.715, 0, 0.146, 2.82), (0, 1.335, 1.28, 0.146), (0, -1.335, 1.28, 0.146)):
+            b.box((sx, sy, 1.05 + 0.03), (w + 0.024, d + 0.024, 0.05), "dark")
+            b.face([(sx - w / 2, sy + d / 2, 1.05), (sx + w / 2, sy + d / 2, 1.05), (sx + w / 2, sy - d / 2, 1.05), (sx - w / 2, sy - d / 2, 1.05)], "panel")
     if LAMPS == "banks":           # two long ones high up, turned to the table, as in hanoi.py
         for s in (-1, 1):
             li = bpy.data.lights.new("bank", "AREA")

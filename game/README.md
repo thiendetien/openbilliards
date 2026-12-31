@@ -212,7 +212,14 @@ python tools/blender/studio_art.py                                         # ch�
 blender -b --python tools/blender/studio.py -- look anh.png wide eye side  # xem nhanh vài góc
 BAKE_K=0.12 BAKE_TMP=<thư mục> blender -b --python tools/blender/studio.py -- bake   # nướng nháp; bỏ BAKE_K: bản nét
 python tools/blender/studio_pack.py <thư mục>                              # thành ảnh cho game
+blender -b --python tools/blender/studio.py -- film <thư mục>              # thứ các vật bóng phản chiếu
+python tools/blender/film.py <thư mục>
+godot --headless --path . --script res://tools/film.gd -- <thư mục> studio # → seen.res
 ```
+
+Bốn phòng Studio, Hanoi, Emerald, Velvet Theatre dùng chung một cách hiện (`Hall.baked`, `film_hall.gdshader`): ánh sáng giữ nguyên như Blender
+tính rồi mới lên màu. Phòng nào cũng có đủ hai bước nướng và `film` như trên. Độ sáng nhất của từng ảnh ghi ở hai nơi, phải khớp nhau:
+`FILM` trong `studio_pack.py` và `BRIGHT` trong script của phòng. Hàng ghế sau bàn cố ý cho tối bớt (`STANDS`) để không rối mắt lúc ngắm.
 
 Phòng này có bàn riêng (`TABLES` trong `main.gd`): gỗ đen, ốp góc mạ crôm, bốn chân nối vòm. Lòng bàn, băng và lỗ vẫn là
 hình học của lõi, hai bàn cùng kích thước. Dựng lại bằng `blender -b --factory-startup --python
@@ -234,8 +241,7 @@ cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. 
 logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet Theatre:
 `ball_skins.py <thư mục>` → `hanoi_scenes.py -- <thư mục>` (Blender) → `hanoi_art.py <thư mục>` → `hanoi.py` (Blender) → `studio_pack.py <thư mục> hanoi`.
 Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
-Phòng tối, đèn dồn vào bàn; ánh sáng hiện đúng như Blender (`film_hall.gdshader`, như Rainy Street). Thêm: `hanoi.py -- film <thư mục>` → `film.py <thư mục>` → `film.gd -- <thư mục> hanoi`
-(ra `seen.res`, thứ các vật bóng phản chiếu). Bàn có ánh sáng riêng theo hai dàn đèn: `table_light.py -- <thư mục> arch banks` → `table_light_pack.py <thư mục> arch_banks`.
+Phòng tối, đèn dồn vào bàn. Bàn có ánh sáng riêng theo hai dàn đèn: `table_light.py -- <thư mục> arch banks` → `table_light_pack.py <thư mục> arch_banks` (Emerald dùng chung).
 
 **Rainy Street** – `scripts/street.gd` + `assets/street/`: quán bida nhỏ trong nhà ống, cửa cuốn mở ra phố đang mưa. Mưa, giọt nước trên
 đường và quạt trần chuyển động bằng shader/code; sửa phòng xong phải chạy lại
@@ -262,6 +268,8 @@ blender -b --python tools/blender/theatre.py -- look anh.png wide eye side    # 
 BAKE_TMP=<thư mục> blender -b --python tools/blender/theatre.py -- bake
 python tools/blender/studio_pack.py <thư mục> theatre
 ```
+
+Bàn ở đây là bàn của The Studio nhuộm màu óc chó, ốp góc đồng (`LIT`, `PLATE` trong `main.gd`), ánh sáng theo khung đèn vuông (`table_light.py … arch frame`).
 
 Phần dùng chung của các phòng (vật liệu, gom khối, ghế, nướng) ở `tools/blender/hall_kit.py`.
 

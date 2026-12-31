@@ -5,6 +5,7 @@
 # seats left in the dark, drapes with warm light on them. Run from game/:
 #   blender -b --python tools/blender/theatre.py -- look out.png [camera ...]   pictures
 #   blender -b --python tools/blender/theatre.py -- bake                        assets/theatre/
+#   blender -b --python tools/blender/theatre.py -- film <folder>               what shines mirrors: film.py, film.gd
 import math
 import os
 import random
@@ -16,7 +17,8 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, chair, export, look, material, paints, scene, spot, tip_up, unfold
+import hall_kit
+from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, chair, develop, export, film, look, material, paints, scene, shine_back, spot, tip_up, unfold
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "theatre"))
 ART = os.path.join(OUT, "art.webp")
@@ -30,6 +32,10 @@ LAMP = 1.82
 random.seed(4)
 rng = np.random.default_rng(4)
 WARM, AMBER = (1.0, 0.70, 0.40), (1.0, 0.52, 0.22)
+hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
+PRINT, SCREEN = 0.006, 0.35        # how much these shine by themselves
+METAL = {"brass": (0.95, 0.58, 0.23), "steel": (0.70, 0.64, 0.58)}      # more than they scatter: what they mirror
+ROUGH = {"walnut": 0.35, "brass": 0.30, "chair": 0.78, "steel": 0.30, "dark": 0.50}
 
 
 def octagon(x, y, o):
@@ -58,7 +64,7 @@ def carpet():
     base[border & (q < 1)] = (0.26, 0.135, 0.040)
     for at in (-1.05, -0.39):
         base[np.abs(d - at) < 0.016] = (0.27, 0.145, 0.045)
-    base *= rng.uniform(0.86, 1.14, (n, n, 1))
+    base *= 1.25 * rng.uniform(0.86, 1.14, (n, n, 1))
     px = np.ones((n, n, 4), np.float32)
     px[..., :3] = base
     im = bpy.data.images.new("carpet", n, n, float_buffer=True)
@@ -77,22 +83,22 @@ MAT.update({
     "carpet": carpet(),
     "step": material("step", (0.075, 0.010, 0.013), 0.45, 2.5),
     "nosing": material("nosing", (0.24, 0.13, 0.045)),
-    "walnut": material("walnut", (0.105, 0.045, 0.020), 0.45, 5.0),
+    "walnut": material("walnut", (0.200, 0.086, 0.038), 0.45, 5.0),
     "brass": material("brass", (0.46, 0.27, 0.095)),
-    "seat": material("seat", (0.190, 0.018, 0.022)),
+    "seat": material("seat", (0.247, 0.0234, 0.0286)),
     "shell": material("shell", (0.040, 0.017, 0.010)),
     "drape": material("drape", (0.210, 0.017, 0.018), 0.35, 1.5),
     "dark": material("dark", (0.022, 0.017, 0.015)),
     "steel": material("steel", (0.30, 0.28, 0.26)),
-    "chair": material("chair", (0.150, 0.056, 0.024), 0.35, 9.0),
+    "chair": material("chair", (0.270, 0.101, 0.043), 0.35, 9.0),
     "table": material("table", (0.03, 0.03, 0.03)),
-    "led": material("led", WARM, emit=5.0),
-    "step_led": material("step_led", AMBER, emit=5.0),
-    "globe": material("globe", (1.0, 0.74, 0.44), emit=16.0),
-    "panel": material("panel", (1.0, 0.965, 0.92), emit=20.0),
+    "led": material("led", WARM, emit=8.0),
+    "step_led": material("step_led", AMBER, emit=3.5),
+    "globe": material("globe", (1.0, 0.74, 0.44), emit=56.0),
+    "panel": material("panel", (1.0, 0.965, 0.92), emit=8.0),
     "lens": material("lens", (1.0, 0.76, 0.44), emit=14.0),
-    "art": art_material("art", 0.02, ART),
-    "screen": art_material("screen", 1.0, ART),
+    "art": art_material("art", PRINT, ART),
+    "screen": art_material("screen", SCREEN, ART),
 })
 
 
@@ -249,7 +255,7 @@ def curtains():
     return b.done()
 
 
-CANS = []                          # where, aimed at, watts, colour, angle, length of its beam
+CANS = []                          # where, aimed at, watts, colour, angle
 
 
 def cans():
@@ -262,7 +268,7 @@ def cans():
     for i in range(8):                                                     # from the hoop down on the rows, and on the walk
         a = (i + 0.5) * TAU / 8
         d = Vector((math.cos(a), math.sin(a), 0))
-        CANS.append((d * 2.5 + Vector((0, 0, 4.45)), d * 7.6 + Vector((0, 0, 0.9)), 90, WARM, 46, 3.4))
+        CANS.append((d * 2.5 + Vector((0, 0, 4.45)), d * 7.6 + Vector((0, 0, 0.9)), 90, WARM, 46))
 
 
 def rigging():
@@ -311,22 +317,17 @@ def rigging():
 
 def lights():
     """What shines: the lenses, their beams. The table's lamp only lights the bake."""
-    q, beams, lamp = Build("lenses"), Build("beams"), Build("lamp")
+    q, lamp = Build("lenses"), Build("lamp")
     for sx, sy, w, d in ((0.715, 0, 0.15, 2.82), (-0.715, 0, 0.15, 2.82), (0, 1.335, 1.28, 0.15), (0, -1.335, 1.28, 0.15)):
         lamp.face([(sx - w / 2, sy + d / 2, LAMP), (sx + w / 2, sy + d / 2, LAMP), (sx + w / 2, sy - d / 2, LAMP), (sx - w / 2, sy - d / 2, LAMP)], "panel")
-    for at, to, watts, color, angle, long in CANS:
+    for at, to, watts, color, angle in CANS:
         at, d = Vector(at), (Vector(to) - Vector(at)).normalized()
         x = d.orthogonal().normalized()
         y = d.cross(x)
         c = at + d * 0.004
         q.face([c + (x * math.cos(TAU * i / 12) + y * math.sin(TAU * i / 12)) * 0.070 for i in range(12)], "lens")
         spot(at + d * 0.03, to, watts, color, angle, 0.10, 0.9)
-        far = math.tan(math.radians(angle * 0.30)) * long + 0.07
-        ring = lambda a, t: at + d * (0.02 + long * t) + (x * math.cos(a) + y * math.sin(a)) * (0.07 + (far - 0.07) * t)
-        for i in range(14):
-            a0, a1 = TAU * i / 14, TAU * (i + 1) / 14
-            beams.face([ring(a0, 0), ring(a1, 0), ring(a1, 1), ring(a0, 1)], "lens", [(0.25, 1), (0.25, 1), (0.25, 0), (0.25, 0)], True)
-    return q.done(), beams.done(), lamp.done()
+    return q.done(), lamp.done()
 
 
 def table():
@@ -336,7 +337,7 @@ def table():
     b.box((0, 0, 0.66), (1.48, 2.74, 0.10), "table")
     ob = b.done()
     before = set(scene.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "..", "table", "table_modern.glb"))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "..", "table", "table_arch.glb"))
     for o in set(scene.objects) - before:
         o.location.z += 0.72
         if o.type == "MESH":
@@ -350,7 +351,7 @@ def fill():
     """The rest of the house: faint and warm, from all over the ceiling. It keeps the
     shadow of the table from going black."""
     li = bpy.data.lights.new("fill", "AREA")
-    li.shape, li.size, li.size_y, li.energy, li.color = "RECTANGLE", 11, 12, 210, (1.0, 0.80, 0.62)
+    li.shape, li.size, li.size_y, li.energy, li.color = "RECTANGLE", 11, 12, 34, (1.0, 0.80, 0.62)
     ob = bpy.data.objects.new("fill", li)
     ob.location = (0, 0, 6.6)
     scene.collection.objects.link(ob)
@@ -359,16 +360,18 @@ def fill():
 cans()
 fill()
 SEATS, CARPET, STANDS, CURTAINS, PANELS, RIGGING = seats(), floor(), stands(), curtains(), panels(), rigging()
-LENSES, BEAMS, LAMP_OB = lights()
+LENSES, LAMP_OB = lights()
 TABLE = table()
-BEAMS.hide_render = True
 LENSES.visible_diffuse = False
+for ob in scene.objects:
+    if ob.type == "LIGHT" and ob.data.type != "AREA":
+        ob.data.energy *= 2.0 if ob.location.z < 3.6 else 3.4
 
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (0.40, 0.20, 0.13, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.022
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.008
 
 CAMERAS = {
     "wide": ((3.0, -5.2, 2.6), (-0.5, 1.0, 1.35), 20),
@@ -377,7 +380,10 @@ CAMERAS = {
 }
 args = sys.argv[sys.argv.index("--") + 1:]
 print("tris", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects if o.type == "MESH"})
+if args[0] == "film":
+    film(os.path.abspath(args[1]), (TABLE, *TABLE.children, LAMP_OB))
 if args[0] == "look":
+    develop()
     for w in args[2:] or ["wide"]:
         look(os.path.abspath(args[1]).replace(".png", "_%s.png" % w), *CAMERAS[w])
 
@@ -388,9 +394,10 @@ if args[0] == "bake":
     bake_picture(CARPET, size, int(420 * k), OUT)
     bake_picture(STANDS, size, int(320 * k), OUT)
     bake_picture(CURTAINS, size, int(320 * k), OUT)
-    paint = paints({"nosing": (0.24, 0.13, 0.045)})
+    paint = paints({**METAL, "nosing": (0.24, 0.13, 0.045)})
     for ob in (RIGGING, PANELS, SEATS):
-        bake_corners(ob, int(700 * k), paint, {"art": 0.02, "screen": 0.9}, {"led": (1.15, 0.68, 0.32), "step_led": (1.0, 0.50, 0.20), "globe": (1.35, 0.92, 0.48)})
+        bake_corners(ob, int(700 * k), paint, {"art": PRINT, "screen": SCREEN}, {"led": (2.6, 1.8, 1.0), "step_led": (1.6, 0.83, 0.35), "globe": (3.4, 2.5, 1.5)}, ("art",))
+        shine_back(ob, ROUGH)
     for o in [*TABLE.children, TABLE, LAMP_OB]:
         bpy.data.objects.remove(o)
     export(os.path.join(OUT, "theatre.glb"))

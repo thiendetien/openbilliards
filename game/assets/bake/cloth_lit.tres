@@ -9,6 +9,7 @@ shader_parameter/cue_tip = null
 shader_parameter/cue_butt = null
 shader_parameter/cloth_bounce = null
 shader_parameter/gain = null
+shader_parameter/fill = null
 shader_parameter/tint = null
 shader_parameter/repeat_m = null
 shader_parameter/chalked = null

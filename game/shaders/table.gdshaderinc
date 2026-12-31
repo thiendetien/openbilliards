@@ -25,6 +25,8 @@ uniform int what = 0;                     // 0 wood, 1 satin casting, 2 polished
 uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
 uniform bool shades = false;              // two round lamps instead of the two rows of panels
+uniform bool frame = false;               // one bright frame instead (ArenaLamp)
+uniform vec3 plate = vec3(1.0);           // the metal of the castings: white for chrome
 uniform vec3 stain = vec3(1.0);           // what the black wood is stained with
 uniform vec3 edge = vec3(0.040, 0.046, 0.058);       // the light of the hall on the cut edges of the legs
 
@@ -100,7 +102,7 @@ void fragment() {
 		mirror = 0.040 * (0.85 + 0.3 * pores);
 		blur = mix(0.10, 0.04, satin);
 	} else if (what == 6) {
-		base = vec3(0.60, 0.60, 0.61);
+		base = vec3(0.60, 0.60, 0.61) * plate;
 		mirror = mix(0.74, 0.52, smoothstep(0.6, 0.9, n.y));    // the plates lie under a black roof
 		blur = mix(0.02, 0.16, satin);
 	} else if (what == 7) {               // the collars of the pockets: hard rubber
@@ -168,6 +170,9 @@ void fragment() {
 		hall_col *= mix(mix(1.35, 2.1, smoothstep(0.1, -0.2, r.y)) * (1.0 - 0.7 * dark * smoothstep(0.15, -0.1, r.y)), 0.75, satin);
 	}
 #endif
+	if (what == 6) {
+		hall_col *= plate;
+	}
 	col = mix(col, hall_col, fres * (1.0 - 0.30 * hands.r));
 	if (r.y > 0.05) {
 		vec2 hit = at.xz + r.xz * (lamp_y - at.y) / r.y;
@@ -176,13 +181,17 @@ void fragment() {
 			hit.y -= hit.y < 0.0 ? -0.62 : 0.62;
 			bar = length(hit) - 0.17;
 		}
+		if (frame) {
+			vec2 q = abs(hit) - vec2(0.45, 0.89);
+			bar = abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06) - 0.05;
+		}
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
 		// round the lamp's image the grease lights up in a haze, a scratch flashes
 		float round_it = exp(-max(bar, 0.0) * 5.0) * shade;
 		col += (vec3(0.055) * hands.r + vec3(0.09) * hands.g) * round_it * (what == 6 ? 0.8 : 1.0);
-		col = mix(col, vec3(1.0), (1.0 - 0.28 * hands.r) * min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, what == 6 ? sqrt(plate) : vec3(1.0), (1.0 - 0.28 * hands.r) * min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }
