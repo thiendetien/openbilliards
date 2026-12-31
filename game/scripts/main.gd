@@ -956,6 +956,9 @@ func _lay_film() -> void:
 func _fire(speed: float, stroke := "") -> void:
 	if state != State.AIM:
 		return
+	if online.my_turn() and not online.may_strike():
+		_say(Lang.t("Chờ %s nhận cú trước đã") % online.friend)
+		return
 	if not watching:   # the computer's shot is already worked out
 		_aim_changed()
 		if online.playing():   # start from exactly what the friend is sent

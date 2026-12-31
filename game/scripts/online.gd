@@ -10,6 +10,10 @@
 # Friends trust each other: a game for points would need a referee nobody can tamper with.
 #
 # A room is for whoever has its code, or open: then it is on a list that everybody sees (lobby.gd).
+# Strangers do not trust each other: there each side works out the other's shot for itself, balls and
+# rules, and the match stops where the two do not agree (_honest). So nobody may strike before the
+# other has all that went before ("got"). It does not notice a program that aims for its player,
+# nor a host who sets up a rack to their liking.
 #
 #   open   (to the relay) put my room on the list
 #   hello  who I am, what I play with; the host also says which game it is
@@ -18,6 +22,7 @@
 #          `again`: said once more after a break in the line, for whoever has missed it
 #   ext    my time was up: I take more of it
 #   state  the rules, the score and the table, and what has just happened (`r`)
+#   got    I have your state `n` (open rooms)
 #   ready  on to the next rack
 #   here   nothing to say, but still here
 #   bye    I am leaving
@@ -69,6 +74,10 @@ var _pusher := -1              # who has pushed out and waits for the answer
 var _taken_over := false       # the table after that push-out
 var _n := 0
 var _stage := "turn"           # turn | push: the other one decides who shoots | over: the rack
+var _acked := 0                # the last state the other side is known to have
+var _checked := -1             # the state whose shot I have seen from its beginning, by my own reckoning
+var _shot := {}                # ... and that shot
+var _in_hand := false          # the cue ball may be put somewhere else now
 var _last := {}                # the state as I last told it
 var _queue: Array[Dictionary] = []   # their strokes and states, until the balls here have come to rest
 var _ready := [false, false]
@@ -190,6 +199,8 @@ func _meet(m: Dictionary) -> void:
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
 	_exts = clampi(int(_num(rules, "exts")), 0, 5)
 	_n = 0
+	_acked = 0
+	_checked = -1
 	_stage = "turn"
 	_ready = [false, false]
 	_asleep = [false, false]
@@ -251,7 +262,11 @@ func _heard(m: Dictionary) -> void:
 				_left = _num(m, "l")
 		"shot":
 			_wait(m)
+		"got":
+			_acked = maxi(_acked, int(_num(m, "n")))
 		"state":
+			if open:
+				_say({"t": "got", "n": int(_num(m, "n"))})
 			if phase == Phase.PLAY and m.get("ready") == true and _num(m, "n") >= _n:
 				_ready[1 - _seat] = true
 			_wait(m)
@@ -301,10 +316,19 @@ func _process(delta: float) -> void:
 			var m: Dictionary = _queue.pop_front()
 			var n := int(_num(m, "n"))
 			if m["t"] == "state" and n > _n:
+				if open and not _honest(m):
+					_stop(Lang.t("Hai máy tính ra kết quả khác nhau nên trận đấu dừng lại"))
+					return
 				_take(m)
 			elif m["t"] == "shot" and n == _n and state == main.State.AI:
 				if not m.has("table"):
 					m["table"] = _last.get("table")
+				if open:
+					if not _fair_start(str(m["table"])):
+						_stop(Lang.t("Hai máy tính ra kết quả khác nhau nên trận đấu dừng lại"))
+						return
+					_checked = _n
+					_shot = m
 				main.friend_shoots(m)
 			elif m["t"] == "shot" and m.get("again") != true:   # from another table than the one here
 				_owe = true
@@ -376,7 +400,7 @@ func _run_clock(delta: float) -> void:
 		if link.state == NetLink.UP and _here:
 			_left = maxf(_left - delta, 0.0)
 		shown = ceili(_left)
-		if my_turn() and _left <= 0.0:
+		if my_turn() and _left <= 0.0 and may_strike():
 			if _ext[_seat] > 0:
 				_say({"t": "ext", "l": _left + MORE})
 				_extend(_seat)
@@ -420,6 +444,7 @@ func _judged(r: Dictionary, who: int) -> void:
 	if r.get("rack", false):
 		_ext = [_exts, _exts]
 		main.flow.extras = _ext if _secs > 0 and _exts > 0 else []
+	_in_hand = r.get("hand", false) or r.get("rack", false) or main.flow.is_break()
 	_left = NEXT if _stage == "over" else CHOOSE   # (a turn sets its own: turn())
 	_asleep[who] = "time" in r.get("fouls", [])
 
@@ -435,9 +460,115 @@ static func wanted_secs() -> int:
 	return secs if CLOCKS.any(func(c): return c[0] == secs) else 30
 
 
+## In an open room not before the other side has all that went before.
+func may_strike() -> bool:
+	return not open or _acked >= _n
+
+
+## What the other one says came of their shot, against my own reckoning of it. Leaves the rules and the
+## table as that has them; _take() then goes by the word of the other.
+func _honest(m: Dictionary) -> bool:
+	var flow: MatchFlow = main.flow
+	var n := int(_num(m, "n"))
+	var r := _result(m.get("r"))
+	if n != _n + 1:                          # (all of them come, may_strike)
+		return false
+	if r["rack"]:                            # set up by the host
+		if _seat != 1 or not (_n == 0 or _stage == "over"):
+			return false
+		if _n == 0:
+			flow.breaker = 1 if _num(m, "breaker") == 1.0 else 0
+		elif flow.match_winner() >= 0:
+			flow.score = [0, 0]
+		flow.start_rack()
+		return _agree(m)
+	if _stage == "over":
+		return false
+	var mine := {}
+	if _checked == _n:                       # a shot, which has just run here
+		flow.push = _shot.get("push") == true and flow.can_push()
+		flow.called = _call(_shot.get("call"))
+		mine = flow.settle()
+		if "bad-break" in mine["fouls"]:     # (the balls are racked again, any way they fall)
+			return _same(mine, r) and _agree(m)
+		var down: bool = main.sim.rest_samples()[7] == 4.0   # (a potted cue ball is put back where there is room)
+		return _same(mine, r) and _agree(m) and _tables_agree(main.sim.table_state(), str(m.get("table")), down)
+	if _stage == "push":                     # they were to choose who shoots
+		if flow.shooter() != _seat:
+			return false
+		flow.answer_push(_shooter_in(m) == _seat)
+		return _agree(m) and _tables_agree(str(_last.get("table")), str(m.get("table")), false)
+	if r["fouls"] != ["time"] or flow.shooter() == _seat or _secs == 0:
+		return false
+	mine = flow.time_out()
+	return _same(mine, r) and _agree(m) and _tables_agree(str(_last.get("table")), str(m.get("table")), _in_hand)
+
+
+func _same(mine: Dictionary, theirs: Dictionary) -> bool:
+	return _result(mine) == theirs
+
+
+## The rules and the score.
+func _agree(m: Dictionary) -> bool:
+	var flow: MatchFlow = main.flow
+	var s: Variant = m.get("score")
+	return JSON.parse_string(str(m.get("rules"))) == flow.view and s is Array and s.size() == 2 \
+		and s.all(func(x): return x is float or x is int) and int(s[0]) == flow.score[0] and int(s[1]) == flow.score[1] \
+		and int(_num(m, "breaker")) == flow.breaker
+
+
+static func _shooter_in(m: Dictionary) -> int:
+	var v: Variant = JSON.parse_string(str(m.get("rules")))
+	return int(_num(v, "shooter")) - 1 if v is Dictionary else -1
+
+
+## Every ball within a millimetre of where it should be. `cue_free`: the cue ball may also lie anywhere
+## else where there is room, `behind` the head string.
+func _tables_agree(ours: String, theirs: String, cue_free: bool, behind := false) -> bool:
+	var a := _balls(ours)
+	var b := _balls(theirs)
+	if a.size() != b.size() or b.is_empty():
+		return false
+	for i in range(0, a.size(), 4):
+		if a[i] != b[i]:
+			return false
+		if a[i + 1] == 1.0 and b[i + 1] == 1.0:
+			if a[i] == 0.0:                  # it has to be put back
+				return false
+			continue
+		if a[i + 1] == b[i + 1] and Vector2(a[i + 2] - b[i + 2], a[i + 3] - b[i + 3]).length() <= 0.001:
+			continue
+		if not (cue_free and a[i] == 0.0 and b[i + 1] == 0.0 and main.sim.spot_free(0, b[i + 2], b[i + 3])
+				and (not behind or b[i + 3] <= -main.table_len * 0.25 + 0.001)):
+			return false
+	return true
+
+
+## May the shot begin from this table? Only the cue ball can have been moved, and only when it is in hand.
+func _fair_start(theirs: String) -> bool:
+	return _tables_agree(str(_last.get("table")), theirs, _in_hand, main.flow.is_break())
+
+
+## PoolSim.table_state as numbers: id, down, x, y for each ball.
+static func _balls(text: String) -> PackedFloat64Array:
+	if text.length() % 64 != 0 or not text.is_valid_hex_number():
+		return PackedFloat64Array()
+	var bytes := text.hex_decode()
+	var out := PackedFloat64Array()
+	for i in range(0, bytes.size(), 8):
+		var one := bytes.slice(i, i + 8)
+		one.reverse()
+		out.append(one.decode_double(0))
+	return out
+
+
+static func _call(v: Variant) -> Dictionary:
+	return {"ball": int(_num(v, "ball")), "pocket": clampi(int(_num(v, "pocket")), 0, 5)} if v is Dictionary and v.has("ball") and v.has("pocket") else {}
+
+
 ## I have struck (before the balls run here).
 func struck() -> void:
-	_struck = {"t": "shot", "n": _n, "stroke": main.sim.stroke(), "cue": main.cue_id, "push": main.flow.push}
+	_struck = {"t": "shot", "n": _n, "stroke": main.sim.stroke(), "cue": main.cue_id, "push": main.flow.push, "call": main.flow.called}
 	var table: String = main.sim.table_state()
 	if table != _last.get("table"):   # (ball in hand)
 		_struck["table"] = table
@@ -464,6 +595,7 @@ func _take(m: Dictionary) -> void:
 		_stop(Lang.t("Hai máy không hiểu nhau, cập nhật game rồi thử lại"))
 		return
 	_n = int(_num(m, "n"))
+	_acked = _n
 	var who := clampi(int(_num(m, "who")), 0, 1)
 	_judged(r, who)
 	var e: Variant = m.get("ext")

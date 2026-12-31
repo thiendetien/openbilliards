@@ -593,4 +593,6 @@ const WORDS := {
 	".\nTrận này bạn thắng": ".\nYou win this match",
 	"Game không cần tài khoản, không hỏi tên thật hay email của bạn.": "The game needs no account and never asks for your real name or email.",
 	"Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.": "Online, others see the name you chose. In an open room everyone does.",
+	"Hai máy tính ra kết quả khác nhau nên trận đấu dừng lại": "The two devices came to different results, so the match has stopped",
+	"Chờ %s nhận cú trước đã": "Waiting for %s to receive the last shot",
 }

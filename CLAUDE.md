@@ -111,6 +111,8 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 - **Online trước cửa hàng** (2026-12-29): bước 1 là đấu với bạn bằng mã phòng, máy chủ miễn phí chỉ chuyển tin
   (`relay/`, `game/scripts/online.gd`). Rank để sau, và cần máy chủ tự chạy lõi làm trọng tài.
   Game tải miễn phí, bán đồ trong game.
+  Phòng công khai (2026-12-31, `lobby.gd`): ai cũng vào được, có lọc tên, chặn, báo cáo. Ở đó máy bên kia tính lại từng cú
+  bằng chính lõi, lệch là dừng trận (`_honest` trong `online.gd`); đổi luật hay cách đặt lại bi thì hai bên phải tính như nhau.
 
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng
