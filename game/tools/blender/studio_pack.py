@@ -12,7 +12,7 @@ HALL = sys.argv[2] if len(sys.argv) > 2 else "studio"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", HALL)
 # dark pictures are stored brighter, for the sake of their detail; studio.gd and the others take it back
 if HALL == "street":        # all the light there is, for film_hall.gdshader to develop: sqrt(light / the brightest), as BRIGHT in street.gd
-    for name, bright in (("floor", 0.30), ("room", 0.70), ("road", 0.12), ("fronts", 2.0)):
+    for name, bright in (("floor", 0.30), ("room", 0.70), ("road", 0.12)):
         if os.path.exists(os.path.join(sys.argv[1], name + ".npy")):
             c = np.sqrt(np.clip(np.load(os.path.join(sys.argv[1], name + ".npy")).astype(np.float32) / bright, 0, 1)) * 255
             c += np.random.default_rng(1).uniform(0, 1, c.shape[:2])[..., None]

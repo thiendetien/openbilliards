@@ -238,7 +238,8 @@ Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
 **Rainy Street** – `scripts/street.gd` + `assets/street/`: quán bida nhỏ trong nhà ống, cửa cuốn mở ra phố đang mưa. Mưa, giọt nước trên
 đường và quạt trần chuyển động bằng shader/code; sửa phòng xong phải chạy lại
 `hall_mirrors.gd -- street` (bi soi phòng). Đèn bàn là hai chụp tròn. Màu lên đúng như Blender: ánh sáng giữ nguyên, qua bảng `film.res` (AgX), còn đồ bóng và nền soi `seen.res`
-(`shaders/film.gdshaderinc`). Làm lại: `street_art.py` → `street.py -- bake` (Blender, có `BAKE_TMP`; `PICTURES="road"`: chỉ nướng lại ảnh đó và đồ nhỏ)
+(`shaders/film.gdshaderinc`). Dãy quán bên kia đường là một tấm ảnh (`shops.webp`, gốc ở `tools/blender/pictures/`, ghép bằng `street_shops.py`; nguồn: `assets/street/PICTURES.md`).
+Làm lại: `street_art.py` → `street_shops.py` → `street.py -- bake` (Blender, có `BAKE_TMP`; `PICTURES="road"`: chỉ nướng lại ảnh đó và đồ nhỏ)
 → `studio_pack.py <thư mục> street`; `street.py -- film <dir>` → `film.py <dir>` → `film.gd -- <dir>`; so với `street.py -- look`.
 
 **Ánh sáng tính sẵn cho bàn** – phòng có tên trong `LIT` (`main.gd`): cả bàn là một lưới `assets/table/lit_*.res` với ảnh sáng

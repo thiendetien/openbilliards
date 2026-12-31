@@ -68,13 +68,24 @@ void fragment() {
 	c += there * fres;
 	if (road) {
 		for (int k = 0; k < 3; k++) {
-			c += glint(vec3(k == 0 ? -8.4 : (k == 1 ? 3.0 : 11.8), 4.88, -11.9) - p, STREET, 0.15, n, v, rough);
+			c += glint(vec3(k == 0 ? -4.77 : (k == 1 ? 5.57 : 12.6), 4.88, -11.9) - p, STREET, 0.15, n, v, rough);
 		}
 	} else {
 		for (float e = -0.62; e < 1.0; e += 1.24) {
 			vec3 to = vec3(0.0, 1.03, e) - p;
 			c += glint(to, WARM, 0.06, n, v, rough) * past_table(normalize(to), 0.05);
 		}
+	}
+	// the signs across the street, green and orange, and the white light of the kitchen
+	for (int k = 0; k < 3; k++) {
+		vec3 to = (k == 0 ? vec3(-1.7, 3.48, -12.8) : (k == 1 ? vec3(2.8, 3.48, -12.8) : vec3(0.4, 1.48, -12.8))) - p;
+		vec3 power = k == 0 ? vec3(0.72, 5.37, 4.44) : (k == 1 ? vec3(9.55, 1.91, 0.48) : vec3(3.82, 4.30, 4.77));
+		float clear = 1.0;
+		if (!road) {                       // through the way out, and past the table
+			vec3 door = p + to * ((ROOM_LOW.z - p.z) / to.z);
+			clear = smoothstep(LINTEL + 0.1, LINTEL - 0.1, door.y) * smoothstep(3.3, 3.1, abs(door.x)) * past_table(normalize(to), 0.05);
+		}
+		c += glint(to, power, 0.4, n, v, rough) * clear;
 	}
 	ALBEDO = develop(c);
 }

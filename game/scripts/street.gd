@@ -10,7 +10,7 @@ const HIDE_LAMP := 1.76                    # the mouths of the shades above the 
 const HIDE_FANS := 2.6
 const BACKDROP := Color(0.0060, 0.0085, 0.0170)
 const DIR := "res://assets/street/"
-const BRIGHT := {"floor": 0.30, "room": 0.70, "road": 0.12, "fronts": 2.0}      # studio_pack.py
+const BRIGHT := {"floor": 0.30, "room": 0.70, "road": 0.12, "shops": 6.0}      # studio_pack.py, street.py
 const RAIN := [5.6, 6.7, 8.6, 11.0]        # sheets of it, this far along the street side [m]
 const TURN := 1.9                          # of the fans [rad/s]
 
@@ -23,7 +23,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var outside := _shown("", true)
 	wear(set_scene, {
 		"floor": _wet("floor", false), "road": _wet("road", true),
-		"room": _shown("room"), "fronts": _shown("fronts", true),
+		"room": _shown("room"), "shops": _shown("shops", true),
 		"furniture": things, "rods": things, "fan0": things, "fan1": things, "rig": things, "wires": outside, "bikes": things, "signs": outside,
 		"panels": Studio.lit(Color(2.3, 2.0, 1.5)),
 	}, {"rig": HIDE_LAMP, "panels": HIDE_LAMP, "rods": HIDE_FANS, "fan0": HIDE_FANS, "fan1": HIDE_FANS})

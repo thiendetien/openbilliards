@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn2w3ndxhomi3"
-path.bptc="res://.godot/imported/fronts.webp-80b24da3d5429ba7e5e07abb7f217ae7.bptc.ctex"
-path.astc="res://.godot/imported/fronts.webp-80b24da3d5429ba7e5e07abb7f217ae7.astc.ctex"
+uid="uid://cot3ou25djcw4"
+path.bptc="res://.godot/imported/shops.webp-23cd8c01121eeec0fe4312d72e2065e6.bptc.ctex"
+path.astc="res://.godot/imported/shops.webp-23cd8c01121eeec0fe4312d72e2065e6.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/street/fronts.webp"
-dest_files=["res://.godot/imported/fronts.webp-80b24da3d5429ba7e5e07abb7f217ae7.bptc.ctex", "res://.godot/imported/fronts.webp-80b24da3d5429ba7e5e07abb7f217ae7.astc.ctex"]
+source_file="res://assets/street/shops.webp"
+dest_files=["res://.godot/imported/shops.webp-23cd8c01121eeec0fe4312d72e2065e6.bptc.ctex", "res://.godot/imported/shops.webp-23cd8c01121eeec0fe4312d72e2065e6.astc.ctex"]
 
 [params]
 

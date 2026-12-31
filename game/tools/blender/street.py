@@ -29,6 +29,8 @@ X, Y, H = 3.4, 4.9, 3.8            # half width, half depth and height of the ro
 ACROSS = Y + 9.6                   # the shop fronts across
 LAMP = 1.80                        # mouth of the lamp shades (table_light.py: shades)
 SHADES = (-0.62, 0.62)
+POLES = (-4.77, 5.57, 12.6)         # where one picture ends and the next begins
+PHOTO = 6.0                        # how bright the photographs are, as BRIGHT["shops"] in street.gd
 WARM = (1.0, 0.72, 0.42)
 TILE = (0.318, 0.271, 0.184)       # the mean of tile.webp, by which street_wet.gdshader divides
 hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
@@ -68,7 +70,20 @@ MAT.update({
     "art": art_material("art", 0.0, ART),
     "sign": art_material("sign", 3.2, ART),
     "shop": art_material("shop", 0.9, ART),
+    "photo": art_material("photo", 1.0, os.path.join(OUT, "shops.webp")),
 })
+# shops.webp holds sqrt(light): squared again here, and it only shines
+nt = MAT["photo"].node_tree
+sq = nt.nodes.new("ShaderNodeVectorMath")
+sq.operation = "MULTIPLY"
+tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+tex.image.colorspace_settings.name = "Non-Color"
+glow = next(n for n in nt.nodes if n.type == "EMISSION")
+glow.inputs[1].default_value = PHOTO
+for i in (0, 1):
+    nt.links.new(tex.outputs[0], sq.inputs[i])
+nt.links.new(sq.outputs[0], glow.inputs[0])
+nt.links.new(glow.outputs[0], nt.nodes["Material Output"].inputs[0])
 FRONTS = [(0.10, 0.20, 0.21), (0.32, 0.27, 0.20), (0.34, 0.23, 0.075), (0.36, 0.115, 0.060), (0.19, 0.225, 0.14), (0.34, 0.26, 0.10), (0.27, 0.10, 0.07)]
 for i, c in enumerate(FRONTS):
     MAT["front%d" % i] = material("front%d" % i, c, 0.40, 1.3)
@@ -292,64 +307,42 @@ def road():
     return b.done()
 
 
-def fronts():
-    """The houses, and apart from them what is printed or lit on them."""
-    b, lit = Build("fronts"), Build("signs")
-    x, i = -12.6, 0
-    while x < 12.4:
-        w = (3.3, 3.7, 3.4, 3.1, 3.6, 3.2, 3.5, 3.3)[i % 8]
-        paint, c = "front%d" % (i % 7), x + w / 2
-        top = 6.4 + (i * 1.7) % 2.3
-        yy = ACROSS
-        b.box((c, yy + 0.5, top / 2), (w - 0.05, 1.0, top), paint, skip="-z+y")
-        shut = i % 3 != 1
-        if shut:
-            for k in range(22):
-                b.box((c, yy - 0.02, 0.10 + k * 0.115), (w - 0.6, 0.04, 0.098), "shutter", skip="+y")
-        else:                              # the one that is open
-            lit.sheet((c - (w - 0.7) / 2, yy - 0.03, 0.10), (w - 0.7, 0, 0), (0, 0, 2.45), "shop", (100, 1280, 700, 760), 5, 5)
-        b.box((c, yy - 0.55, 2.98), (w - 0.1, 1.1, 0.05), ("green", "red", "blue")[i % 3], rot(0.16, "X"), cut=0.6)       # awning
-        for f in range(1, 3):
-            z = 0.25 + f * 3.0
-            if z > top - 1.5:
-                break
-            b.box((c, yy - 0.35, z - 0.05), (w - 0.15, 0.70, 0.10), paint, skip="+y")
-            for k in range(17):
-                b.box((x + 0.18 + k * (w - 0.36) / 16, yy - 0.67, z + 0.42), (0.018, 0.018, 0.84), "iron", skip="-z+z")
-            b.box((c, yy - 0.67, z + 0.86), (w - 0.25, 0.03, 0.03), "iron")
-            for e in (-1, 1):
-                q = c + e * w * 0.23
-                b.box((q, yy - 0.01, z + 1.05), (0.78, 0.04, 1.75), random.choice(("window", "dark", "dark", "window2", "window")), skip="+y")
-                b.box((q, yy - 0.04, z + 1.05), (0.03, 0.03, 1.75), "cream")
-                for g in (-1, 1):
-                    b.box((q + g * 0.52, yy - 0.06, z + 1.05), (0.26, 0.04, 1.80), "green", skip="+y")
-        if i % 2:
-            b.box((c + 0.9, yy - 0.25, 3.9), (0.75, 0.32, 0.52), "cream")            # an air conditioner
-        x += w
-        i += 1
-    for cx, w, h, z, rect in ((-3.0, 2.5, 0.83, 3.62, (200, 0, 900, 300)), (0.85, 2.0, 0.65, 3.55, (1120, 0, 800, 260)), (4.6, 2.1, 0.68, 3.60, (1120, 280, 800, 260))):
-        frame(lit, (cx, ACROSS - 0.98, z), w, h, rect, (0, -1, 0), "sign", "iron", 0.16)
-    frame(lit, (0.75, -Y + 0.05, 2.05), 1.35, 0.633, (200, 320, 640, 300), (0, 1, 0), "sign", "iron", 0.08)      # and the two indoors
+# x, width, height, and from where to where across shops.webp; the pavement is in the picture, so it stands on the kerb
+SHOPS = ((-4.75, 10.30, 6.87, 0.0, 0.5), (-9.09, 4.34, 8.67, 0.5, 0.667), (5.55, 3.95, 8.67, 0.848, 1.0),
+         (-13.0, 3.91, 8.67, 0.687, 0.837), (9.5, 4.42, 8.67, 0.667, 0.837))
+
+
+def shops():
+    b = Build("shops")
+    for i, (x, w, h, u0, u1) in enumerate(SHOPS):
+        y, z = ACROSS - 1.0 - 0.02 * (i == 0), -0.14
+        b.face([(x, y, z), (x + w, y, z), (x + w, y, z + h), (x, y, z + h)], "photo", [(u0, 0), (u1, 0), (u1, 1), (u0, 1)])
+    b.face([(-13, ACROSS, 0), (13, ACROSS, 0), (13, ACROSS, 11), (-13, ACROSS, 11)], "photo", [(0.24, 0.985)] * 4)      # the dark behind
+    return b.done()
+
+
+def signs():
+    """What is printed or lit indoors."""
+    lit = Build("signs")
+    frame(lit, (0.75, -Y + 0.05, 2.05), 1.35, 0.633, (200, 320, 640, 300), (0, 1, 0), "sign", "iron", 0.08)
     fridge(lit, -0.72, -Y + 0.36)
-    return b.done(), lit.done()
+    return lit.done()
 
 
 def wires():
     b = Build("wires")
     y = ACROSS - 1.35
-    for x in (-8.4, 3.0, 11.8):
+    for x in POLES:
         b.tube((x, y, 0), (x, y, 7.4), 0.13, "kerb", 10, 0.6, r2=0.10)
         b.box((x, y, 6.2), (0.10, 0.10, 0.10), "iron")
         b.box((x + 0.18, y - 0.14, 5.0), (0.34, 0.22, 0.46), "steel", cut=0.3)
         b.tube((x, y, 6.6), (x, y - 1.2, 6.9), 0.03, "steel", 6)
         b.box((x, y - 1.25, 6.88), (0.18, 0.46, 0.08), "steel")
     line = lambda p, q, sag, r: [b.tube(*(p.lerp(q, t) - V((0, 0, sag * 4 * t * (1 - t))) for t in (k / 12, (k + 1) / 12)), r, "cord", 4) for k in range(12)]
-    for a, c in ((-8.4, 3.0), (3.0, 11.8)):
+    for a, c in zip((-12.9, *POLES), POLES):
         for i in range(17):
-            line(V((a, y + random.uniform(-0.12, 0.12), random.uniform(5.0, 6.2))), V((c, y + random.uniform(-0.12, 0.12), random.uniform(5.0, 6.2))), random.uniform(0.25, 1.15), random.choice((0.008, 0.012, 0.018)))
-    for x in (-6.0, -2.4, 1.2, 5.6):
-        line(V((x, y, 5.3)), V((x + random.uniform(-1, 1), ACROSS, random.uniform(4.2, 5.6))), 0.25, 0.009)
-    for x, r in ((-8.35, 0.30), (3.05, 0.34)):             # and the rest of it, rolled up on the pole
+            line(V((a, y + random.uniform(-0.12, 0.12), random.uniform(5.9, 6.9))), V((c, y + random.uniform(-0.12, 0.12), random.uniform(5.9, 6.9))), random.uniform(0.25, 0.85), random.choice((0.008, 0.012, 0.018)))
+    for x, r in ((POLES[0] + 0.05, 0.30), (POLES[1] + 0.05, 0.34)):             # and the rest of it, rolled up on the pole
         for k in range(5):
             for i in range(14):
                 p = lambda t: V((x + 0.05 * k - 0.1, y - 0.16 - 0.02 * k, 4.45)) + V((math.cos(t) * r, 0.02 * k, math.sin(t) * r * 0.9))
@@ -385,11 +378,11 @@ def lights():
         light("POINT", (0, y, LAMP - 0.05), 93, WARM, 0.06)
     for s, y in ((1, 2.0), (-1, -3.0)):
         light("AREA", (s * (X - 0.12), y, 2.78), 14 if s > 0 else 8, (0.72, 0.90, 1.0), 0.06, 1.15, (0, y, 1.6))
-    for x in (-8.4, 3.0, 11.8):
+    for x in POLES:
         light("POINT", (x, ACROSS - 2.6, 5.6), 420, (1.0, 0.62, 0.28), 0.15)
-    light("POINT", (-3.0, ACROSS - 1.7, 3.5), 110, (1.0, 0.20, 0.08), 0.4)
-    light("POINT", (0.85, ACROSS - 1.7, 3.5), 60, (0.15, 0.65, 1.0), 0.4)
-    light("POINT", (4.6, ACROSS - 1.7, 3.5), 80, (1.0, 0.62, 0.12), 0.4)
+    light("POINT", (-1.7, ACROSS - 1.7, 4.2), 90, (0.10, 0.75, 0.62), 0.4)
+    light("POINT", (0.4, ACROSS - 1.7, 2.2), 60, (0.80, 0.90, 1.0), 0.6)
+    light("POINT", (2.8, ACROSS - 1.7, 4.2), 120, (1.0, 0.20, 0.05), 0.4)
     light("POINT", (0.75, -Y + 0.7, 2.05), 5, (0.12, 0.95, 0.55), 0.3)
     light("AREA", (-0.72, -Y + 0.80, 0.95), 7, (0.80, 0.92, 1.0), 0.5, 1.2, (-0.72, 0, 0.6))
 
@@ -415,7 +408,7 @@ def table():
 
 FLOOR, ROOM, FURNITURE, RIG, BULBS = floor(), room(), furniture(), rig(), bulbs()
 RODS, SPIN = fans()
-ROAD, (HOUSES, SIGNS), WIRES, BIKES = road(), fronts(), wires(), bikes()
+ROAD, SHOPFRONTS, SIGNS, WIRES, BIKES = road(), shops(), signs(), wires(), bikes()
 TABLE = table()
 lights()
 world = bpy.data.worlds.new("w")
@@ -535,10 +528,10 @@ def shine_back(ob):
 if args[0] == "bake":
     k = float(os.environ.get("BAKE_K", "1"))
     big = 2048 if k >= 1 else 1024
-    for ob in (ROOM, ROAD, HOUSES):
+    for ob in (ROOM, ROAD):
         unfold(ob)
-    todo = os.environ.get("PICTURES", "floor room road fronts").split()      # (fewer, or "none": the others are still good)
-    for ob, size, samples in ((FLOOR, big, 400), (ROOM, big, 400), (ROAD, 1024, 400), (HOUSES, big, 250)):
+    todo = os.environ.get("PICTURES", "floor room road").split()      # (fewer, or "none": the others are still good)
+    for ob, size, samples in ((FLOOR, big, 400), (ROOM, big, 400), (ROAD, 1024, 400)):
         if ob.name in todo:
             bake_picture(ob, size, int(samples * k), OUT)
     for ob in (FURNITURE, RIG, RODS, *SPIN, SIGNS, WIRES, BIKES):
