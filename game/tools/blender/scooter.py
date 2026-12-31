@@ -2,7 +2,8 @@
 #
 # scooter.py — makes the scooter of street.py from a very detailed model (models/README.md):
 #   blender -b --python tools/blender/scooter.py -- <SH_ver01.obj>      -> models/scooter.npz
-# Badges and what nobody can see are taken out, the rest is reduced and painted in kinds.
+# KEEP=<file.blend> keeps the slow first half; that .blend can then be given instead of the .obj.
+# Badges and what nobody can see are taken out, the wheels are built anew, the rest is reduced and painted in kinds.
 # Along x, the front wheel at +x, standing on z = 0. Metres.
 import math
 import os
@@ -14,7 +15,9 @@ import numpy as np
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 
-LEFT = 24000                       # triangles in the end
+LEFT = {"body": 1200, "coffee": 160, "red": 40, "amber": 40, "steel": 800, "iron": 1900}      # triangles in the end, wheels apart
+SMALL = {"steel": 130, "iron": 90}                                     # mm: loose parts under this are left out
+WHEEL = {"cao_su_vo_xe", "silver_mam_banh-xe", "dia_thang", "nissin_normal", "son_titan_thang_dia", "son_den_thang_dia"}      # built anew
 KINDS = {
     "body": "ao_ngoai", "cord": "cao_su_vo_xe", "coffee": "yen_xe_1", "red": "Mat_13 blinn1", "amber": "Mat_14 Orange_Ping_Pong_Ball",
     "steel": "inox inox_1 inox_2 miror miror_1 miror_alpha miror_normal_soc inox_nhua dia_thang silver silver_mam_banh-xe silver_c_ng_sau silver_phuoc_nhung Anodised_ally nissin_normal son_titan_thang_dia Clear_Glass kinh_mau_den blinn21file6 Mat_34",
@@ -23,18 +26,22 @@ KIND = {m: k for k, names in KINDS.items() for m in names.split()}
 NAMES = ["body", "cord", "coffee", "red", "amber", "steel", "iron"]
 BADGES = {"_50i", "FI_", "ESP_", "polySurface5SG", "polySurface3SG", "polySurface1SG", "blinn28SG", "blinn12"}
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.wm.obj_import(filepath=sys.argv[sys.argv.index("--") + 1], up_axis="Y", forward_axis="NEGATIVE_Z", use_split_groups=True)
-scene = bpy.context.scene
-for o in list(scene.objects):
-    if "logo" in o.name.lower() or max(o.dimensions) > 4000:           # (the sweep it was photographed on)
-        bpy.data.objects.remove(o)
-bpy.ops.object.select_all(action="SELECT")
-bpy.context.view_layer.objects.active = scene.objects[0]
-bpy.ops.object.join()
-o = bpy.context.object
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-me = o.data
+
+
+def load(path):
+    """The model as one mesh, in millimetres, without the maker's name."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.obj_import(filepath=path, up_axis="Y", forward_axis="NEGATIVE_Z", use_split_groups=True)
+    scene = bpy.context.scene
+    for o in list(scene.objects):
+        if "logo" in o.name.lower() or max(o.dimensions) > 4000:           # (the sweep it was photographed on)
+            bpy.data.objects.remove(o)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = scene.objects[0]
+    bpy.ops.object.join()
+    o = bpy.context.object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return o
 
 
 def mesh(work):
@@ -102,15 +109,113 @@ def outside(bm):
     bmesh.ops.delete(bm, geom=gone, context="FACES")
 
 
-mesh(plain)
-reduce(290000)
-mesh(outside)
-reduce(LEFT)
-kind = [NAMES.index(KIND.get(m.name, "iron")) for m in me.materials]
-v = np.array([p.co[:] for p in me.vertices], np.float32) / 1000
-v = np.stack([-v[:, 1], v[:, 0], v[:, 2] - v[:, 2].min()], -1)          # it came with its nose to -y
-v[:, 0] -= (v[:, 0].min() + v[:, 0].max()) / 2
-f = np.array([p.vertices[:] for p in me.polygons], np.uint16 if len(v) < 65536 else np.int32)
-k = np.array([kind[p.material_index] for p in me.polygons], np.uint8)
+def big(bm, small):
+    """Without bolts, hoses and other small loose parts."""
+    left, gone = set(bm.verts), []
+    while left:
+        part, todo = [], [left.pop()]
+        while todo:
+            v = todo.pop()
+            part.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.discard(w)
+                    todo.append(w)
+        if max(np.ptp(np.array([v.co[:] for v in part]), 0)) < small:
+            gone += part
+    bmesh.ops.delete(bm, geom=gone, context="VERTS")
+
+
+def skin():
+    """One closed skin round all the parts, so that few triangles can still hold it."""
+    m = o.modifiers.new("thick", "SOLIDIFY")
+    m.thickness, m.offset = 11, -1       # inwards: the outside stays where it was
+    bpy.ops.object.modifier_apply(modifier="thick")
+    m = o.modifiers.new("skin", "REMESH")
+    m.mode, m.voxel_size = "VOXEL", 6
+    bpy.ops.object.modifier_apply(modifier="skin")
+
+
+class Wheel:
+    """A tyre, a rim of five spokes and a brake disc, in a few hundred triangles."""
+
+    def __init__(self, x, z, r, wide):
+        self.at, self.v, self.f, self.k = np.array([x, 0, z]), [], [], []
+        self.turn([(r * .80, -wide * .36), (r * .93, -wide * .5), (r, -wide * .22), (r, wide * .22), (r * .93, wide * .5), (r * .80, wide * .36)], "cord", 26)
+        self.turn([(r * .82, -wide * .34), (r * .82, wide * .34), (r * .73, wide * .28), (r * .73, -wide * .28)], "steel", 26)
+        self.turn([(.001, -.045), (.038, -.045), (.038, .045), (.001, .045)], "steel", 10)
+        self.turn([(r * .27, .046), (r * .44, .046), (r * .44, .050), (r * .27, .050)], "steel", 18)
+        for i in range(5):
+            a = math.tau * i / 5 + .3
+            out, side = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+            ring = lambda d, w, t: [out * d + side * w * p + np.array([0, t * q, 0]) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            self.add(np.array(ring(.03, .017, .024) + ring(r * .76, .011, .016)), [q for j in range(4) for n in [(j + 1) % 4] for q in ((j, n, n + 4), (j, n + 4, j + 4))], "steel")
+
+    def turn(self, rows, name, n):
+        c = [(r * math.cos(math.tau * i / n), y, r * math.sin(math.tau * i / n)) for r, y in rows for i in range(n)]
+        m = len(rows)
+        self.add(np.array(c), [t for j in range(m) for i in range(n) for a, b, c, d in [(j * n + i, j * n + (i + 1) % n, (j + 1) % m * n + (i + 1) % n, (j + 1) % m * n + i)] for t in ((a, b, c), (a, c, d))], name)
+
+    def add(self, c, faces, name):
+        faces = np.array(faces)
+        p = c[faces] - c.mean(0)
+        if (np.cross(p[:, 0], p[:, 1]) * p[:, 2]).sum() < 0:
+            faces = faces[:, ::-1]
+        self.f.append(faces + sum(map(len, self.v)))
+        self.v.append(c + self.at)
+        self.k += [NAMES.index(name)] * len(faces)
+
+
+if sys.argv[-1].endswith(".blend"):
+    bpy.ops.wm.open_mainfile(filepath=sys.argv[-1])
+    o = [x for x in bpy.context.scene.objects if x.type == "MESH"][0]
+    bpy.context.view_layer.objects.active = o
+    me = o.data
+else:
+    o = load(sys.argv[-1])
+    me = o.data
+    mesh(plain)
+    reduce(290000)
+    mesh(outside)
+    if os.environ.get("KEEP"):
+        bpy.ops.wm.save_as_mainfile(filepath=os.environ["KEEP"])
+
+names = [m.name for m in me.materials]
+kind = np.array([NAMES.index(KIND.get(m, "iron")) for m in names])
+co = np.array([p.co[:] for p in me.vertices])
+low = co[:, 2].min()
+mid = (co[:, 1].min() + co[:, 1].max()) / 2
+place = lambda c: np.stack([mid - c[:, 1], c[:, 0], c[:, 2] - low], -1) / 1000       # it came with its nose to -y
+tyre = place(co[sorted({i for p in me.polygons if names[p.material_index] == "cao_su_vo_xe" for i in p.vertices})])
+v, f, k, n = [], [], [], 0
+tyre = tyre[(abs(tyre[:, 1]) < .065) & (tyre[:, 2] < .66)]                # (the grips are of the same rubber)
+r = np.ptp(tyre[tyre[:, 0] < 0][:, 2]) / 2
+for e in (-1, 1):
+    c = tyre[tyre[:, 0] * e > 0]
+    w = Wheel(e * (abs(c[:, 0]).max() - r), c[:, 2].min() + r, r, .11)
+    print("wheel", w.at.round(3), round(r, 3), np.ptp(c, 0).round(3), len(w.k))
+    v += w.v
+    f += [q + n for q in w.f]
+    k += w.k
+    n += sum(map(len, w.v))
+whole = me
+for i, name in enumerate(NAMES):                                       # each kind by itself, or the engine gets it all
+    if name not in LEFT:
+        continue
+    me = whole.copy()
+    o.data = me
+    mesh(lambda bm: bmesh.ops.delete(bm, geom=[p for p in bm.faces if kind[p.material_index] != i or names[p.material_index] in WHEEL], context="FACES"))
+    mesh(lambda bm: big(bm, SMALL.get(name, 40)))
+    if name in SMALL:
+        skin()
+    reduce(LEFT[name])
+    if name in SMALL:
+        mesh(outside)
+    v.append(place(np.array([p.co[:] for p in me.vertices])))
+    f.append(np.array([p.vertices[:] for p in me.polygons]) + n)
+    k += [i] * len(me.polygons)
+    n += len(me.vertices)
+v, f, k = np.concatenate(v), np.concatenate(f).astype(np.uint16), np.array(k, np.uint8)
 np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "scooter.npz"), v=v.astype(np.float32), f=f, k=k, names=np.array(NAMES))
 print("scooter", len(v), len(f), v.min(0), v.max(0), np.bincount(k))
