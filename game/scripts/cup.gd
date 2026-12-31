@@ -12,7 +12,7 @@ extends RefCounted
 const CUPS := [
 	{"name": "Giải quán", "hall": "studio", "race": 3, "levels": [1, 1, 2], "cues": ["mahogany"]},
 	{"name": "Giải quận", "hall": "red", "race": 3, "levels": [1, 2, 3], "cues": ["night"]},
-	{"name": "Giải thành phố", "hall": "blue", "race": 5, "levels": [2, 3, 3], "cues": ["ash"], "cloths": ["purple"]},
+	{"name": "Giải thành phố", "hall": "club", "race": 5, "levels": [2, 3, 3], "cues": ["ash"], "cloths": ["purple"]},
 	{"name": "Giải toàn quốc", "hall": "emerald", "race": 5, "levels": [3, 4, 4], "cues": ["jade", "royal"]},
 	{"name": "Giải vô địch", "hall": "hanoi", "race": 7, "levels": [4, 5, 5], "cues": ["gold", "dragon"], "cloths": ["teal"]},
 ]

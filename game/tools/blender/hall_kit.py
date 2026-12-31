@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# hall_kit.py — what the baked halls (studio.py, theatre.py, hanoi.py, emerald.py) are made with: an empty scene
+# hall_kit.py — what the baked halls (studio.py, theatre.py, hanoi.py, emerald.py, club.py) are made with: an empty scene
 # for Cycles, plain materials, a collector of boxes and tubes, spots, an armchair, and the
 # bakes. Metres; z up, the long side of the table along y, the floor at 0.
 import math

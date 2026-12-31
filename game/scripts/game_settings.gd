@@ -20,7 +20,7 @@ const DEFAULTS := {
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
 	"table/cue": "ebony",          # the playing cue (cue_parts.gd)
-	"table/hall": "studio",        # studio: studio.gd | street: street.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | blue: arena_room.gd
+	"table/hall": "studio",        # studio: studio.gd | street: street.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | club: club.gd
 	"game/lang": "vi",             # vi | en (lang.gd)
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
 	"game/prepared": false,        # has been started once: the shaders are compiled (curtain.gd)
@@ -65,6 +65,8 @@ static func read(key: String, missing: Variant = null) -> Variant:
 		# phone is less than half as high, and so wide that this still shows as much of the table.
 		d = 2.4 if UiKit.phone() else 1.6
 	var v: Variant = _file().get_value(k[0], k[1], d)
+	if key == "table/hall" and v == "blue":      # a hall there was before the club
+		v = "club"
 	return Lang.t(v) if key.begins_with("match/name") and v == d else v      # a name nobody has chosen
 
 

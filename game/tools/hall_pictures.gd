@@ -10,7 +10,7 @@ const SHOTS := {   # eye, what it looks at, fov
 	"emerald": [Vector3(2.5, 1.00, 4.3), Vector3(-0.30, 0.10, -0.9), 54.0],
 	"street": [Vector3(1.55, 0.92, 4.45), Vector3(-0.22, 0.30, -1.6), 54.0],
 	"red": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
-	"blue": [Vector3(3.1, 0.75, 3.0), Vector3(-0.35, 0.40, -0.3), 46.0],
+	"club": [Vector3(-2.2, 0.90, 3.7), Vector3(0.75, 0.22, -0.9), 58.0],
 }
 
 var top := Node3D.new()
@@ -54,7 +54,7 @@ func shot() -> Image:
 func enter(id: String) -> void:
 	if hall:
 		hall.free()
-	hall = {"studio": Studio, "hanoi": Hanoi, "emerald": Emerald, "street": Street, "red": Theatre, "blue": ArenaRoom}[id].new()
+	hall = {"studio": Studio, "hanoi": Hanoi, "emerald": Emerald, "street": Street, "red": Theatre, "club": Club}[id].new()
 	hall.position.y = -TableBuilder.BED_HEIGHT
 	top.add_child(hall)
 	lamp.set_shell_visible(not id in main.OWN_LAMP)

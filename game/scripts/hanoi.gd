@@ -23,7 +23,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var ends := _shown("")
 	ends.set_shader_parameter("soft", 1.3)
 	var carpet := _shown("floor")
-	carpet.set_shader_parameter("grain", ArenaRoom.weave())
+	carpet.set_shader_parameter("grain", weave())
 	carpet.set_shader_parameter("grain_scale", 1.7)
 	wear(set_scene, {
 		"floor": carpet, "stands": _shown("stands"), "boards": boards, "ends": ends, "rigging": things, "seats": things, "bowl": things,

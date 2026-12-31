@@ -85,3 +85,16 @@ static func lit(light: Color) -> StandardMaterial3D:
 	m.albedo_color = light
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
+
+
+## Carpet pile: grey noise over a faint check, with mipmaps.
+static func weave() -> ImageTexture:
+	var img := Image.create(256, 256, false, Image.FORMAT_L8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for y in 256:
+		for x in 256:
+			var v := 0.5 + rng.randf_range(-0.32, 0.32) + (0.08 if ((x >> 2) + (y >> 2)) % 2 == 0 else -0.08)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

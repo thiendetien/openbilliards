@@ -130,7 +130,7 @@ void fragment() {
 		float soft = clamp(fwidth(max(a.x, a.y)), 0.006, 0.3);
 		col = mix(col, vec3(1.0, 0.985, 0.96), lamps * 0.80 * (1.0 - grid) * (1.0 - smoothstep(-soft, soft, bar)));
 		col += vec3(0.05) * exp(-max(max(a.x, a.y), 0.0) * 6.0);   // haze round them
-		// and the little spots under the ceiling of the halls with a frame (arena_room.gd, theatre.gd)
+		// and the little spots under the ceiling of the halls with a frame (club.gd, theatre.gd)
 		vec2 up = w.xz + r.xz * (4.5 - w.y) / r.y;
 		vec2 cell = abs(fract(up / 2.6) - 0.5) * 2.6;
 		float spot = length(cell);

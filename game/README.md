@@ -197,7 +197,7 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 ## Phòng đấu
 
 Có năm phòng. Phòng và màu nỉ chọn ngay ở trang tạo trận (`GameMenu._setup`), luyện tập và giải thì ở màn "Chọn bàn" (`GameMenu.choose_table`), không nằm trong
-Cài đặt; thử nhanh bằng `--hall=studio|street|hanoi|emerald|red|blue`. Ảnh nhỏ của từng phòng chụp lại bằng
+Cài đặt; thử nhanh bằng `--hall=studio|street|hanoi|emerald|red|club`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.
 Sửa phòng nào thì chụp lại luôn cảnh mà bi soi: `godot --path . --script res://tools/hall_mirrors.gd`
 (ra `assets/halls/around_*.webp`). Dấu dùng trên nỉ và vết tay trên thành bàn vẽ bằng `python tools/wear.py`;
@@ -217,7 +217,7 @@ python tools/blender/film.py <thư mục>
 godot --headless --path . --script res://tools/film.gd -- <thư mục> studio # → seen.res
 ```
 
-Bốn phòng Studio, Hanoi, Emerald, Velvet Theatre dùng chung một cách hiện (`Hall.baked`, `film_hall.gdshader`): ánh sáng giữ nguyên như Blender
+Năm phòng Studio, Hanoi, Emerald, Velvet Theatre, Nine Ball Club dùng chung một cách hiện (`Hall.baked`, `film_hall.gdshader`): ánh sáng giữ nguyên như Blender
 tính rồi mới lên màu. Phòng nào cũng có đủ hai bước nướng và `film` như trên. Độ sáng nhất của từng ảnh ghi ở hai nơi, phải khớp nhau:
 `FILM` trong `studio_pack.py` và `BRIGHT` trong script của phòng. Hàng ghế sau bàn cố ý cho tối bớt (`STANDS`) để không rối mắt lúc ngắm.
 
@@ -273,10 +273,11 @@ Bàn ở đây là bàn của The Studio nhuộm màu óc chó, ốp góc đồn
 
 Phần dùng chung của các phòng (vật liệu, gom khối, ghế, nướng) ở `tools/blender/hall_kit.py`.
 
-**Blue Arena** – `scripts/arena_room.gd` + `shaders/room.gdshader`: thảm, rào quây, ba bậc khán đài và tường có
-đèn hắt, sinh bằng code. Không dùng đèn thật: ánh sáng hắt từ đèn bàn, bóng bàn trên thảm và
-đèn tường đều tính trong shader. Trên RTX 3060 phòng tốn thêm ~0,1 ms GPU mỗi khung (0,45 → 0,55 ms).
-Camera xa nhất 6 m vẫn nằm trong rào.
+**Nine Ball Club** – `scripts/club.gd` + `assets/club/`: quán bida lớn lúc đêm, bàn mình chơi ở giữa, ba bàn khác dưới
+đèn đã hạ, ghế da bò dọc tường, tranh tường xanh, giá cơ, quầy bar, trần ô vuông. Tranh, nan gỗ và thảm vẽ bằng code
+(`tools/club_art.py`). Tường cố ý mờ và tối (`soft`, `dim` trong `club.gd`) để không rối mắt lúc ngắm; đèn và trần biến mất
+khi camera lên cao hơn. Bàn dùng ánh sáng khung đèn vuông như Velvet Theatre. Làm lại: `club_art.py` →
+`club.py -- bake` (Blender, có `BAKE_TMP`) → `studio_pack.py <thư mục> club`. Ai từng chọn Blue Arena thì được chuyển sang phòng này.
 
 ## Thông số vật lý
 

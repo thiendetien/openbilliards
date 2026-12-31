@@ -39,7 +39,6 @@ const WORDS := {
 	"Laser về lỗ": "Laser to the pocket",
 	"Tắt": "Off",
 	"Bật": "On",
-	"LỐI RA": "EXIT",
 	# calling
 	"Bỏ gọi lỗ": "Call withdrawn",
 	"Chạm bi, rồi chạm lỗ định đánh vào": "Tap the ball, then the pocket you are playing for",

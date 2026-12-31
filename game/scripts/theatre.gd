@@ -20,7 +20,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var things := _shown("")
 	things.set_shader_parameter("dim", 0.75)      # so many lamps behind the table
 	var carpet := _shown("floor")
-	carpet.set_shader_parameter("grain", ArenaRoom.weave())
+	carpet.set_shader_parameter("grain", weave())
 	carpet.set_shader_parameter("grain_scale", 1.7)
 	var seats := _shown("")
 	var stands := _shown("stands")

@@ -45,7 +45,7 @@ const AIM_UP := 0.20
 var sim: PoolSim
 var kroot: Node3D
 var lamp: ArenaLamp
-var hall: Node3D                # Studio | Hanoi | Emerald | Theatre | ArenaRoom
+var hall: Node3D                # Studio | Hanoi | Emerald | Theatre | Club
 var intro := Intro.new()
 var _hall_id := ""
 var table_model: Node3D
@@ -331,15 +331,15 @@ func _ready() -> void:
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 const OWN_LAMP := ["studio", "hanoi", "emerald", "street"]   # halls that bring their own lamp: two rows of panels, or shades
-const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb", "red": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb", "red": "res://assets/table/table_arch.glb", "club": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
 # halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its wood, the light on the corners of its legs
-const LIT := {"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058)], "hanoi": ["arch", "arch_banks", Vector3(2.3, 1.6, 1.5), Vector3(0.050, 0.016, 0.013)], "emerald": ["arch", "arch_banks", Vector3(1.9, 1.75, 1.55), Vector3(0.026, 0.027, 0.025)], "red": ["arch", "arch_frame", Vector3(6.4, 2.1, 0.75), Vector3(0.050, 0.026, 0.012)], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85), Vector3(0.040, 0.046, 0.058)]}
-const DARK := ["hanoi", "emerald", "studio", "red"]      # halls whose lamps only reach the table
+const LIT := {"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058)], "hanoi": ["arch", "arch_banks", Vector3(2.3, 1.6, 1.5), Vector3(0.050, 0.016, 0.013)], "emerald": ["arch", "arch_banks", Vector3(1.9, 1.75, 1.55), Vector3(0.026, 0.027, 0.025)], "red": ["arch", "arch_frame", Vector3(6.4, 2.1, 0.75), Vector3(0.050, 0.026, 0.012)], "club": ["arch", "arch_frame", Vector3(3.6, 2.9, 2.4), Vector3(0.036, 0.036, 0.038)], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85), Vector3(0.040, 0.046, 0.058)]}
+const DARK := ["hanoi", "emerald", "studio", "red", "club"]      # halls whose lamps only reach the table
 const PLATE := {"red": Vector3(1.10, 0.66, 0.24)}      # castings that are not chrome
 const SHADES := ["street"]              # halls with two round lamps over the table
 const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
 # about how far off the walls of each hall are, for what mirrors them
-const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "blue": Vector2(6.5, 7.3), "street": Vector2(3.4, 6.5)}
+const HALF := {"studio": Vector2(4.7, 5.5), "hanoi": Vector2(7.0, 9.5), "emerald": Vector2(5.0, 6.5), "red": Vector2(6.5, 7.5), "club": Vector2(5.5, 5.0), "street": Vector2(3.4, 6.5)}
 # A local third-party reference table (tools/blender/import_ref_table.py;
 # git-ignored). With --ref the game plays on the kernel's matching 8-ft
 # table and shows that model; by default our own 9-ft table.
@@ -530,7 +530,7 @@ func _set_hall() -> void:
 		"emerald": hall = Emerald.new()
 		"street": hall = Street.new()
 		"red": hall = Theatre.new()
-		"blue": hall = ArenaRoom.new()
+		"club": hall = Club.new()
 		_: hall = Studio.new()
 	env.background_color = hall.BACKDROP
 	hall.position = kroot.to_global(Vector3(0, 0, -TableBuilder.BED_HEIGHT))
@@ -2086,7 +2086,7 @@ func _play(cfg: Dictionary) -> void:
 	intro.play("match", HALL_DEPTH[_hall_id], ClothPicker.HALLS[_hall_id] + ("" if flow.solo else ", " + flow.target().to_lower()), who)
 
 
-const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "blue": 6.4, "street": 4.5}   # how far back a film may start [m]
+const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "club": 4.8, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
 var _film_break := false       # the break of the opening film has been struck
 

@@ -22,7 +22,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	var prints := _shown("")
 	prints.set_shader_parameter("soft", 0.8)      # behind the table: not quite in focus
 	var stage := _shown("floor")
-	stage.set_shader_parameter("grain", ArenaRoom.weave())
+	stage.set_shader_parameter("grain", weave())
 	stage.set_shader_parameter("grain_scale", 1.7)
 	stage.set_shader_parameter("dado", -0.70)      # rubber tiles, smooth enough to shine
 	var seats := _shown("")
