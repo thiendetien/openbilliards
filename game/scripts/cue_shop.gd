@@ -1,22 +1,23 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # cue_shop.gd — the cues: all of them on the left, the one being looked at large on the right,
-# and under it the one thing to do with it. Looking costs nothing and changes nothing. Dragging
-# turns the cue and slides along it.
+# taken apart, butt and shaft side by side, and under it the one thing to do with it. Looking
+# costs nothing and changes nothing. Dragging turns the cue and slides along it.
 class_name CueShop
 extends HBoxContainer
 
 signal changed                     # another cue is in use
 signal to_cups                     # the player wants to go and win this one
 
-# where the camera looks: metres from the tip, how much of the cue it sees from side to side [m],
-# and from how far to the side (+ from the butt) [rad]
-const LOOK := {"butt": Vector3(1.245, 0.45, 0.08), "whole": Vector3(0.745, 1.36, 0.0)}
-const STEEP := 0.55                # how the cue lies across the picture, where that is high enough [rad]
-const LENS := 20.0                 # [deg]
+# where the camera looks: metres from the tip, how much it sees (1: all of the cue, as
+# large as fits), and from how far to the side (+ from the butt) [rad]
+const LOOK := {"pair": Vector3(1.105, 1.0, 0.0), "near": Vector3(1.378, 0.49, 0.62)}
+const PAIR := Vector2(0.785, 0.078)          # both halves together: long and wide [m]
+const GAP := 0.046                 # from the middle of one to the middle of the other [m]
+const LENS := 28.0                 # [deg]
 const PITCH := 0.62                # from above: the lamp lies along the cue
 
-static var _part := "butt"
+static var _part := "near"
 
 var with_cups := true              # false in a match: there is no way to the cups from there
 var _seen := ""                    # the cue being looked at
@@ -113,9 +114,7 @@ func _ready() -> void:
 	var col := Slant.Column.new(8)
 	card.add_child(col)
 	var track := PanelContainer.new()
-	track.size_flags_horizontal = Control.SIZE_SHRINK_END
-	UiKit.segments(track, [["butt", "Chuôi cơ"], ["whole", "Cả cây"]], _part, _show, 118, 46)
-	col.add_child(track)
+	UiKit.segments(track, [["near", "Chuôi cơ"], ["pair", "Cả cây"]], _part, _show, 118, 46)
 	_stage = Control.new()
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.custom_minimum_size.y = 110
@@ -123,7 +122,11 @@ func _ready() -> void:
 	_stage.gui_input.connect(_handle)
 	col.add_child(_stage)
 	_build_view()
-	_stage.resized.connect(_resize)
+	_stage.add_child(track)            # in the corner the cue leaves free
+	_stage.resized.connect(func():
+		_resize()
+		track.position.x = _stage.size.y * 0.5 * Slant.LEAN
+		_show(_part))
 	var named := UiKit.hbox(18)
 	col.add_child(named)
 	_name = UiKit.label("", 38, UiKit.IVORY, UiKit.TITLE)
@@ -263,7 +266,8 @@ func _build_view() -> void:
 	_cam.fov = LENS
 	_view.add_child(_cam)
 	_cue = CueStick.new()              # along z, its middle under the middle of the lamp
-	_cue.position.z = -CueStick.LONG["play"] * 0.5
+	_cue.apart = true
+	_cue.position.z = -LOOK["pair"].x
 	_view.add_child(_cue)
 	_cue.set_cloth(Color("2a3b46"))
 	var picture := TextureRect.new()
@@ -288,24 +292,38 @@ func _resize() -> void:
 func _show(part: String) -> void:
 	_part = part
 	_to = LOOK[part]
+	_to.y *= _lie().y
+
+
+## How steeply the two halves lie across the picture to be as large as they can [rad], and how
+## much the camera then sees from side to side [m].
+func _lie() -> Vector2:
+	var room := (_stage.size * 0.9).max(Vector2.ONE)
+	var best := Vector2(0, INF)
+	for i in 31:
+		var a := i * 0.03
+		var need := maxf((PAIR.x * cos(a) + PAIR.y * sin(a)) / room.x, (PAIR.x * sin(a) + PAIR.y * cos(a)) / room.y)
+		if need * _stage.size.x < best.y:
+			best = Vector2(a, need * _stage.size.x)
+	return best
 
 
 func _process(dt: float) -> void:
 	_turn += _spin * dt
 	_at = _at.lerp(_to, 1.0 - exp(-7.0 * dt))
-	_cue.rotation.z = _turn
+	_cue.lay_apart(Vector3(-sin(PITCH), cos(PITCH), 0.0) * GAP, _turn)          # the shaft above
 	var high := _at.y * _stage.size.y / maxf(_stage.size.x, 1.0)          # what the camera sees from top to bottom [m]
 	var far := high / (2.0 * tan(deg_to_rad(LENS) * 0.5))
 	var mid := Vector3(0, 0, _at.x + _cue.position.z)
-	var from := Vector3(-cos(PITCH), sin(PITCH), 0.0).rotated(Vector3.UP, _at.z)          # the tip on the left
+	var from := Vector3(cos(PITCH), sin(PITCH), 0.0).rotated(Vector3.UP, -_at.z)          # the butt on the left
 	_cam.look_at_from_position(mid + from * far, mid)
-	_cam.rotate_object_local(Vector3.BACK, -minf(STEEP, 0.8 * atan(_stage.size.y / maxf(_stage.size.x, 1.0))))
+	_cam.rotate_object_local(Vector3.BACK, -_lie().x * (1.0 - 0.55 * _at.z))          # (seen from the end it already looks steeper)
 
 
 func _handle(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_spin = 0.0
 		_turn += ev.relative.y * 0.012
-		_to.x = clampf(_to.x - ev.relative.x * _at.y / maxf(_stage.size.x, 1.0), 0.0, CueStick.LONG["play"])
+		_to.x = clampf(_to.x + ev.relative.x * _at.y / maxf(_stage.size.x, 1.0), CueStick.JOINT, CueStick.LONG["play"])
 	elif ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_to.y = clampf(_to.y * (0.87 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.12, 1.7)
+		_to.y = clampf(_to.y * (0.87 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.12, 1.3)

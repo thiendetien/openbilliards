@@ -59,10 +59,12 @@ const JUMP_CUE := [
 	[0.061, 0.0135, 0.0140, WEAVE, GRAPHITE],
 	[0.020, 0.0141, 0.0134, MATT, BLACK],
 ]
+const JOINT := 0.744             # where the playing cue comes apart, from the tip [m]
 const LONG := {"play": 1.487, "break": 1.487, "jump": 1.023}
 
 static var _grain: NoiseTexture2D
 
+var apart := false             # taken apart at the joint: "play" is then the shaft, "rest" the butt
 var _cues := {}                 # play, break, jump (as in cues.rs): MeshInstance3D
 var _dressed := ""
 var _kind := "play"
@@ -90,12 +92,12 @@ static func grain() -> NoiseTexture2D:
 	return _grain
 
 
-## One lathe-turned surface along local +Z, tip at z = 0.
-func _turn(pieces: Array) -> MeshInstance3D:
+## One lathe-turned surface along local +Z, tip at z = 0; it begins at `from`.
+func _turn(pieces: Array, from := 0.0) -> MeshInstance3D:
 	const SIDES := 64
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var z := 0.0
+	var z := from
 	var first := 0
 	var rings: Array = []          # [z, radius, slope, made of, colour, along]
 	for s in pieces:
@@ -113,8 +115,8 @@ func _turn(pieces: Array) -> MeshInstance3D:
 		z += s[0]
 		rings.append([z, s[2], slope, s[3], s[4], 1.0])
 	# flat ends
-	rings.push_front([0.0, 0.0, 1e4, rings[0][3], rings[0][4], 0.0])
-	rings.insert(1, [0.0, rings[1][1], 1e4, rings[1][3], rings[1][4], 0.0])
+	rings.push_front([from, 0.0, 1e4, rings[0][3], rings[0][4], 0.0])
+	rings.insert(1, [from, rings[1][1], 1e4, rings[1][3], rings[1][4], 0.0])
 	var last: Array = rings[rings.size() - 1]
 	rings.append([z, last[1], -1e4, last[3], last[4], 1.0])
 	rings.append([z, 0.0, -1e4, last[3], last[4], 1.0])
@@ -160,12 +162,14 @@ func dress(id: String) -> void:
 	if id == _dressed:
 		return
 	_dressed = id
-	if _cues.has("play"):
-		_cues["play"].queue_free()
+	for k in ["play", "rest"]:
+		if _cues.has(k):
+			_cues[k].queue_free()
+			_cues.erase(k)
 	var tip := Color(0.40, 0.29, 0.21)
 	var ring: Color = CueParts.cue(id)["metal"]
 	var shaft: String = CueParts.cue(id)["shaft"]
-	_cues["play"] = _turn([
+	var front := [
 		[0.0019, 0.0, 0.0061, TIP, tip],
 		[0.0051, 0.0061, 0.0063, TIP, tip],
 		[0.0008, 0.0063, 0.0063, MATT, BLACK],                         # fibre pad
@@ -174,23 +178,44 @@ func dress(id: String) -> void:
 		# one straight cone: along the cue the eye sees any change of taper as a bend
 		[0.7034, 0.0063, 0.0105, SHAFT, WHITE],
 		[0.005, 0.0106, 0.0106, METAL, ring],
-		[0.012, 0.0106, 0.0106, PLAIN, BLACK],
+		[0.006, 0.0106, 0.0106, PLAIN, BLACK],                         # the joint
+	]
+	var back := [
+		[0.006, 0.0106, 0.0106, PLAIN, BLACK],
 		[0.005, 0.0106, 0.0106, METAL, ring],
 		[0.720, 0.0106, 0.0146, BUTT, WHITE],
 		[0.008, 0.0144, 0.0142, MATT, BLACK],
 		[0.004, 0.0142, 0.0122, MATT, BLACK],
-	])
-	var m := _cues["play"].material_override as ShaderMaterial
-	for part in ["shaft", "fore", "wrap", "sleeve", "ring"]:
-		m.set_shader_parameter(part + "_art", load(CueParts.picture(part, shaft if part == "shaft" else id)))
-	m.set_shader_parameter("shaft_gloss", 0.8 if shaft in ["forged", "carbon"] else 0.55)
+	]
+	if apart:                          # with the pin that screws into the shaft
+		_cues["play"] = _turn(front)
+		_cues["rest"] = _turn([[0.001, 0.0024, 0.0036, METAL, BRASS], [0.0209, 0.0036, 0.0036, METAL, BRASS],
+			[0.0001, 0.0036, 0.0106, PLAIN, BLACK]] + back, JOINT - 0.022)
+	else:
+		_cues["play"] = _turn(front + back)
+	for k in ["play", "rest"]:
+		if not _cues.has(k):
+			continue
+		var m := _cues[k].material_override as ShaderMaterial
+		for part in ["shaft", "fore", "wrap", "sleeve", "ring"]:
+			m.set_shader_parameter(part + "_art", load(CueParts.picture(part, shaft if part == "shaft" else id)))
+		m.set_shader_parameter("shaft_gloss", 0.8 if shaft in ["forged", "carbon"] else 0.55)
 	take(_kind)
 
 
 func take(kind: String) -> void:
 	_kind = kind
 	for k in _cues:
-		_cues[k].visible = k == kind
+		_cues[k].visible = k == kind or (k == "rest" and kind == "play")
+
+
+## Taken apart: the shaft lies beside the butt, `gap` from it, their thick ends level. Both are
+## turned by `angle` about themselves.
+func lay_apart(gap: Vector3, angle: float) -> void:
+	_cues["play"].position = gap * 0.5 + Vector3(0, 0, LONG["play"] - JOINT)
+	_cues["rest"].position = -gap * 0.5
+	for k in ["play", "rest"]:
+		_cues[k].rotation.z = angle
 
 
 static func strike_dir(phi: float, theta: float) -> Vector3:
