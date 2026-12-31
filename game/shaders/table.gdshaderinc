@@ -28,6 +28,8 @@ uniform bool shades = false;              // two round lamps instead of the two 
 uniform vec3 stain = vec3(1.0);           // what the black wood is stained with
 uniform vec3 edge = vec3(0.040, 0.046, 0.058);       // the light of the hall on the cut edges of the legs
 
+uniform float satin = 0.0;                // 1: brushed castings and smooth wood, for a dark hall with few lamps
+
 varying vec3 at;
 varying vec3 up_n;
 
@@ -94,13 +96,13 @@ void fragment() {
 	} else if (what == 5) {
 		float pores = texture(grain, vec2(p.x * 22.0, p.y * 1.6)).r;
 		float figure = texture(grain, vec2(p.x * 6.0, p.y * 0.5)).r;
-		base = stain * vec3(0.0085, 0.0092, 0.0112) * (0.80 + 0.45 * figure + 0.15 * pores);
+		base = stain * vec3(0.0085, 0.0092, 0.0112) * mix(0.80 + 0.45 * figure + 0.15 * pores, 1.05 + 0.12 * figure, satin);
 		mirror = 0.040 * (0.85 + 0.3 * pores);
-		blur = 0.10;
+		blur = mix(0.10, 0.04, satin);
 	} else if (what == 6) {
 		base = vec3(0.60, 0.60, 0.61);
 		mirror = mix(0.74, 0.52, smoothstep(0.6, 0.9, n.y));    // the plates lie under a black roof
-		blur = 0.02;
+		blur = mix(0.02, 0.16, satin);
 	} else if (what == 7) {               // the collars of the pockets: hard rubber
 		base = vec3(0.030, 0.029, 0.029);
 		mirror = 0.03;
@@ -125,7 +127,7 @@ void fragment() {
 	if (what == 6 && n.y > 0.7) {         // the plates: polished by hand, bright towards the lamp
 		vec2 off = max(abs(at.xz) - vec2(0.62, 1.25), vec2(0.0));
 		float swirl = texture(grain, at.xz * vec2(3.0, 2.0)).r;
-		base *= mix(1.30, 0.42, smoothstep(0.0, 0.19, length(off))) * (0.88 + 0.24 * swirl);
+		base *= mix(1.30, 0.42, smoothstep(0.0, 0.19, length(off))) * (0.88 + 0.24 * mix(swirl, 0.5, satin));
 	}
 	float lit = 0.22 + 0.80 * clamp(n.y, 0.0, 1.0) + 0.10 * clamp(-n.y, 0.0, 1.0);
 	lit += (what == 1 ? 0.05 : 0.18) * (1.0 - abs(n.y));                              // the hall lights the sides
@@ -163,7 +165,7 @@ void fragment() {
 	if (what == 6) {                      // people and chairs break the light of the floor up where the metal turns
 		float az = atan(r.z, r.x);
 		float dark = smoothstep(0.90, 0.995, abs(sin(az * 2.0 + 0.55))) * clamp(1.3 - 2.0 * fwidth(az), 0.0, 1.0);
-		hall_col *= mix(1.35, 2.1, smoothstep(0.1, -0.2, r.y)) * (1.0 - 0.7 * dark * smoothstep(0.15, -0.1, r.y));
+		hall_col *= mix(mix(1.35, 2.1, smoothstep(0.1, -0.2, r.y)) * (1.0 - 0.7 * dark * smoothstep(0.15, -0.1, r.y)), 0.75, satin);
 	}
 #endif
 	col = mix(col, hall_col, fres * (1.0 - 0.30 * hands.r));

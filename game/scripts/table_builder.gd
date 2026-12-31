@@ -107,7 +107,8 @@ const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 ## The whole table, `model`, with its light worked out, mirroring `around`.
 ## `light`: which bake, by the lamp over it. `shades`: that is two round ones. `stain`: of the black wood.
-static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE, edge := Vector3(0.040, 0.046, 0.058)) -> MeshInstance3D:
+## `dark`: the lamps only reach the bed: the hall fills in the cushions, the castings are brushed.
+static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE, edge := Vector3(0.040, 0.046, 0.058), dark := false) -> MeshInstance3D:
 	if _lit.is_empty():
 		for id: String in ["cloth", "lip", "cushions"] + LIT_WHAT.keys():
 			var on_top := id in ["cloth", "lip", "cushions"]
@@ -129,6 +130,7 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 		set_cloth_color(_tint)
 	for id: String in _lit:
 		_lit[id].set_shader_parameter("light_map", load("res://assets/table/light_%s_%s.webp" % [light, "shell" if LIT_WHAT.has(id) else "cloth"]))
+		_lit[id].set_shader_parameter("satin" if LIT_WHAT.has(id) else "fill", (1.0 if LIT_WHAT.has(id) else 0.22) if dark else 0.0)
 	for id: String in LIT_WHAT:
 		_lit[id].set_shader_parameter("shades", shades)
 		_lit[id].set_shader_parameter("stain", stain)

@@ -6,6 +6,7 @@
 #ifdef LIT
 #include "lit.gdshaderinc"
 uniform float gain = 1.0;         // the screen brightness of a cloth in full light
+uniform float fill = 0.0;         // light from all round the hall, for one whose lamps only reach the bed
 #endif
 
 uniform vec3 tint : source_color = vec3(0.3);
@@ -50,7 +51,9 @@ void fragment() {
 	// the nap: hairs standing up catch the light where the eye skims over them
 	float skim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
 	skim *= skim * skim;
-	ALBEDO = (ALBEDO * (0.95 + 0.30 * skim) + vec3(0.003 + 0.011 * skim)) * gain * light_at(UV2, cue_light(at)).rgb;
+	ALBEDO = (ALBEDO * (0.95 + 0.30 * skim) + vec3(0.003 + 0.011 * skim)) * gain;
+	vec4 light = light_at(UV2, cue_light(at));
+	ALBEDO *= light.rgb + fill * mix(0.45, 1.0, light.a) * (1.0 - smoothstep(0.0, 0.55, light.g));      // only where the lamps do not reach
 #else
 	ALBEDO *= COLOR.r * cue_light(at);      // vertex colour: the shaded front of the cushions
 	ROUGHNESS = 1.0;

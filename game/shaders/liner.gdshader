@@ -23,7 +23,8 @@ void fragment() {
 	vec3 n = normalize(out_n);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	n = dot(n, v) < 0.0 ? -n : n;
-	float light = pocket_light(at.y) * mix(0.62, 1.7, smoothstep(0.3, 0.9, n.y)) * pocket_open(at);
+	float deep = pocket_light(at.y);
+	float light = mix(1.0 * deep * deep * deep, 1.7 * deep, smoothstep(0.3, 0.9, n.y)) * pocket_open(at);
 	for (int i = 0; i < count; i++) {
 		vec3 c = balls[i].xyz - at;
 		if (balls[i].w < 0.5 || balls[i].y > 0.05 || dot(c, c) > 0.03) {
