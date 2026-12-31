@@ -58,3 +58,30 @@ static func film(dir: String, shader: String) -> ShaderMaterial:
 	m.set_shader_parameter("film", _develop)
 	m.set_shader_parameter("seen", _around[dir])
 	return m
+
+
+## The material of a closed hall made in Blender (film_hall.gdshader). `picture`: its light, as
+## bright as `bright` (studio_pack.py); "": what has its light at its corners. `haze`: of its air.
+## `low`, `high`: the box that stands for its walls, for what mirrors them.
+static func baked(dir: String, picture: String, bright: float, haze: Vector3, low: Vector3, high: Vector3) -> ShaderMaterial:
+	var m := film(dir, "res://shaders/film_hall.gdshader")
+	m.set_shader_parameter("closed", true)
+	m.set_shader_parameter("room_low", low)
+	m.set_shader_parameter("room_high", high)
+	m.set_shader_parameter("haze", haze)
+	if picture == "":
+		m.set_shader_parameter("per_vertex", true)
+		m.set_shader_parameter("art", load(dir + "art.webp"))
+	else:
+		m.set_shader_parameter("picture", load(dir + picture + ".webp"))
+		m.set_shader_parameter("bright", bright)
+	return m
+
+
+## What shines by itself.
+static func lit(light: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = light
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m

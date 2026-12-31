@@ -28,7 +28,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 		"floor": _wet("floor", false), "road": _wet("road", true),
 		"room": _shown("room"), "shops": _shown("shops", true),
 		"furniture": things, "rods": things, "fan0": things, "fan1": things, "rig": things, "wires": outside, "bikes": bikes, "signs": things,
-		"panels": Studio.lit(Color(2.3, 2.0, 1.5)),
+		"panels": lit(Color(2.3, 2.0, 1.5)),
 	}, {"rig": HIDE_LAMP, "panels": HIDE_LAMP, "rods": HIDE_FANS, "fan0": HIDE_FANS, "fan1": HIDE_FANS})
 	for i in 2:                            # each turns about its own rod
 		var fan := set_scene.find_child("fan%d" % i, true, false) as MeshInstance3D

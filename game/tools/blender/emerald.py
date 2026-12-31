@@ -5,6 +5,7 @@
 # leather armchairs, two television cameras, rows of empty seats in the dark. Run from game/:
 #   blender -b --python tools/blender/emerald.py -- look out.png [camera ...]   pictures
 #   blender -b --python tools/blender/emerald.py -- bake                        assets/emerald/
+#   blender -b --python tools/blender/emerald.py -- film <folder>               what shines mirrors: film.py, film.gd
 import math
 import os
 import sys
@@ -14,7 +15,8 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, export, look, material, paints, scene, spot, tip_up, unfold
+import hall_kit
+from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, develop, export, film, look, material, paints, scene, shine_back, spot, tip_up, unfold
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "emerald"))
 ART = os.path.join(OUT, "art.webp")
@@ -25,13 +27,18 @@ SIDE, END = 7.2, 8.7               # where the seats begin
 ROWS, RISE, DEPTH = 6, 0.36, 0.82
 LAMP, GRID = 3.85, 5.4
 WARM, MINT = (1.0, 0.90, 0.76), (0.25, 1.0, 0.68)
-GLOW = {"art": 0.05, "shelf": 0.16, "screen": 0.85, "monitor": 0.36}      # how much a print shines by itself
+hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
+GLOW = {"art": 0.05, "shelf": 0.08, "screen": 0.13, "monitor": 0.058}      # how much a print shines by itself
+
+LED = 0.32
+METAL = {"steel": (0.95, 0.96, 0.98), "chrome": (1.3, 1.32, 1.35), "brass": (0.95, 0.60, 0.26)}      # more than they scatter: what they mirror
+ROUGH = {"desk": 0.35, "chrome": 0.25, "brass": 0.30, "leather": 0.50, "steel": 0.30, "body": 0.50, "dark": 0.50}
 
 MAT.update({
-    "carpet": material("carpet", (0.152, 0.142, 0.126), 0.16, 5.0),
+    "carpet": material("carpet", (0.084, 0.078, 0.069), 0.16, 5.0),
     "floor2": material("floor2", (0.030, 0.031, 0.032), 0.30, 1.6),
     "step": material("step", (0.040, 0.042, 0.044), 0.35, 2.5),
-    "seat": material("seat", (0.022, 0.060, 0.052)),
+    "seat": material("seat", (0.033, 0.090, 0.078)),
     "shell": material("shell", (0.020, 0.021, 0.022)),
     "desk": material("desk", (0.040, 0.039, 0.037)),
     "dark": material("dark", (0.014, 0.014, 0.015)),
@@ -44,12 +51,12 @@ MAT.update({
     "towel": material("towel", (0.70, 0.68, 0.64)),
     "table": material("table", (0.03, 0.03, 0.03)),
     "red": material("red", (0.42, 0.020, 0.018)),
-    "led": material("led", (0.90, 1.0, 0.96), emit=3.0),
-    "panel": material("panel", (1.0, 0.93, 0.82), emit=17.0),
+    "led": material("led", (0.90, 1.0, 0.96), emit=LED),
+    "panel": material("panel", (1.0, 0.93, 0.82), emit=5.0),
     "lens": material("lens", (1.0, 0.95, 0.88), emit=14.0),
     **{k: art_material(k, g, ART) for k, g in GLOW.items()},
 })
-SHINE = {"led": (1.35, 1.45, 1.40)}
+SHINE = {"led": (LED * 0.90, LED, LED * 0.96)}
 V = lambda x, y, z=0.0: Vector((x, y, z))
 
 
@@ -416,19 +423,19 @@ def truss(b, a, c, w=0.40, bay=0.60, r=0.022):
             b.tube(p + o1, q + o2, r * 0.5, "body", 4)
 
 
-CANS = []                          # where, aimed at, watts, colour, angle, length of its beam
+CANS = []                          # where, aimed at, watts, colour, angle
 TX, TY = 4.4, 5.8                  # the square of truss
 
 
 def cans():
     z = GRID - 0.36
     for e in (-1, 1):
-        CANS.append((V(e * 1.9, TY, z), V(e * 2.75, 4.95, 0.3), 95, WARM, 34, 3.2))          # an armchair each
-        CANS.append((V(e * TX, -3.2, z), V(e * 3.35, -4.72, 0.9), 60, (0.80, 0.92, 1.0), 36, 3.0))      # a camera each
+        CANS.append((V(e * 1.9, TY, z), V(e * 2.75, 4.95, 0.3), 95, WARM, 34))          # an armchair each
+        CANS.append((V(e * TX, -3.2, z), V(e * 3.35, -4.72, 0.9), 60, (0.80, 0.92, 1.0), 36))      # a camera each
         for q in (-3.4, 0.0, 3.4):
-            CANS.append((V(e * TX, q, z), V(e * (SIDE + 2.4), q * 1.2, 1.4), 55, MINT, 62, 2.6))
+            CANS.append((V(e * TX, q, z), V(e * (SIDE + 2.4), q * 1.2, 1.4), 55, MINT, 62))
         for q in (-2.6, 2.6):
-            CANS.append((V(q, e * TY, z), V(q * 1.2, e * (END + 2.4), 1.4), 55, MINT, 62, 2.6))
+            CANS.append((V(q, e * TY, z), V(q * 1.2, e * (END + 2.4), 1.4), 55, MINT, 62))
 
 
 def rigging():
@@ -451,7 +458,7 @@ def rigging():
 
 
 def lights():
-    p, q, beams = Build("panels"), Build("lenses"), Build("beams")
+    p, q = Build("panels"), Build("lenses")
     for e in (-1, 1):
         for i in range(5):
             for k in (-1, 1):
@@ -459,19 +466,14 @@ def lights():
                 for j in (-1, 1):
                     c = y + j * 0.235
                     p.face([V(x - 0.20, c + 0.215, LAMP), V(x + 0.20, c + 0.215, LAMP), V(x + 0.20, c - 0.215, LAMP), V(x - 0.20, c - 0.215, LAMP)], "panel")
-    for at, to, watts, color, angle, long in CANS:
+    for at, to, watts, color, angle in CANS:
         d = (to - at).normalized()
         x = d.orthogonal().normalized()
         y = d.cross(x)
         c = at + d * 0.004
         q.face([c + (x * math.cos(TAU * i / 12) + y * math.sin(TAU * i / 12)) * 0.080 for i in range(12)], "lens")
         spot(at + d * 0.03, to, watts, color, angle, 0.10, 0.9)
-        far = math.tan(math.radians(angle * 0.16)) * long + 0.08
-        ring = lambda a, t: at + d * (0.02 + long * t) + (x * math.cos(a) + y * math.sin(a)) * (0.08 + (far - 0.08) * t)
-        for i in range(14):
-            a0, a1 = TAU * i / 14, TAU * (i + 1) / 14
-            beams.face([ring(a0, 0), ring(a1, 0), ring(a1, 1), ring(a0, 1)], "lens", [(0.25, 1), (0.25, 1), (0.25, 0), (0.25, 0)], True)
-    return p.done(), q.done(), beams.done()
+    return p.done(), q.done()
 
 
 def table():
@@ -493,16 +495,25 @@ def table():
 
 cans()
 SEATS, FLOOR, DESKS, FURNITURE, STANDS, RIGGING = seats(), carpet(), desks(), furniture(), stands(), rigging()
-PANELS, LENSES, BEAMS = lights()
+PANELS, LENSES = lights()
 TABLE = table()
-BEAMS.hide_render = True
-LENSES.visible_diffuse = False
+LENSES.visible_diffuse = PANELS.visible_diffuse = False
+for ob in scene.objects:
+    if ob.type == "LIGHT":
+        ob.data.energy *= 5.5
+for e in (-1, 1):                  # the banks throw their light down on the table, not all round (table_light.py, banks)
+    li = bpy.data.lights.new("bank", "AREA")
+    li.shape, li.size, li.size_y, li.energy, li.color, li.spread = "RECTANGLE", 0.85, 5.0, 44, (1.0, 0.93, 0.82), math.radians(78)
+    ob = bpy.data.objects.new("bank", li)
+    ob.location, ob.rotation_euler = (e * 1.2, 0, LAMP - 0.05), (0, e * 0.22, 0)
+    ob.visible_camera = False
+    scene.collection.objects.link(ob)
 
 world = bpy.data.worlds.new("w")
 scene.world = world
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (0.14, 0.20, 0.20, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.012
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.010
 
 CAMERAS = {
     "wide": ((0.0, -9.6, 4.6), (0.0, 0.9, 0.55), 25),
@@ -514,7 +525,10 @@ CAMERAS = {
 }
 args = sys.argv[sys.argv.index("--") + 1:]
 print("tris", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects if o.type == "MESH"})
+if args[0] == "film":
+    film(os.path.abspath(args[1]), (TABLE, *TABLE.children))
 if args[0] == "look":
+    develop()
     for w in args[2:] or ["wide"]:
         look(os.path.abspath(args[1]).replace(".png", "_%s.png" % w), *CAMERAS[w])
 
@@ -524,7 +538,8 @@ if args[0] == "bake":
     bake_picture(FLOOR, 2048 if k >= 1 else 1024, int(420 * k), OUT)
     bake_picture(STANDS, 1024, int(320 * k), OUT)
     for ob in (RIGGING, DESKS, FURNITURE, SEATS):
-        bake_corners(ob, int(700 * k), paints(), GLOW, SHINE)
+        bake_corners(ob, int(700 * k), paints(METAL), GLOW, SHINE, ("art", "shelf", "screen"))
+        shine_back(ob, ROUGH)
     for o in [*TABLE.children, TABLE]:
         bpy.data.objects.remove(o)
     export(os.path.join(OUT, "emerald.glb"))

@@ -27,21 +27,9 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	carpet.set_shader_parameter("grain_scale", 1.7)
 	wear(set_scene, {
 		"floor": carpet, "stands": _shown("stands"), "boards": boards, "ends": ends, "rigging": things, "seats": things, "bowl": things,
-		"panels": Studio.lit(Color(1.75, 1.70, 1.62)), "lenses": Studio.lit(Color(0.9, 0.84, 0.76)),
+		"panels": lit(Color(1.75, 1.70, 1.62)), "lenses": lit(Color(0.9, 0.84, 0.76)),
 	}, {"rigging": OPEN, "panels": OPEN, "lenses": OPEN})
 
 
-## A picture of the light, or without one: what has its light at its corners.
 func _shown(picture: String) -> ShaderMaterial:
-	var m := film(DIR, "res://shaders/film_hall.gdshader")
-	m.set_shader_parameter("closed", true)
-	m.set_shader_parameter("room_low", LOW)
-	m.set_shader_parameter("room_high", HIGH)
-	m.set_shader_parameter("haze", HAZE)
-	if picture == "":
-		m.set_shader_parameter("per_vertex", true)
-		m.set_shader_parameter("art", load(DIR + "art.webp"))
-	else:
-		m.set_shader_parameter("picture", load(DIR + picture + ".webp"))
-		m.set_shader_parameter("bright", BRIGHT[picture])
-	return m
+	return baked(DIR, picture, BRIGHT.get(picture, 1.0), HAZE, LOW, HIGH)

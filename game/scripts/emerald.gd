@@ -1,39 +1,36 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # emerald.gd — the Emerald Arena: a ring of desks with green screens and white lines of
-# light, two leather armchairs, two television cameras, everything behind it in the dark.
-# Made by tools/blender/emerald.py, light included; here it only gets its materials, as in
-# studio.gd.
+# light, two leather armchairs, two television cameras, rows of green seats in the dusk behind.
+# Made by tools/blender/emerald.py, light included; here it only gets its materials
+# (film_hall.gdshader), as in hanoi.gd.
 class_name Emerald
 extends Hall
 
-const EXPOSURE := 1.5
-const PRINTS := 0.62                       # of that: the desks stay behind the table
-const STANDS := 0.80
-const HAZE := Vector3(0.0032, 0.0044, 0.0042)
-const BACKDROP := Color(0.0026, 0.0036, 0.0036)
+const DIR := "res://assets/emerald/"
+const BRIGHT := {"floor": 0.09, "stands": 0.020}            # studio_pack.py
+const HAZE := Vector3(0.0068, 0.0072, 0.0068)
+const BACKDROP := Color(0.046, 0.049, 0.046)
+const LOW := Vector3(-6.4, -0.72, -8.0)                    # the seats, and the banks of lamps over it all
+const HIGH := Vector3(6.4, 3.13, 8.0)
 
 
 func _ready() -> void:   # origin: the floor under the middle of the table
-	var set_scene: Node3D = (load("res://assets/emerald/emerald.glb") as PackedScene).instantiate()
-	var carpet := _shown("floor", false, EXPOSURE * 0.36 / 3.0)
+	var set_scene: Node3D = (load(DIR + "emerald.glb") as PackedScene).instantiate()
+	var things := _shown("")
+	var boards := _shown("")
+	boards.set_shader_parameter("soft", 1.0)      # behind the table: not quite in focus
+	var carpet := _shown("floor")
 	carpet.set_shader_parameter("grain", _ribs())
 	carpet.set_shader_parameter("grain_scale", 1.6)
-	carpet.set_shader_parameter("grain_depth", 0.42)
-	var dress := {
-		"floor": carpet, "stands": _shown("stands", false, EXPOSURE * STANDS / 3.5), "boards": _shown("art", true, EXPOSURE * PRINTS),
-		"furniture": _shown("art", true, EXPOSURE * 0.75), "seats": _shown("art", true, EXPOSURE * STANDS), "rigging": _shown("art", true, EXPOSURE),
-		"panels": Studio.lit(Color(1.75, 1.68, 1.56)), "lenses": Studio.lit(Color(2.4, 2.4, 2.2)), "beams": Studio.beam(),
-	}
-	(dress["beams"] as ShaderMaterial).set_shader_parameter("strength", 0.05)
-	(dress["beams"] as ShaderMaterial).set_shader_parameter("warm", Color(0.62, 0.90, 0.80))
-	wear(set_scene, dress, {"rigging": OPEN, "panels": OPEN, "lenses": OPEN, "beams": OPEN})
+	wear(set_scene, {
+		"floor": carpet, "stands": _shown("stands"), "boards": boards, "furniture": things, "seats": things, "rigging": things,
+		"panels": lit(Color(1.75, 1.68, 1.56)), "lenses": lit(Color(0.9, 0.88, 0.80)),
+	}, {"rigging": OPEN, "panels": OPEN, "lenses": OPEN})
 
 
-func _shown(picture: String, per_vertex: bool, gain: float) -> ShaderMaterial:
-	var m := Studio.shown("res://assets/emerald/%s.webp" % picture, per_vertex, gain)
-	m.set_shader_parameter("haze", HAZE)
-	return m
+func _shown(picture: String) -> ShaderMaterial:
+	return baked(DIR, picture, BRIGHT.get(picture, 1.0), HAZE, LOW, HIGH)
 
 
 ## The carpet: ribs along the table, each a row of loops, some lighter than others.
