@@ -301,7 +301,7 @@ func _ready() -> void:
 		"hotseat":
 			_play({"mode": "hotseat", "race": 5, "names": ["Người chơi 1", "Người chơi 2"]})
 		"solo":
-			_play({"mode": "solo"})
+			_play({"mode": "solo", "game": args.get("game", "nine")})
 		"ai":   # debug: --ai=1..5 plays itself from both seats with --both
 			var lv := int(args.get("ai", "3"))
 			_play({"mode": "ai", "race": 5, "names": ["Người chơi 1", "Máy"], "ai": [lv if args.has("both") else 0, lv]})
@@ -1110,7 +1110,9 @@ func _lay_tools(may_place: bool, may_push: bool) -> void:
 	right_tools.visible = touch_ui
 	right_tools.lay([[cue_btn], [elev_btn], [face_btn]])
 	if marks.allowed():
-		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
+		var may_call: bool = flow != null and flow.may_call() and state in [State.AIM, State.PLACE]   # 10-ball alone
+		call_btn.disabled = state != State.AIM
+		left_tools.lay([[view_btn, menu_btn], [replay_btn, call_btn if may_call else skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
 	elif flow and flow.may_call() and state in [State.AIM, State.PLACE]:
 		call_btn.disabled = state != State.AIM
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [call_btn, push_btn if may_push else hand_btn]])
@@ -2282,7 +2284,7 @@ func _start_rack() -> void:
 	_fresh_rack()
 	ui.board.show_flow(flow)
 	if flow.solo:
-		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi 9")
+		ui.announce("Ván %d" % flow.rack, "Phá bi, rồi đánh từ bi nhỏ tới bi %d" % flow.balls())
 	else:
 		ui.announce("%s phá bi" % flow.names[flow.shooter()], "%s, tỉ số %d – %d" % [flow.target(), flow.score[0], flow.score[1]])
 	_begin_turn(Hand.KITCHEN)
@@ -2459,6 +2461,8 @@ func _solo_next(r: Dictionary) -> void:
 		if flow.fouls_of(0) == 2:
 			sub += ". Đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván"
 		ui.announce("Lỗi: " + ", ".join(why), sub, true, 3.5)
+	elif r["uncalled"]:
+		ui.announce("Vào bi %s mà không gọi" % ", ".join(r["potted"].map(func(b): return str(b))), "Lượt %d" % flow.visits)
 	elif not r["potted"].is_empty():
 		ui.announce("Vào bi " + ", ".join(r["potted"].map(func(b): return str(b))), "Đánh tiếp")
 	else:
@@ -2467,10 +2471,10 @@ func _solo_next(r: Dictionary) -> void:
 
 
 func _solo_record(cleared: bool) -> bool:
-	var best: int = GameSettings.read("solo/best")
+	var best: int = GameSettings.read(flow.record_key())
 	if not cleared or helped or (best > 0 and flow.visits >= best):
 		return false
-	GameSettings.write("solo/best", flow.visits)
+	GameSettings.write(flow.record_key(), flow.visits)
 	return true
 
 
@@ -2478,7 +2482,7 @@ func _solo_over(cleared: bool, record: bool) -> void:
 	var title := "Thua ván: 3 lỗi liên tiếp"
 	if cleared:
 		title = "Dọn bàn ngay lượt đầu" if flow.visits == 1 else "Hết ván sau %d lượt" % flow.visits
-	var best: int = GameSettings.read("solo/best")
+	var best: int = GameSettings.read(flow.record_key())
 	var line := "%d lỗi trong ván" % flow.fouls if flow.fouls > 0 else "Không phạm lỗi nào"
 	if record:
 		line += "\nKỷ lục mới"

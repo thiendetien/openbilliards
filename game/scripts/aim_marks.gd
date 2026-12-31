@@ -72,7 +72,7 @@ func _hoop(r: float) -> ArrayMesh:
 	return st.commit()
 
 
-## Whatever is under "Luyện tập" in the menu, 9 ball alone too; never a match.
+## Whatever is under "Luyện tập" in the menu, a game alone too; never a match.
 func allowed() -> bool:
 	return main.flow == null or main.flow.solo
 

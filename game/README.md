@@ -128,8 +128,9 @@ tính trước cú vào lỗ qua băng (`lucky`), và mỗi băng bi cái chạm
 
 ## Luyện tập
 
-9 bi một mình (`--mode=solo`): đủ luật, một người đánh cả ván; trượt hay lỗi thì thêm một lượt, giữ kỷ
+9 bi và 10 bi một mình (`--mode=solo`, `--game=ten`): đủ luật, một người đánh cả ván; trượt hay lỗi thì thêm một lượt, giữ kỷ
 lục ít lượt nhất. `MatchFlow.solo` trả lượt về cho người chơi sau mỗi cú; không có đẩy bi (cần đối thủ).
+10 bi vẫn phải gọi lỗ; bi vào mà không gọi thì nằm luôn dưới lỗ và tốn một lượt. Mỗi thể thức một kỷ lục riêng.
 
 **Đánh đền 3-6-9** (`scripts/den_369.gd`): luật 9 bi, nhưng tính điểm: bi 3 ăn 1, bi 6 ăn 2, bi 9 ăn 3 (chọn được 4), ăn rùa
 cũng tính. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm; ba lỗi liên tiếp thì mất ván và đền bi 9. Vào bi 9 ngay cú phá ăn
@@ -149,7 +150,7 @@ bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi ch�
 Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
 `practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
 
-**Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do, bài tập tính điểm và 9 bi một mình, tắt sẵn): *điểm chết* là chấm
+**Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do, bài tập tính điểm và chơi một mình, tắt sẵn): *điểm chết* là chấm
 nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`crates/pool-godot/src/dead_spot.rs`) với
 áp phê đang đặt và một cú lực vừa 2,4 m/s. Chạm lỗ khác (PC: phím N) để đổi lỗ. Đường vào
 lỗ có bi khác cản thì chấm vẫn hiện, màu vàng: đó là chỗ phải chạm nếu bi kia không nằm đấy. *Laser* là vạch đỏ cắt dọc

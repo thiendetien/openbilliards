@@ -93,7 +93,7 @@ func home() -> void:
 	cup.fact = "%s: %s" % [Cup.CUPS[on[0]]["name"], Cup.ROUNDS[Cup.run_of(on[0])["round"]].to_lower()] if on.size() == 1 else "%d / %d cúp" % [won, Cup.CUPS.size()]
 	top.add_child(cup.arrive(0.05))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
-	var drill := MenuTile.new("Luyện tập", "Đánh tự do, 9 bi một mình, bài tập", "res://assets/menu/free.webp", practice)
+	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
 	drill.fact = "%d / %d bài tập" % [done, Practice.DRILLS.size()]
 	two.add_child(drill.arrive(0.20))
 
@@ -445,10 +445,12 @@ func practice() -> void:
 	top.size_flags_stretch_ratio = 4.0
 	v.add_child(top)
 	var free := MenuTile.new("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "res://assets/menu/free.webp", func(): choose_table({"mode": "practice"}, practice))
-	var solo := MenuTile.new("9 bi một mình", "Đủ luật 9 bi, hết bàn càng ít lượt càng tốt", "res://assets/menu/solo.webp", func(): choose_table({"mode": "solo"}, practice))
-	var rec_solo: int = GameSettings.read("solo/best")
-	solo.fact = "Kỷ lục %d lượt" % rec_solo if rec_solo > 0 else ""
-	for b: MenuTile in [free, solo]:
+	var solo := MenuTile.new("9 bi một mình", "Đủ luật, hết bàn càng ít lượt càng tốt", "res://assets/menu/solo.webp", func(): choose_table({"mode": "solo", "game": "nine"}, practice))
+	var ten := MenuTile.new("10 bi một mình", "Phải gọi lỗ, bi 10 vào cuối cùng", "res://assets/menu/solo_ten.webp", func(): choose_table({"mode": "solo", "game": "ten"}, practice))
+	for pair in [[solo, "solo/best"], [ten, "solo/best_ten"]]:
+		var rec_solo: int = GameSettings.read(pair[1])
+		pair[0].fact = "Kỷ lục %d lượt" % rec_solo if rec_solo > 0 else ""
+	for b: MenuTile in [free, solo, ten]:
 		b.big = 36
 		b.custom_minimum_size.y = 120
 		top.add_child(b)

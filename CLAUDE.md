@@ -105,7 +105,7 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 - **Không có trợ giúp ngắm** trong game Godot (2026-12-23): bỏ hẳn tia ngắm, bi ma, đường bi chạy (B4 hủy),
   để chơi như ngoài đời và sau này chơi mạng không ai bật lên gian lận được. Đừng thêm lại.
   Ngoại lệ do chủ dự án yêu cầu (2026-12-28), **chỉ trong Luyện tập**: chấm điểm chết và vạch laser
-  cắt bi mục tiêu về lỗ (`game/scripts/aim_marks.gd`), tắt sẵn; có cả trong 9 bi một mình.
+  cắt bi mục tiêu về lỗ (`game/scripts/aim_marks.gd`), tắt sẵn; có cả khi chơi 9 bi, 10 bi một mình.
   Đấu máy, hai người và giải vẫn không có gì.
 
 - **Online trước cửa hàng** (2026-12-29): bước 1 là đấu với bạn bằng mã phòng, máy chủ miễn phí chỉ chuyển tin

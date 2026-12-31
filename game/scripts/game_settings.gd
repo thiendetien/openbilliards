@@ -33,6 +33,7 @@ const DEFAULTS := {
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball
 	"practice/laser": false,       # and the line that cuts it towards the pocket
 	"solo/best": 0,                # fewest visits to clear a rack alone; 0: none cleared yet
+	"solo/best_ten": 0,            # the same at 10-ball
 	"match/race": 5,
 	"match/game": "nine",          # MatchFlow.game
 	"match/points": 20,            # den_369.gd: how far a match goes, what the 9 is worth, the 9 on a foul

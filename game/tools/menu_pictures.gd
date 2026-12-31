@@ -12,6 +12,7 @@ const PICTURES := {
 	"hotseat": ["emerald", "light_grey", Vector3(0.0, 0.42, 0.22), Vector3(0.0, 0.0, -0.42), 48.0],
 	"free": ["studio", "light_grey", Vector3(-0.34, 0.20, 0.42), Vector3(0.10, 0.0, -0.10), 44.0],
 	"solo": ["red", "green", Vector3(0.10, 0.090, 0.30), Vector3(-0.045, 0.022, -0.05), 36.0],
+	"solo_ten": ["emerald", "light_grey", Vector3(-0.10, 0.090, 0.30), Vector3(0.045, 0.022, -0.05), 36.0],
 	"nine": ["emerald", "tournament_blue", Vector3(0.24, 0.20, -0.30), Vector3(0.0, 0.015, -0.70), 27.0],
 	"den": ["hanoi", "tournament_blue", Vector3(0.0, 0.245, 0.48), Vector3(0.0, 0.022, 0.0), 36.0],
 	"ten": ["studio", "tournament_blue", Vector3(0.24, 0.20, -0.30), Vector3(0.0, 0.015, -0.71), 28.0],
@@ -22,9 +23,10 @@ const LIES := {
 	"online": {9: Vector2(0.545, 1.165), 0: Vector2(0.27, 0.93)},
 	"free": {0: Vector2(-0.12, -0.10), 2: Vector2(0.06, 0.03), 5: Vector2(0.22, 0.24), 3: Vector2(-0.02, 0.36), 7: Vector2(0.38, 0.02), 1: Vector2(0.20, -0.12)},
 	"solo": {9: Vector2(0, 0), 0: Vector2(-0.16, 0.16)},
+	"solo_ten": {10: Vector2(0, 0), 0: Vector2(0.16, 0.16)},
 	"den": {3: Vector2(-0.068, 0.0), 6: Vector2(0.0, 0.0), 9: Vector2(0.068, 0.0)},
 }
-const RACKS := {"ten": 10, "eight": 15}
+const RACKS := {"ten": 10, "solo_ten": 10, "eight": 15}
 const WIDE := {"versus": true}
 
 var _cues: Array[CueStick] = []

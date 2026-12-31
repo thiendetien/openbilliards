@@ -85,6 +85,11 @@ func play_as(cfg: Dictionary) -> void:
 	strict = cfg.get("strict") == true
 
 
+## Alone: where the fewest visits of this game are kept (GameSettings).
+func record_key() -> String:
+	return "solo/best_ten" if game == "ten" else "solo/best"
+
+
 ## How far it goes, in words.
 func target() -> String:
 	if game == "den":
@@ -125,6 +130,7 @@ func put_back(was: Dictionary) -> void:
 	breaker = was["breaker"]
 	visits = was["visits"]
 	fouls = was["fouls"]
+	called = {}
 	_take(was["state"])
 
 
@@ -253,6 +259,7 @@ func settle() -> Dictionary:
 		"ask": asked() != "",
 		"winner": -1,
 		"by": "",
+		"uncalled": solo and asked() == "wrongful_pot",
 	}
 	if j["terminal"] != null:
 		out["winner"] = int(j["terminal"]["winner"]) - 1
@@ -262,6 +269,10 @@ func settle() -> Dictionary:
 	_count(out)
 	if solo:
 		fouls += 0 if out["fouls"].is_empty() else 1
+		if out["uncalled"]:   # 10-ball: there is nobody to choose, so it costs a visit
+			out["ask"] = false
+			visits += 1
+			answer_push(true)
 		if j["terminal"] == null and shooter() == 1:   # nobody sits there: the player comes back
 			visits += 1
 			_take(state.replace('"shooter":2', '"shooter":1'))
