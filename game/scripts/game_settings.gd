@@ -19,14 +19,7 @@ const DEFAULTS := {
 	"video/fps": false,
 	"video/max_fps": 0,            # 0 = the screen's own rate
 	"table/cloth": "light_grey",
-	"table/cue": "ebony",          # from before the workshop: what parts never chosen are taken from
-	"cue/shaft": "",               # the parts of the playing cue (cue_parts.gd)
-	"cue/tip": "",
-	"cue/fore": "",
-	"cue/wrap": "",
-	"cue/sleeve": "",
-	"cue/ring": "",
-	"cue/weight": "",
+	"table/cue": "ebony",          # the playing cue (cue_parts.gd)
 	"table/hall": "studio",        # studio: studio.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | blue: arena_room.gd
 	"game/lang": "vi",             # vi | en (lang.gd)
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)

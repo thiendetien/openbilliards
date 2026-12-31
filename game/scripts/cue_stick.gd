@@ -64,7 +64,7 @@ const LONG := {"play": 1.487, "break": 1.487, "jump": 1.023}
 static var _grain: NoiseTexture2D
 
 var _cues := {}                 # play, break, jump (as in cues.rs): MeshInstance3D
-var _build := {}
+var _dressed := ""
 var _kind := "play"
 var _tint := Color(0.3, 0.3, 0.3)
 
@@ -72,7 +72,7 @@ var _tint := Color(0.3, 0.3, 0.3)
 func _ready() -> void:
 	_cues["break"] = _turn(BREAK_CUE)
 	_cues["jump"] = _turn(JUMP_CUE)
-	dress(CueParts.standard())
+	dress(CueParts.PLAIN)
 
 
 ## Streaks for every wooden thing: x across the grain, y along it.
@@ -155,16 +155,16 @@ func ends() -> Array[Vector3]:
 	return [global_position, to_global(Vector3(0, 0, LONG[_kind]))]
 
 
-## The playing cue put together from these parts: {slot: id}, see cue_parts.gd.
-func dress(build: Dictionary) -> void:
-	if build == _build:
+## The playing cue looks like this one of CueParts.CUES.
+func dress(id: String) -> void:
+	if id == _dressed:
 		return
-	_build = build.duplicate()
+	_dressed = id
 	if _cues.has("play"):
 		_cues["play"].queue_free()
-	var tip: Color = CueParts.part("tip", build["tip"])["color"]
-	var ring: Color = CueParts.part("ring", build["ring"])["metal"]
-	var shaft := CueParts.part("shaft", build["shaft"])
+	var tip := Color(0.40, 0.29, 0.21)
+	var ring: Color = CueParts.cue(id)["metal"]
+	var shaft: String = CueParts.cue(id)["shaft"]
 	_cues["play"] = _turn([
 		[0.0019, 0.0, 0.0061, TIP, tip],
 		[0.0051, 0.0061, 0.0063, TIP, tip],
@@ -181,9 +181,9 @@ func dress(build: Dictionary) -> void:
 		[0.004, 0.0142, 0.0122, MATT, BLACK],
 	])
 	var m := _cues["play"].material_override as ShaderMaterial
-	for slot in ["shaft", "fore", "wrap", "sleeve", "ring"]:
-		m.set_shader_parameter(slot + "_art", load(CueParts.picture(slot, build[slot])))
-	m.set_shader_parameter("shaft_gloss", shaft.get("gloss", 0.55))
+	for part in ["shaft", "fore", "wrap", "sleeve", "ring"]:
+		m.set_shader_parameter(part + "_art", load(CueParts.picture(part, shaft if part == "shaft" else id)))
+	m.set_shader_parameter("shaft_gloss", 0.8 if shaft in ["forged", "carbon"] else 0.55)
 	take(_kind)
 
 

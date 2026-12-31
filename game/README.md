@@ -178,7 +178,7 @@ python game/tools/blender/trophy_marks.py marks
 blender -b --python game/tools/blender/trophy.py -- marks out
 ```
 
-Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Sao chỉ nói cây cơ đẹp và hiếm cỡ nào, không làm cú đánh mạnh hay chuẩn hơn.
+Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Càng nhiều sao thì đầu ngọn càng nhẹ, đánh áp phê càng ít bạt. Lực và áp phê cây nào cũng như nhau.
 
 ## Tiếng ngoài tiếng bi
 
@@ -361,25 +361,16 @@ Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Tr
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
 
-## Xưởng cơ
+## Cửa hàng cơ
 
-`scripts/workshop.gd`, vào từ menu chính hoặc menu tạm dừng: tự ráp cơ đánh từ ngọn, tẩy, chuôi trên,
-tay cầm, chuôi dưới, khoen và độ nặng, hoặc lấy cả cây có sẵn. Kéo để xoay cơ. Danh sách bộ phận nằm ở
-`scripts/cue_parts.gd`, lưu trong mục `cue` của cài đặt.
+`scripts/cue_shop.gd`, vào từ menu chính hoặc menu tạm dừng: xem và chọn cây cơ đánh. Mỗi cây là một món nguyên, không lắp ráp.
+Danh sách ở `scripts/cue_parts.gd`, cây đang dùng lưu ở `table/cue`. Xem thử cây nào cũng được, cây phần thưởng phải thắng giải mới dùng được.
 
-Chỉ ba thứ đổi cú đánh, đều có sẵn từ đầu, đưa vào lõi qua `PoolSim.fit_cue` (`crates/pool-godot/src/cues.rs`, `Fit`):
-
-| Bộ phận | Đổi gì |
-|---|---|
-| Ngọn | khối lượng đầu ngọn: càng nhẹ thì áp phê càng ít bạt |
-| Tẩy | độ tròn (tròn hơn thì nhiều áp phê hơn) và lực (cứng hơn thì mạnh hơn, tối đa 3,5%) |
-| Nặng nhẹ | khối lượng cả cây |
-
-Gỗ phong, tẩy vừa, 20 oz là cơ gốc, cũng là cơ của máy. Phần còn lại chỉ để đẹp; bộ phận lấy từ cây cơ
-phần thưởng thì phải thắng giải mới dùng được, nhưng xem thử lúc nào cũng được. Cơ phá và cơ nhảy không đổi.
+Cú đánh chỉ khác nhau ở khối lượng đầu ngọn, đưa vào lõi qua `PoolSim.fit_cue` (`crates/pool-godot/src/cues.rs`, `Fit`):
+1 sao 7,0 g, 10 sao 4,5 g, ở giữa chia đều. Cây 1 sao là cơ gốc, cũng là cơ của máy. Cơ phá và cơ nhảy không đổi.
 
 Hình các bộ phận trải phẳng, vẽ hoàn toàn bằng code trong `tools/cues.py`: `assets/cues/<bộ phận>_<id>.webp`,
-và ảnh nằm ngang cho xưởng ở `assets/cues/side/`. Kênh alpha nói chỗ đó làm bằng gì: 0 kim loại,
+và ảnh nằm ngang cho cửa hàng ở `assets/cues/side/`. Kênh alpha nói chỗ đó làm bằng gì: 0 kim loại,
 0.25 da hoặc chỉ, 0.5 sơn bóng, 1 xà cừ (`shaders/cue.gdshader`, `BUTT`).
 
 ```bash
@@ -414,7 +405,7 @@ lúc Export:
 
 ## Menu kiểu ô hình
 
-Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; bốn thẻ ở trên cùng (Chơi, Xưởng cơ, Thống kê, Cài đặt).
+Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; bốn thẻ ở trên cùng (Chơi, Cửa hàng, Thống kê, Cài đặt).
 Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi tên, bên phải là bàn thật. Chỗ đó là một lỗ thủng trên
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.

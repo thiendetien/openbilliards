@@ -40,7 +40,7 @@ func _init() -> void:
 	for id in ["dragon", "jade"]:
 		var c := CueStick.new()
 		main.kroot.add_child(c)
-		c.dress(CueParts.standard().merged(CueParts.whole(id), true))
+		c.dress(id)
 		_cues.append(c)
 	DirAccess.make_dir_recursive_absolute("res://assets/menu")
 	for id: String in (Array(OS.get_cmdline_user_args()) if OS.get_cmdline_user_args() else PICTURES.keys()):

@@ -29,7 +29,7 @@
 class_name Online
 extends Node
 
-const VERSION := 8             # of these messages: both sides must have the same
+const VERSION := 9             # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -58,7 +58,7 @@ var phase := Phase.OFF
 var friend := ""
 var open := false              # this room is, or was, for everybody
 var stranger := ""             # there: who the other one is (Lobby.me)
-var build := {}                # what the friend's cue is put together from
+var friend_cue := CueParts.PLAIN
 var link := NetLink.new()
 var _path := ""
 var _seat := 0
@@ -171,7 +171,7 @@ func _advertise() -> void:
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_say({"t": "hello", "again": again, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"build": CueParts.chosen(), "game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
+		"cue": CueParts.chosen(), "game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
@@ -189,7 +189,7 @@ func _meet(m: Dictionary) -> void:
 			else:
 				_stop(Lang.t("Bạn đã chặn người trong phòng này"))
 			return
-	build = _cue(m.get("build"))
+	friend_cue = _cue(m.get("cue"))
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
@@ -707,14 +707,8 @@ static func _name(v: Variant) -> String:
 	return out if v is String and out != "" else Lang.t("Người chơi")
 
 
-static func _cue(v: Variant) -> Dictionary:
-	var out := CueParts.standard()
-	if v is Dictionary:
-		for slot: String in out:
-			var id := str(v.get(slot))
-			if CueParts.options(slot).any(func(o): return o["id"] == id):
-				out[slot] = id
-	return out
+static func _cue(v: Variant) -> String:
+	return CueParts.cue(str(v))["id"]
 
 
 ## What MatchFlow.settle returns, whole numbers again. "rack": a new one has just been set up.

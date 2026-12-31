@@ -199,7 +199,7 @@ func window() -> Rect2:
 func _process(_delta: float) -> void:
 	var w := window()
 	# a page without a window hides all of the table: spare the GPU
-	get_viewport().disable_3d = _root != null and (not in_match or _root is Workshop) and not w.has_area()
+	get_viewport().disable_3d = _root != null and (not in_match or _root.has_meta("page")) and not w.has_area()
 	if w.has_area():
 		var m := (_root as ColorRect).material as ShaderMaterial
 		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
@@ -731,7 +731,7 @@ func pause(kind: String) -> void:
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
 	if not over_net:
-		v.add_child(UiKit.button("Xưởng cơ", workshop.bind(pause.bind(kind)), 320))
+		v.add_child(UiKit.button("Cửa hàng cơ", cues.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	if over_net and not stranger.is_empty():
 		v.add_child(UiKit.button("Báo cáo, chặn", about_stranger.bind(pause.bind(kind)), 320))
@@ -818,16 +818,14 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 		col.add_child(l)
 
 
-## The player's own cue, put together from parts.
-func workshop(from: Callable) -> void:
-	close()
-	scene.emit("home")
-	_back = from
-	var w := Workshop.new()
-	w.done.connect(back)
-	w.changed.connect(settings_changed.emit)
-	add_child(w)
-	_root = w
+## The cues, to look at and to choose from.
+func cues(from: Callable) -> void:
+	var v := _page("Cửa hàng cơ", from) if in_match else _page("Bida Sim", home, "cues")
+	var shop := CueShop.new()
+	shop.with_cups = not in_match
+	shop.changed.connect(settings_changed.emit)
+	shop.to_cups.connect(cups)
+	v.add_child(shop)
 
 
 # ---- pieces -------------------------------------------------------------------
@@ -845,6 +843,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	ground.material = m
 	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ground.theme = UiKit.theme()
+	ground.set_meta("page", true)
 	ground.resized.connect(func(): m.set_shader_parameter("size", ground.size))
 	add_child(ground)
 	_root = ground
@@ -863,7 +862,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))
 	else:
-		for i in [["home", Lang.t("Chơi"), home], ["cues", Lang.t("Xưởng cơ"), workshop.bind(home)], ["stats", Lang.t("Thống kê"), statistics], ["settings", Lang.t("Cài đặt"), settings.bind(home)]]:
+		for i in [["home", Lang.t("Chơi"), home], ["cues", Lang.t("Cửa hàng"), cues.bind(home)], ["stats", Lang.t("Thống kê"), statistics], ["settings", Lang.t("Cài đặt"), settings.bind(home)]]:
 			var b := UiKit.button(i[1], i[2] if i[0] != tab else Callable(), 148, 50, "TabOn" if i[0] == tab else "Tab")
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(b)

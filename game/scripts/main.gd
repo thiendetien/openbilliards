@@ -318,7 +318,7 @@ func _ready() -> void:
 				"stats": menu.statistics()
 				"cups": menu.cups()
 				"bracket": menu.bracket()
-				"workshop": menu.workshop(menu.home)
+				"cues": menu.cues(menu.home)
 				"friends": menu.friends()
 				"room": menu.room("48213")
 	if curtain:
@@ -845,11 +845,11 @@ func _theta_deg() -> float:
 
 ## The playing cue of whoever is at the table: the player's own, a friend's, or the computer's plain one.
 func _fit_cue() -> void:
-	var build := CueParts.chosen()
+	var id := CueParts.chosen()
 	if watching:
-		build = online.build if online.playing() else CueParts.standard()
-	cue.dress(build)
-	CueParts.fit(sim, build)
+		id = online.friend_cue if online.playing() else CueParts.PLAIN
+	cue.dress(id)
+	CueParts.fit(sim, id)
 
 
 func _usual_cue() -> String:
@@ -2537,7 +2537,7 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 		elif Cup.finished():
 			title = Lang.t("Vô địch %s") % cup
 			if Cup.wins(run["cup"]) == 1:
-				line += Lang.t("\nPhần thưởng: %s. Cơ lắp ở Xưởng cơ%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
+				line += Lang.t("\nPhần thưởng: %s. Cơ lấy ở Cửa hàng%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
 		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again])
 	elif flow.match_winner() >= 0:
 		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]])

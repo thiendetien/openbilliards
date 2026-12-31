@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# cues.py — paints the parts a cue is put together from (cue_parts.gd), all of it worked out
-# here: python tools/cues.py [id ...]   ->  assets/cues/<part>_<id>.webp and, for the workshop,
+# cues.py — paints the cues (cue_parts.gd), all of it worked out
+# here: python tools/cues.py [id ...]   ->  assets/cues/<part>_<id>.webp and, for the shop,
 # assets/cues/side/<part>_<id>.webp
 #
 # A picture is the part unrolled: x round it, y from the tip towards the butt. Its alpha says
@@ -128,7 +128,8 @@ def store(part, name, px, r0, r1, long):
     os.makedirs(os.path.join(OUT, "side"), exist_ok=True)
     path = os.path.join(OUT, "%s_%s.webp" % (part, name))
     im.save(path, quality=90, method=4, exact=True, alpha_quality=90)
-    side(np.asarray(im).astype(np.float32) / 255, r0, r1, long).save(os.path.join(OUT, "side", "%s_%s.webp" % (part, name)), quality=90, method=6)
+    if part in ("fore", "wrap", "sleeve"):
+        side(np.asarray(im).astype(np.float32) / 255, r0, r1, long).save(os.path.join(OUT, "side", "%s_%s.webp" % (part, name)), quality=90, method=6)
     print(part, name, os.path.getsize(path) // 1024, "KB", flush=True)
 
 
@@ -1197,44 +1198,6 @@ def turned(body, trim, light):
     return p
 
 
-def birds():
-    return turned(birdseye(310), SILVER, rgb("8c1c14"))
-
-
-def cocobolo():
-    return turned(wood(320, (0.10, 0.018, 0.008), (0.62, 0.22, 0.07), 1.5, 0.9), GOLD, IVORY)
-
-
-def zebra():
-    stripe = 0.5 + 0.5 * np.sin((X + 1.3 * noise(330, 8, 90)) / ROUND * 2 * np.pi * 18)
-    k = np.clip((stripe - 0.62) * 4, 0, 1)[..., None]
-    c = wood(332, (0.58, 0.42, 0.24), (0.84, 0.68, 0.44), 1.0, 0.3)
-    return turned(np.float32(c * (1 - k) + np.array([0.16, 0.085, 0.045]) * k), GOLD, IVORY)
-
-
-def snakewood():
-    c = wood(340, (0.30, 0.075, 0.025), (0.60, 0.21, 0.075), 1.0, 0.4)
-    n = noise(343, 1.5, 2.6)
-    k = np.clip((np.abs(np.sin(n * 2.4 + noise(344, 5, 9))) - 0.72) * 6, 0, 1)[..., None]
-    return turned(np.float32(c * (1 - 0.85 * k)), GOLD, IVORY)
-
-
-def purpleheart():
-    return turned(wood(350, (0.13, 0.018, 0.085), (0.44, 0.10, 0.30), 1.0, 0.5), SILVER, IVORY)
-
-
-def handle(paint, made=MATTE):
-    p = Butt(BLACK)
-    p.put(HANDLE, paint, made)
-    return p
-
-
-def rubber():
-    k = np.abs((Y / 6.0) % 1 - 0.5) * 2
-    dot = np.hypot((X / ROUND * 26 + 0.5 * ((Y / 6.0).astype(np.int32) % 2)) % 1 - 0.5, (Y / 6.0) % 1 - 0.5)
-    return handle(np.array([0.045, 0.045, 0.048]) * (0.6 + 0.6 * np.clip((0.42 - dot) * 8, 0, 1) - 0.1 * k)[..., None])
-
-
 # ---- shafts: the same, 13 mm thick and as long -----------------------------------------
 def shaft_maple():
     return Butt(np.clip(wood(400, (0.76, 0.59, 0.39), (0.94, 0.81, 0.61), 2.2, 0.30), 0, 1))
@@ -1288,20 +1251,9 @@ def shaft_forged():
 
 
 BUTT = ("fore", "wrap", "sleeve", "ring")
-WOOD = ("fore", "sleeve")
 JOBS = {f.__name__: (f, BUTT) for f in (lagoon, amethyst, lava, dragon, carved, abalone, royal, bronze_drum, azure, emerald, brocade, lotus, mahogany, night, ash, jade, gold)}
 JOBS["ebony"] = (ebony_cue, BUTT)
-JOBS.update({f.__name__: (f, WOOD) for f in (birds, cocobolo, zebra, snakewood, purpleheart)})
 JOBS.update({f.__name__[6:] + "_shaft": (f, ("shaft",)) for f in (shaft_maple, shaft_curly, shaft_roasted, shaft_ash, shaft_spliced, shaft_carbon, shaft_forged)})
-HANDLES = {
-    "linen_white": lambda: handle(linen(500, (0.72, 0.70, 0.64), (0.10, 0.11, 0.14), 0.22)),
-    "linen_wine": lambda: handle(linen(504, rgb("4a0c14"), rgb("c99a86"), 0.26)),
-    "croc_black": lambda: handle(scaled(510, (0.050, 0.048, 0.050))),
-    "croc_brown": lambda: handle(scaled(514, (0.30, 0.135, 0.055))),
-    "lizard": lambda: handle(scaled(518, (0.40, 0.30, 0.17), 2.2, 2.4, 0.6)),
-    "rubber": rubber,
-}
-JOBS.update({k: (f, ("wrap",)) for k, f in HANDLES.items()})
 
 
 def job(name):
