@@ -32,6 +32,8 @@ uniform vec3 edge = vec3(0.040, 0.046, 0.058);       // the light of the hall on
 
 uniform float satin = 0.0;                // 1: brushed castings and smooth wood, for a dark hall with few lamps
 
+uniform float gloss = 0.0;                // 1: the black wood freshly polished, for the opening film; quieter while somebody aims
+
 varying vec3 at;
 varying vec3 up_n;
 
@@ -100,7 +102,7 @@ void fragment() {
 		float figure = texture(grain, vec2(p.x * 6.0, p.y * 0.5)).r;
 		base = stain * vec3(0.0085, 0.0092, 0.0112) * mix(0.80 + 0.45 * figure + 0.15 * pores, 1.05 + 0.12 * figure, satin);
 		mirror = 0.040 * (0.85 + 0.3 * pores);
-		blur = mix(0.10, 0.04, satin);
+		blur = mix(mix(0.10, 0.04, satin), 0.012, gloss);
 	} else if (what == 6) {
 		base = vec3(0.60, 0.60, 0.61) * plate;
 		mirror = mix(0.74, 0.52, smoothstep(0.6, 0.9, n.y));    // the plates lie under a black roof
@@ -148,7 +150,7 @@ void fragment() {
 	}
 	vec3 r = reflect(-v, n);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
-	float fres = mirror + (1.0 - mirror) * 0.55 * pow(1.0 - ndv, 5.0);
+	float fres = mirror + (1.0 - mirror) * (what == 5 ? mix(0.55, 1.0, gloss) : 0.55) * pow(1.0 - ndv, 5.0);
 	if (what == 5) {                      // an edge seen side on is thinner than a pixel, and would sparkle
 		fres *= smoothstep(0.0, 0.12, ndv);
 	}
@@ -185,13 +187,18 @@ void fragment() {
 			vec2 q = abs(hit) - vec2(0.45, 0.89);
 			bar = abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06) - 0.05;
 		}
+		float panes = 1.0;                // polished, it shows the panels of the lamp one by one, and the bar along their middle
+		if (gloss > 0.0 && !shades && !frame) {
+			float fine = max(fwidth(hit.y), 0.012);
+			panes = 1.0 - 0.6 * max(smoothstep(-fine, fine, 0.02 - (0.215 - abs(fract(hit.y / 0.43) - 0.5) * 0.43)), 1.0 - smoothstep(-fine, fine, abs(abs(hit.x) - 0.40) - 0.008));
+		}
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
 		// round the lamp's image the grease lights up in a haze, a scratch flashes
 		float round_it = exp(-max(bar, 0.0) * 5.0) * shade;
 		col += (vec3(0.055) * hands.r + vec3(0.09) * hands.g) * round_it * (what == 6 ? 0.8 : 1.0);
-		col = mix(col, what == 6 ? sqrt(plate) : vec3(1.0), (1.0 - 0.28 * hands.r) * min(fres * (what == 1 ? 0.9 : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
+		col = mix(col, what == 6 ? sqrt(plate) : vec3(1.0), (1.0 - 0.28 * hands.r) * min(fres * (what == 1 ? 0.9 : what == 5 ? mix(2.5, 3.4 * panes, gloss) : 2.5), what == 6 ? 0.96 : 0.9) * shade * thin * (1.0 - smoothstep(-soft, soft, bar)));
 	}
 	ALBEDO = inverse_aces(clamp(col, vec3(0.0), vec3(1.0)));
 }

@@ -228,13 +228,16 @@ trong `shaders/table.gdshader`. Phin xếp bi: `scripts/rack_film.gd` + `shaders
 
 Máy quay phim là `scripts/intro.gd`: mỗi cảnh (`TAKES`) có đường đi, ống kính, chỗ lấy nét; ghép lại thành cuộn (`REELS`):
 mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua, tắt ở Cài đặt → Hình và tiếng.
-Xóa phông tắt ở mức đồ họa Thấp. Cú phá quay chậm là cú đánh thật của lõi.
+Xóa phông tắt ở mức đồ họa Thấp.
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
-Cú phá trong phim mở đầu là một cú thật của lõi, luôn là cùng một cú (`FILM_RACK` … trong `main.gd`): phá từ góc sát băng
-dọc, hết lực, rơi 5 bi, bi 9 rơi sau 1,5 giây. Khung bi này được chọn từ hàng chục nghìn khung cho lõi phá thử; đổi góc hay chỗ
-đặt bi cái dù rất ít là ra cú khác. Đừng hãm chậm lúc bi chạm: nhìn thành khựng hình. Trước khi chiếu, mỗi cảnh được vẽ
-thử vài khung sau nền đen (`warming`) để máy nạp xong mọi thứ.
+Phim mở đầu (23,5 giây) cắt theo nhạc `assets/music/opening.ogg`, 120 nhịp một phút: dồn căng, phá, ba bi chết liên tiếp,
+máy lao tới con 9 thì nhạc sập, phòng tối dần (`Hall.dusk`), chỉ còn tiếng nền trầm dâng lên, con 9 rơi thì đèn và nhạc bừng lại, tên game hiện ở tiếng chốt.
+Tiếng vút và tiếng nền trộn sẵn trong file nhạc (`tools/film_music.sh`). Mọi cú là cú thật của lõi, luôn y như nhau (`scripts/film_shots.gd`:
+khung bi, chỗ đặt bi, hướng, lực; mỗi cú một bàn riêng). Đổi một số là ra cú khác, phải dò lại; đổi độ dài một cảnh thì bi rơi lệch nhịp.
+Đừng hãm chậm lúc bi chạm: nhìn thành khựng hình. Gỗ đen của thành băng chỉ bóng loáng trong phim này
+(`TableBuilder.set_gloss`), lúc chơi thì dịu lại cho đỡ rối mắt. Phim luôn quay ở một phòng (`FILM_HALL` trong `main.gd`); phòng người chơi chọn, nếu khác,
+chỉ nạp khi sắp nhìn thấy nó. Trước khi chiếu, mỗi cảnh được vẽ thử vài khung (`warming`) để máy nạp xong mọi thứ.
 
 **Hanoi** – `scripts/hanoi.gd` + `assets/hanoi/`: nhà thi đấu lớn, thảm đỏ trong vòng thành in chữ bo tròn, hai vách in lớn có
 cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. Hình in tự làm (`hanoi_scenes.py` dựng cảnh 3D, `hanoi_art.py` ghép chữ): không dùng tên giải,

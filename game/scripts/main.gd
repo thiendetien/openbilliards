@@ -253,6 +253,8 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	table_half = Vector2(table["width"], table["length"]) * 0.5
+	if _films() and args.get("mode", "") == "":
+		_film_hall = FILM_HALL
 	_hall_id = _hall_wanted()
 	table_model = _load_table_model()
 	await _reach(0.15)
@@ -511,7 +513,11 @@ func _build_env() -> void:
 
 
 func _hall_wanted() -> String:
-	return args.get("hall", menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall"))
+	if args.has("hall"):
+		return args["hall"]
+	if _film_hall != "":
+		return _film_hall
+	return menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall")
 
 
 ## The hall round the table, as chosen for the game, and the table that belongs in it.
@@ -632,6 +638,8 @@ func _build_hud() -> void:
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
 	menu.scene.connect(func(reel: String):
+		if reel == "table":       # the first page that shows the player's own table
+			_film_hall = ""
 		if state == State.MENU:
 			intro.loop(reel))
 	menu.online.connect(func(what: String, code: String):
@@ -2047,15 +2055,22 @@ func _aim_at(screen: Vector2) -> void:
 
 # ---- match ------------------------------------------------------------------
 func _play(cfg: Dictionary) -> void:
-	menu.close()
+	_film_hall = ""
 	intro.stop()
+	if menu.is_open():
+		intro.hold()
+		if _hall_wanted() != _hall_id:       # this takes a moment: the button has been heard first
+			await get_tree().process_frame
+			await get_tree().process_frame
 	_set_hall()
+	menu.close()
 	hud_layer.visible = true
 	ui.hush()
 	cam_yaw = PI * 0.5
 	flow = null
 	_leave_practice()
 	if cfg["mode"] == "practice":
+		intro.let_go()
 		ui.board.show_flow(null)
 		_capture_mouse()
 		state = State.AIM
@@ -2073,6 +2088,7 @@ func _play(cfg: Dictionary) -> void:
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
 	earnings = Earnings.new()
 	if not _films():
+		intro.let_go()
 		_start_rack()
 		return
 	_fresh_rack()
@@ -2088,7 +2104,12 @@ func _play(cfg: Dictionary) -> void:
 
 const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "club": 4.8, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
-var _film_break := false       # the break of the opening film has been struck
+# The opening is always filmed in this hall. The menu hides the table, so the hall of the player,
+# if it is another, is loaded only when it is to be seen: never two for one start.
+const FILM_HALL := "studio"
+var _film_hall := ""           # that, as long as it stands there for the film
+var _shots: FilmShots          # of the opening film, while it runs
+var _heard := ""               # the one of them whose sounds are on
 
 
 func _films() -> bool:
@@ -2103,8 +2124,16 @@ func _open() -> void:
 	state = State.WAIT
 	hud_layer.visible = false
 	help_label.visible = false
-	_film_rack()
-	_after_film = go_home
+	_fresh_rack(FilmShots.RACK)
+	_shots = FilmShots.new(TABLE_ID)
+	ball_base[ball_ids.find(9)] = FilmShots.nine_up(kroot.quaternion)
+	_heard = ""
+	TableBuilder.set_gloss(1.0)
+	_after_film = func():
+		TableBuilder.set_gloss(0.0)
+		hall.dusk(1.0)
+		_shots = null
+		go_home()
 	intro.play("opening", HALL_DEPTH[_hall_id])
 
 
@@ -2132,53 +2161,35 @@ func _film_frame() -> void:
 		a.dof_blur_near_transition = sharp * 0.4
 	else:
 		cam.attributes = null
+	if _shots == null or not intro.playing():       # nothing is played in the others
+		_apply_samples(sim.rest_samples())
+		cue.visible = false
+		TableBuilder.set_cue(Vector3.INF, Vector3.ZERO)
+		return
+	hall.dusk(intro.house())
+	var shot := intro.shot()
 	var clock := intro.break_clock()
-	_apply_samples(sim.sample(clock) if clock > 0.0 else sim.rest_samples())
+	_apply_samples(_shots.balls(shot, clock))
+	film.visible = shot == "break"
 	var back := intro.pull()
 	cue.visible = back != INF
 	if cue.visible:
-		cue.take("break")
-		var from := Vector3(FILM_CUE_BALL[0], FILM_CUE_BALL[1], ball_r)
-		var up := deg_to_rad(FILM_ELEV)
-		cue.pose(from, ball_r, _film_phi, up, 0.0, 0.0, maxf(back, -CueStick.room_ahead(from, ball_r, _film_phi, up, 0.0, 0.0, table_half)))
+		_shots.pose(cue, shot, back, ball_r, table_half)
 	var ends := cue.ends()
 	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
-	if intro.warming():
+	if intro.warming() or clock == -INF:
 		return
-	if clock == -INF:
-		_film_break = false
-	elif not _film_break:
-		_film_break = true
-		sound.begin(sim.sound_cues())
-	if _film_break:
-		sound.advance(clock, 0.0)
-
-
-# The break of the opening film, always the same one: from beside the long rail, as players
-# do, at full power. Five balls go down, the 9 the last of them after a second and a half.
-const FILM_RACK := 209221
-const FILM_CUE_BALL := [0.40, -0.70]
-const FILM_ELEV := 2.45            # the butt just clears the rail [deg]
-var _film_phi := 0.0
-
-
-func _film_rack() -> void:
-	_fresh_rack(FILM_RACK)
-	sim.new_rack_on(TABLE_ID, FILM_RACK)
-	sim.place_cue_ball(FILM_CUE_BALL[0], FILM_CUE_BALL[1])
-	var s := sim.rest_samples()      # (a Vector2 or a position is rounded: enough to send every ball elsewhere)
-	_apply_samples(s)
-	_lay_film()
-	var one := ball_ids.find(1) * 8
-	_film_phi = atan2(s[one + 1] - s[1], s[one] - s[0])
-	sim.take_cue("break")
-	sim.shoot(StrokePad.V_MAX, _film_phi, deg_to_rad(FILM_ELEV), 0.0, 0.0)
+	if _heard != shot:
+		_heard = shot
+		sound.begin(_shots.sounds(shot))
+	sound.advance(clock, 0.0)
 
 
 ## A friend has come into the room, or I into theirs. The first rack follows from online.gd.
 func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	menu.close()
 	intro.stop()
+	_film_hall = ""
 	_set_hall()
 	hud_layer.visible = true
 	ui.hush()

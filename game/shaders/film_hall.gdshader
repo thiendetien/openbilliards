@@ -12,6 +12,7 @@ uniform float bright = 1.0;
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool per_vertex = false;          // light at the corners, as sqrt(light / 4), times the printed atlas; alpha: how rough
 uniform float dim = 1.0;                              // what stands behind the table keeps back
+uniform float house = 1.0;                            // the lights of the house, for the opening film
 uniform vec3 haze = vec3(0.0);             // of the air, seen through a lot of it
 uniform float soft = 0.0;                 // out of focus: by how many mip levels
 uniform bool outside = false;             // only shown
@@ -54,5 +55,5 @@ void fragment() {
 			c += glint(vec3(0.0, 1.03, e) - p, WARM, 0.06, m, v, rough) * open;
 		}
 	}
-	ALBEDO = develop(c * dim + haze * (1.0 - exp(-max(length(VERTEX) - 1.0, 0.0) * 0.30)));
+	ALBEDO = develop(house * (c * dim + haze * (1.0 - exp(-max(length(VERTEX) - 1.0, 0.0) * 0.30))));
 }

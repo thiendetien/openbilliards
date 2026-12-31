@@ -118,6 +118,7 @@ const WORDS := {
 	"Xem nhánh đấu": "See the draw",
 	# menu
 	"Đang chuẩn bị bàn. Chỉ lần đầu mới lâu.": "Setting up the table. Only the first time takes long.",
+	"Đang vào bàn": "Getting the table ready",
 	"Đang chuẩn bị bàn": "Setting up the table",
 	"Đấu với máy": "Play the computer",
 	"Trình độ %s, %s, %s": "Level: %s, %s, %s",

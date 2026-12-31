@@ -105,6 +105,12 @@ const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
+## The black wood polished (1) or as it is in a game (0).
+static func set_gloss(much: float) -> void:
+	if _lit.has("BS_Black"):
+		_lit["BS_Black"].set_shader_parameter("gloss", much)
+
+
 ## The whole table, `model`, with its light worked out, mirroring `around`.
 ## `light`: which bake, by the lamp over it. `shades`: that is two round ones. `stain`: of the black wood.
 ## `dark`: the lamps only reach the bed: the hall fills in the cushions, the castings are brushed.

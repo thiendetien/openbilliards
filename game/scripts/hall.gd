@@ -28,6 +28,20 @@ func seen_from(height: float) -> void:
 		mi.visible = height < _over[mi]
 
 
+var _house: Array[ShaderMaterial] = []
+
+## The lights of the house turned down round the table, 1: as they are.
+func dusk(house: float) -> void:
+	if _house.is_empty():
+		for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+			for i in mi.get_surface_override_material_count():
+				var m := mi.get_active_material(i) as ShaderMaterial
+				if m and m.shader.resource_path.ends_with("film_hall.gdshader") and not m in _house:
+					_house.append(m)
+	for m in _house:
+		m.set_shader_parameter("house", house)
+
+
 static var _develop: ImageTexture3D
 static var _around := {}       # folder of a hall: what it looks like from its middle
 

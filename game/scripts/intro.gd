@@ -8,40 +8,92 @@ extends CanvasLayer
 
 signal over
 
-const BARS := 0.085               # height of the black bars, of the picture's
+const BARS := 0.11                # height of the black bars, of the picture's
 
 const WINDOW := 3.5               # how much a window on the table shows across [m]
 
 # A take: `t` how long [s]; `eye`, `look` the way of the camera and of what it looks at
 # (world, from the middle of the cloth, the rack at z -0.65, the cue ball at +0.64);
 # `lens` fov at both ends; `focus` how far away it is sharp at both ends, none: all over;
+# `pull` from when to when that changes, in shares of the take;
 # `far` the z of the eye is a share of how deep the hall is there; `side` how far the
 # camera steps to the left, to leave the left of the picture to the menu [m];
-# `break` where the clock of the break stands when the take begins (0: the tip meets the
-# ball) and how fast it runs; `cue` the cue is seen; `cut` no blink of black
-# where it ends; `shake` the camera feels the hit.
-const STRIKE := 2.02              # into the stroke [s]
+# `shot` which stroke of film_shots.gd it shows, none: the break; `break` where the clock of
+# that stands when the take begins (0: the tip meets the ball) and how fast it runs; `cue` the
+# cue is seen, drawn back this far [m] and this long on its way forward [s]; `cut` no blink of black
+# where it ends; `shake` when the camera feels a hit [s]; `rush` it gets faster and faster
+# and stops dead; `smear` how much of a blur its speed gives; `house` the lights round the table at
+# both ends, all up again with the `shake`; `title` the name of the game instead of the table.
+const STRIKE := 1.901             # into the stroke [s]
+# The opening is cut to its music, 120 beats a minute: every take ends on a beat. The rack
+# bursts at 8 s (0.099 s after the tip has met the ball); three balls drop at 10.5, 12 and 12.5;
+# at 14 the song breaks off and the hall goes dark, and with the 9, at 19.5, both come back. The
+# name of the game comes with the last note, at 21.5; the end is at 23.5.
+const SONGS := {"opening": "res://assets/music/opening.ogg"}
+const SONG_LEVEL := -4.0          # [dB]: the balls are heard over it
 const TAKES := {
-	"stands": {"t": 4.6, "far": true, "lens": [46.0, 41.0],
+	"stands": {"t": 2.5, "far": true, "lens": [46.0, 41.0],
 		"eye": [Vector3(4.3, 1.95, 1.0), Vector3(3.3, 1.45, 0.66), Vector3(1.9, 0.98, 0.41), Vector3(0.55, 0.66, 0.30), Vector3(0.0, 0.52, 0.262)],
 		"look": [Vector3(-0.9, 1.05, -1.2), Vector3(-0.6, 0.70, -0.9), Vector3(-0.35, 0.28, -0.4), Vector3(-0.1, 0.05, -0.2), Vector3(0.0, 0.0, -0.1)]},
 	"crane": {"t": 2.8, "lens": [50.0, 40.0],
 		"eye": [Vector3(2.7, 0.62, 2.3), Vector3(2.0, 0.44, 2.7), Vector3(1.1, 0.36, 2.9)],
 		"look": [Vector3(-0.7, 0.55, -0.9), Vector3(-0.2, 0.18, -0.4), Vector3(0.0, 0.0, -0.3)]},
-	"rack": {"t": 2.3, "lens": [30.0, 26.0], "focus": [0.62, 0.56],
+	"rack": {"t": 1.0, "lens": [30.0, 26.0], "focus": [0.62, 0.56],
 		"eye": [Vector3(-0.50, 0.10, -0.24), Vector3(-0.10, 0.085, -0.08), Vector3(0.30, 0.095, -0.16)],
 		"look": [Vector3(0.0, 0.028, -0.70), Vector3(0.0, 0.028, -0.68)]},
-	# the break, from beside the long rail: the stroke, the hit, the 9 on its way down. All of
-	# the hit at its real speed: held back for even a moment it looks as if the picture stuck
-	"strike": {"t": STRIKE + 0.060, "lens": [34.0, 29.0], "break": [-STRIKE, 1.0], "cue": true, "cut": true, "focus": [0.52, 0.52],
+	# close over the black wood of the rail, where the lamp slides along
+	"rail": {"t": 1.5, "lens": [46.0, 42.0],
+		"eye": [Vector3(0.82, 0.17, 1.24), Vector3(0.80, 0.15, 0.78)],
+		"look": [Vector3(0.71, 0.03, 0.96), Vector3(0.71, 0.03, 0.54)]},
+	"cue ball": {"t": 1.0, "lens": [31.0, 27.0], "focus": [0.40, 1.75],
+		"eye": [Vector3(0.62, 0.075, 1.02), Vector3(0.67, 0.070, 0.97)],
+		"look": [Vector3(0.24, 0.035, 0.10), Vector3(0.23, 0.035, 0.05)]},
+	# the break, from beside the long rail: the stroke and the hit. All of the hit at its real
+	# speed: held back for even a moment it looks as if the picture stuck
+	"strike": {"t": STRIKE + 0.060, "lens": [34.0, 29.0], "break": [-STRIKE, 1.0], "cue": [0.30, 0.085], "cut": true, "focus": [0.52, 0.52],
 		"eye": [Vector3(0.15, 0.16, 1.18), Vector3(0.20, 0.115, 1.15)],
 		"look": [Vector3(0.38, 0.03, 0.50), Vector3(0.35, 0.03, 0.20)]},
-	"burst": {"t": 1.25, "lens": [44.0, 52.0], "break": [0.055, 1.0], "shake": true,
+	"burst": {"t": 1.039, "lens": [44.0, 52.0], "break": [0.055, 1.0], "shake": 0.0,
 		"eye": [Vector3(-0.33, 0.105, -0.97), Vector3(-0.47, 0.22, -1.14)],
 		"look": [Vector3(0.04, 0.03, -0.60), Vector3(0.06, 0.0, -0.30)]},
-	"nine": {"t": 1.6, "lens": [38.0, 34.0], "break": [1.12, 0.6],
-		"eye": [Vector3(-1.02, 0.34, 1.50), Vector3(-0.95, 0.26, 1.54)],
-		"look": [Vector3(-0.47, 0.0, 1.00), Vector3(-0.59, 0.0, 1.21)]},
+	"after": {"t": 1.0, "lens": [44.0, 41.0], "break": [1.094, 1.0],
+		"eye": [Vector3(1.45, 0.50, 1.95), Vector3(1.75, 0.70, 2.28)],
+		"look": [Vector3(0.0, 0.0, 0.10), Vector3(0.0, 0.02, -0.05)]},
+	# three balls in a row
+	"the 3": {"t": 1.0, "shot": "3", "focus": [0.90, 1.05], "lens": [44.0, 41.0], "break": [-0.340, 1.0], "cue": [0.24, 0.10], "cut": true,
+		"eye": [Vector3(0.38, 0.23, 1.20), Vector3(0.32, 0.20, 1.22)],
+		"look": [Vector3(-0.47, 0.00, 0.95), Vector3(-0.50, 0.00, 1.00)]},
+	"the 4": {"t": 1.25, "shot": "4", "focus": [1.80, 1.00], "lens": [50.0, 46.0], "break": [-0.527, 1.0], "cue": [0.24, 0.10], "cut": true,
+		"eye": [Vector3(1.10, 0.60, 0.60), Vector3(1.14, 0.52, 0.46)],
+		"look": [Vector3(0.10, 0.00, -0.16), Vector3(0.28, 0.00, -0.10)]},
+	"the 5": {"t": 0.75, "shot": "5", "focus": [0.66, 0.45], "lens": [40.0, 36.0], "break": [-0.078, 1.0], "cue": [0.28, 0.09], "shake": 0.25, "cut": true,
+		"eye": [Vector3(-0.84, 0.19, -1.60), Vector3(-0.81, 0.17, -1.56)],
+		"look": [Vector3(-0.42, 0.00, -0.88), Vector3(-0.46, 0.00, -0.96)]},
+	# down the table, faster and faster, past the cue ball, and dead in front of the 9
+	"rush": {"t": 1.0, "shot": "9", "house": [1.0, 0.70], "smear": 0.16, "lens": [62.0, 30.0], "break": [-9.0, 1.0], "rush": true, "cut": true,
+		"eye": [Vector3(-0.30, 0.42, -1.35), Vector3(0.03, 0.17, -0.35), Vector3(0.155, 0.072, 0.44)],
+		"look": [Vector3(0.10, 0.0, 0.10), Vector3(0.28, 0.03, 0.70), Vector3(0.30, 0.030, 0.75)]},
+	# then nothing but that
+	"the 9": {"t": 1.5, "shot": "9", "house": [0.70, 0.22], "lens": [30.0, 25.0], "break": [-3.0, 1.0], "focus": [0.31, 0.29], "cut": true,
+		"eye": [Vector3(0.155, 0.072, 0.44), Vector3(0.168, 0.066, 0.465)],
+		"look": [Vector3(0.30, 0.030, 0.75), Vector3(0.30, 0.030, 0.75)]},
+	# from the other end of the table, and thin
+	"the last stroke": {"t": 1.75, "shot": "9", "house": [0.22, 0.22], "lens": [36.0, 25.0], "break": [-1.0, 1.0], "cue": [0.16, 0.14], "cut": true, "focus": [0.52, 2.10],
+		"eye": [Vector3(0.06, 0.17, -1.42), Vector3(0.09, 0.15, -1.36)],
+		"look": [Vector3(0.20, 0.01, -0.80), Vector3(0.21, 0.01, -0.62), Vector3(0.27, 0.02, 0.60)]},
+	"it rolls": {"t": 1.0, "shot": "9", "house": [0.22, 0.16], "focus": [0.66, 0.76], "lens": [36.0, 33.0], "break": [0.75, 1.0], "cut": true,
+		"eye": [Vector3(-0.02, 0.16, 0.20), Vector3(-0.16, 0.14, 0.36)],
+		"look": [Vector3(0.22, 0.01, 0.80), Vector3(-0.07, 0.01, 0.96), Vector3(-0.38, 0.01, 1.13)]},
+	# up to the camera behind the pocket, along its jaw, and down
+	"it falls": {"t": 1.75, "shot": "9", "house": [0.16, 0.10], "focus": [0.80, 0.42], "pull": [0.05, 0.60], "lens": [38.0, 29.0], "break": [1.75, 0.744], "shake": 1.25, "cut": true,
+		"eye": [Vector3(-0.97, 0.21, 1.50), Vector3(-0.92, 0.20, 1.46)],
+		"look": [Vector3(-0.44, 0.01, 1.13), Vector3(-0.62, 0.0, 1.265)]},
+	# and out, back up to the seats, to the name of the game
+	"leave": {"t": 1.5, "shot": "9", "far": true, "smear": 0.035, "lens": [40.0, 50.0], "break": [3.052, 1.0], "cut": true,
+		"eye": [Vector3(0.90, 0.55, 0.30), Vector3(1.90, 0.88, 0.46), Vector3(3.30, 1.35, 0.72)],
+		"look": [Vector3(0.00, 0.00, -0.10), Vector3(-0.20, 0.15, -0.30), Vector3(-0.40, 0.40, -0.60)]},
+	"title": {"t": 2.0, "shot": "9", "title": true, "lens": [40.0, 40.0],
+		"eye": [Vector3(0.0, 3.0, 0.1), Vector3(0.0, 3.0, 0.1)], "look": [Vector3.ZERO, Vector3.ZERO]},
 	# behind the menu
 	"slow crane": {"t": 13.0, "lens": [42.0, 42.0], "side": 0.85,
 		"eye": [Vector3(2.7, 0.95, 3.0), Vector3(0.9, 0.80, 3.8), Vector3(-1.0, 0.70, 3.7)], "look": [Vector3(0.0, 0.10, -0.2), Vector3(0.0, 0.10, -0.2)]},
@@ -57,7 +109,9 @@ const TAKES := {
 		"look": [Vector3(0.0, 0.05, 0.0), Vector3(0.0, 0.05, 0.0)]},
 }
 const REELS := {
-	"opening": ["stands", "rack", "strike", "burst", "nine"],
+	"opening": ["stands", "rail", "cue ball", "rack", "strike", "burst", "after",
+		"the 3", "the 4", "the 5", "rush",
+		"the 9", "the last stroke", "it rolls", "it falls", "leave", "title"],
 	"match": ["rack", "crane", "stands"],
 	"home": ["slow crane", "slow rack", "slow side", "slow cue ball"],
 	"table": ["round"],
@@ -77,11 +131,33 @@ var _bars: Array[ColorRect] = []
 var _warm: Array = []             # takes to draw once behind the black: what a picture needs is loaded when first drawn
 var _calm := 0                    # pictures in a row that came in time since
 var _waited := 0.0
+var _step := 0.0                  # how long the picture before took [s]
+var _smear := ColorRect.new()
+var _title := TextureRect.new()
+var _held := TextureRect.new()    # the screen as it was, kept up until the film can run
+var _holding := false
+var _held_for := 0.0
+var _word: Label
+var _song := AudioStreamPlayer.new()
+var _fade: Tween
 var _lengths := PackedFloat32Array()   # way of the eye up to each of STEPS places along a take
 const STEPS := 96
 
 
 func _ready() -> void:
+	_smear.material = ShaderMaterial.new()
+	_smear.material.shader = preload("res://shaders/rush.gdshader")
+	_smear.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_smear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_smear.visible = false
+	add_child(_smear)
+	_title.texture = Curtain.PICTURE
+	_title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.visible = false
+	add_child(_title)
 	_black = _cover()
 	_black.anchor_bottom = 1.0
 	_black.modulate.a = 0.0
@@ -100,6 +176,20 @@ func _ready() -> void:
 	v.add_child(_big)
 	_plate.add_child(v)
 	add_child(_plate)
+	_held.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_held.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_held.visible = false
+	add_child(_held)
+	_word = UiKit.label("Đang vào bàn", 24, UiKit.IVORY)
+	_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_word.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_word.offset_left = -300.0
+	_word.offset_right = 300.0
+	_word.offset_top = -90.0
+	_word.offset_bottom = -50.0
+	_held.add_child(_word)
+	_song.volume_db = SONG_LEVEL
+	add_child(_song)
 	set_process_input(false)
 
 
@@ -115,8 +205,9 @@ func _cover() -> ColorRect:
 ## A reel from start to end, with bars, over everything; then `over`.
 func play(reel: String, far: float, small := "", big := "") -> void:
 	_start(reel, false, far)
+	# before a match all but the hall has been drawn behind the menu already
 	for take in REELS[reel].size():
-		for share in [0.0, 0.5, 0.95]:
+		for share in [0.0, 0.5, 0.95] if reel == "opening" else [0.5]:
 			_warm.append([take, share * TAKES[REELS[reel][take]]["t"]])
 	_calm = 0
 	_waited = 0.0
@@ -124,6 +215,26 @@ func play(reel: String, far: float, small := "", big := "") -> void:
 	_small.text = small
 	_big.text = big
 	set_process_input(true)
+
+
+## The screen stays as it is, whatever goes on behind it, until the film runs or let_go().
+func hold() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_held.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
+	_held.modulate.a = 1.0
+	_held.mouse_filter = Control.MOUSE_FILTER_STOP
+	_held.visible = true
+	_word.modulate.a = 0.0
+	_holding = true
+	_held_for = 0.0
+	layer = 12
+
+
+## It dissolves into what is there now.
+func let_go() -> void:
+	_holding = false
+	_held.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 ## A reel round and round, under the menu.
@@ -159,7 +270,7 @@ func rolling() -> bool:
 
 ## Behind the black, nothing heard yet.
 func warming() -> bool:
-	return playing() and (not _warm.is_empty() or _calm < 8)
+	return playing() and (not _warm.is_empty() or _calm < (8 if _reel == "opening" else 4))
 
 
 ## How far that is, 1 when the film runs.
@@ -170,6 +281,8 @@ func warmed() -> float:
 
 
 func stop() -> void:
+	_hush()
+	let_go()
 	_reel = ""
 	_warm.clear()
 	_loops = false
@@ -177,7 +290,45 @@ func stop() -> void:
 	_lay_out()
 
 
+## The song dies away quickly: the film was left before its end.
+func _hush() -> void:
+	if not playing() or not _song.playing or (_fade and _fade.is_running()):
+		return
+	_fade = create_tween()
+	_fade.tween_property(_song, "volume_db", -50.0, 0.35)
+	_fade.tween_callback(_song.stop)
+
+
+## Starts the song with the film, and from then on lets the film run after it: `delta`, a little
+## longer or shorter, so that the cuts stay on the beat however the pictures come in.
+func _in_time(delta: float) -> float:
+	if not playing() or not SONGS.has(_reel):
+		return delta
+	if _take == 0 and _at == 0.0:
+		if _fade:
+			_fade.kill()
+		_song.stream = load(SONGS[_reel])
+		_song.volume_db = SONG_LEVEL
+		_song.play()
+		return delta
+	if not _song.playing:
+		return delta
+	var here := _at + delta
+	for i in _take:
+		here += TAKES[REELS[_reel][i]]["t"]
+	var heard := _song.get_playback_position() + AudioServer.get_time_since_last_mix()
+	return delta + clampf((heard - here) * 0.2, -delta * 0.5, delta)
+
+
 func _process(delta: float) -> void:
+	if _held.visible:
+		_held_for += delta
+		_word.modulate.a = smoothstep(0.4, 0.7, _held_for)      # a short wait does not need to be explained
+		if not _holding:
+			_held.modulate.a -= minf(delta, 0.034) / 0.35
+			if _held.modulate.a <= 0.0:
+				_held.visible = false
+				_held.texture = null
 	if _reel == "" and _black.modulate.a > 0.0:       # what comes after the film fades in
 		_black.modulate.a = maxf(_black.modulate.a - delta * 2.5, 0.0)
 
@@ -189,19 +340,23 @@ func advance(delta: float) -> void:
 			var w: Array = _warm.pop_front()
 			_go_to(w[0], w[1])
 		else:
-			_calm = _calm + 1 if delta < 0.022 else 0
-			if _waited > 1.5:             # a slow machine: this is as smooth as it gets
+			# even is enough: a device that draws 30 a second is as ready as one that draws 60
+			_calm = _calm + 1 if delta < maxf(0.022, _step * 1.3) else 0
+			if _waited > (1.5 if _reel == "opening" else 0.6):             # a slow machine: this is as smooth as it gets
 				_calm = 8
 			_go_to(0, 0.0)
+		_step = delta
 		_black.modulate.a = 1.0
 		return
-	_at += minf(delta, 0.05)       # a hitch while things load must not jump the camera
+	if _holding:
+		let_go()
+	_at += _in_time(minf(delta, 0.05))       # a hitch while things load must not jump the camera
 	if _at >= _now()["t"]:
 		var next := _take + 1
 		if next >= REELS[_reel].size():
 			next = 0
 			if not _loops:
-				_finish()
+				_finish(true)
 				return
 		_go_to(next, minf(_at - _now()["t"], 0.05))
 	_lay_out()
@@ -214,7 +369,10 @@ func _go_to(take: int, at: float) -> void:
 		_measure()
 
 
-func _finish() -> void:
+## `ended`: it ran to its end, and the last note may ring on into the menu.
+func _finish(ended := false) -> void:
+	if ended:
+		_reel = ""
 	stop()
 	_black.modulate.a = 1.0
 	over.emit()
@@ -229,6 +387,14 @@ func _lay_out() -> void:
 	for b in _bars:
 		b.visible = film
 	_plate.visible = film and _big.text != ""
+	_smear.visible = film and _now().has("smear") and GameSettings.level() != "low"
+	if _smear.visible:
+		var u := clampf(_at / _now()["t"], 0.0, 1.0)
+		_smear.material.set_shader_parameter("smear", _now()["smear"] * (u * u if _now().has("rush") else 1.0))
+	_title.visible = film and _now().has("title")
+	if _title.visible:                    # it lands with the note, and drifts on
+		_title.pivot_offset = _title.size * 0.5
+		_title.scale = Vector2.ONE * (1.03 - 0.01 * _at + 0.22 * exp(-_at * 14.0))
 	if _reel == "":
 		return
 	# in from black, a blink of it at each cut, out at the end
@@ -238,8 +404,8 @@ func _lay_out() -> void:
 	var single: bool = REELS[_reel].size() == 1
 	var dip := 0.45 if _loops else 0.10
 	var dark := 1.0 - smoothstep(0.0, 0.6 if first and not _loops else dip, _at)
-	if _reel == "opening" and first:
-		dark = 0.0                        # the splash dissolves into it (curtain.gd)
+	if first and (_reel == "opening" or _held.visible):
+		dark = 0.0                        # the splash (curtain.gd) or the menu dissolves into it
 	if _take > 0 and TAKES[REELS[_reel][_take - 1]].has("cut"):
 		dark = 0.0
 	if not _now().has("cut"):
@@ -269,7 +435,8 @@ func view() -> Transform3D:
 	var eye := _eye(u)
 	var look := _along(_now()["look"], u)
 	if _now().has("shake"):
-		var hit := 0.0045 * exp(-_at * 7.0) * smoothstep(0.03, 0.05, _at)
+		var since: float = maxf(_at - _now()["shake"], 0.0)
+		var hit := 0.0045 * exp(-since * 7.0) * smoothstep(0.03, 0.05, since)
 		look += Vector3(sin(_at * 97.0), sin(_at * 121.0 + 1.0), 0.0) * hit
 	return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
 
@@ -279,12 +446,22 @@ func lens() -> float:
 	return lerpf(l[0], l[1], _way())
 
 
+## The lights of the hall round the table (Hall.dusk).
+func house() -> float:
+	if _reel == "" or not _now().has("house"):
+		return 1.0
+	var h: Array = _now()["house"]
+	var now := lerpf(h[0], h[1], smoothstep(0.0, 1.0, _at / _now()["t"]))
+	return lerpf(now, 1.0, smoothstep(0.0, 0.12, _at - _now()["shake"])) if _now().has("shake") else now
+
+
 ## How far off the picture is sharp [m]; 0: everywhere. It is pulled from one thing to the other.
 func focus() -> float:
 	if not _now().has("focus"):
 		return 0.0
 	var f: Array = _now()["focus"]
-	return lerpf(f[0], f[1], smoothstep(0.35, 0.75, _at / _now()["t"]))
+	var when: Array = _now().get("pull", [0.35, 0.75])
+	return lerpf(f[0], f[1], smoothstep(when[0], when[1], _at / _now()["t"]))
 
 
 ## Points the camera so that what it looks at stands in the middle of a window of the screen
@@ -308,8 +485,12 @@ func side() -> float:
 	return _now().get("side", 0.0)
 
 
-## Where the break has got to [s], before 0 the cue is still on its way; -INF: this take
-## shows none.
+## Which stroke of film_shots.gd the take shows.
+func shot() -> String:
+	return _now().get("shot", "break")
+
+
+## Where that has got to [s], before 0 the cue is still on its way; -INF: the balls just lie.
 func break_clock() -> float:
 	if not _now().has("break"):
 		return -INF
@@ -320,22 +501,24 @@ func break_clock() -> float:
 func pull() -> float:
 	if not _now().has("cue"):
 		return INF
-	const BACK := 0.30
-	const SWING := 0.085          # the way forward [s]
-	var left := STRIKE - _at
+	var back: float = _now()["cue"][0]
+	var swing: float = _now()["cue"][1]
+	var left := -break_clock()
 	if left <= 0.0:
-		return -0.16 * (1.0 - exp(left * 26.0))
-	if left < SWING:                        # from rest, and at the ball as fast as it leaves
-		var u := 1.0 - left / SWING
-		return BACK * (1.0 - u * u)
-	var feel := 0.09 * sin(PI * clampf((_at - 0.10) / 0.75, 0.0, 1.0)) ** 2.0         # once to and fro
-	return 0.015 + feel + (BACK - 0.015) * smoothstep(0.95, STRIKE - SWING - 0.12, _at)
+		return -0.53 * back * (1.0 - exp(left * 26.0))
+	if left < swing:                        # from rest, and at the ball as fast as it leaves
+		var u := 1.0 - left / swing
+		return back * (1.0 - u * u)
+	var feel := 0.3 * back * sin(PI * clampf((STRIKE - 0.10 - left) / 0.75, 0.0, 1.0)) ** 2.0         # once to and fro
+	return 0.015 + feel + (back - 0.015) * (1.0 - smoothstep(swing + 0.12, 0.951, left))
 
 
 ## How much of the way is behind it. A film moves a little slower at both ends of a take but
 ## never comes to a stop: a camera that halts at every cut looks as if the picture stuck.
 func _way() -> float:
 	var x := clampf(_at / _now()["t"], 0.0, 1.0)
+	if _now().has("rush"):
+		return x * x * x
 	return x if _loops else lerpf(x, x * x * (3.0 - 2.0 * x), 0.35)
 
 
