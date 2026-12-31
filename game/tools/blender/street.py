@@ -20,7 +20,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hall_kit
-from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, export, look, material, only, paints, scene, unfold
+from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, develop, export, film, look, material, only, paints, scene, shine_back, unfold
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "street"))
 ART = os.path.join(OUT, "art.webp")
@@ -436,13 +436,6 @@ args = sys.argv[sys.argv.index("--") + 1:]
 print("tris", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene.objects if o.type == "MESH"})
 
 
-def develop():
-    """How the picture is developed; film.res does the same in the game."""
-    scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Medium High Contrast"
-    scene.view_settings.exposure = 0.8
-
-
 def shiny():
     """The real thing, with what each surface mirrors, to compare the game with."""
     for name, m in MAT.items():
@@ -473,62 +466,13 @@ def shiny():
             nt.links.new(k.outputs[0], p.inputs["Roughness"])
 
 
-def film(folder):
-    """lut.png: a cube of light, log2 from -12 to 5, developed. seen.npy: the hall from its
-    middle, six faces of light as in hall_mirrors.gd, without the table and its lamps."""
-    n = 48
-    axis = 2.0 ** (np.arange(n) / (n - 1) * 17 - 12) - 2.0 ** -12
-    px = np.ones((n * n, n, 4), np.float32)
-    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
-    px[..., :3] = np.stack([r, g, b], -1).reshape(n * n, n, 3)
-    im = bpy.data.images.new("lut", n, n * n, float_buffer=True)
-    im.colorspace_settings.name = "Linear Rec.709"
-    im.pixels.foreach_set(px.ravel())
-    develop()
-    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "PNG", "16"
-    im.save_render(os.path.join(folder, "lut.png"), scene=scene)
-    for ob in (RIG, BULBS, TABLE, *TABLE.children):
-        ob.visible_camera = False
-    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
-    scene.render.resolution_x = scene.render.resolution_y = 256
-    scene.cycles.samples, scene.cycles.use_denoising = 400, True
-    cd = bpy.data.cameras.new("seen")
-    cd.angle, cd.clip_start = math.pi / 2, 0.02
-    cam = bpy.data.objects.new("seen", cd)
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    faces = []
-    for to, up in (((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 0, 1), (0, 1, 0)), ((0, 0, -1), (0, -1, 0)), ((0, -1, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, 1))):
-        to, up = V(to), V(up)
-        cam.matrix_world = Matrix.Translation((0, 0, 1.30)) @ Matrix((to.cross(up), up, -to)).transposed().to_4x4()
-        scene.render.filepath = os.path.join(folder, "face.exr")
-        bpy.ops.render.render(write_still=True)
-        f = bpy.data.images.load(scene.render.filepath, check_existing=False)
-        px = np.empty(256 * 256 * 4, np.float32)
-        f.pixels.foreach_get(px)
-        faces.append(px.reshape(256, 256, 4)[::-1, ::-1, :3])
-        bpy.data.images.remove(f)
-    np.save(os.path.join(folder, "seen.npy"), np.stack(faces))
-
-
 if args[0] == "film":
-    film(os.path.abspath(args[1]))
+    film(os.path.abspath(args[1]), (RIG, BULBS, TABLE, *TABLE.children))
 if args[0] == "look":
     develop()
     shiny()
     for w in args[2:] or ["wide"]:
         look(os.path.abspath(args[1]).replace(".png", "_%s.png" % w), *CAMERAS[w])
-
-
-def shine_back(ob):
-    """How rough each corner is goes along in the alpha of its light: 1 for dull."""
-    me = ob.data
-    col = me.color_attributes["Light"].data
-    for p in me.polygons:
-        r = ROUGH.get(me.materials[p.material_index].name, 1.0)
-        for i in p.loop_indices:
-            c = col[i].color
-            col[i].color = (c[0], c[1], c[2], r)
 
 
 if args[0] == "bake":
@@ -542,7 +486,7 @@ if args[0] == "bake":
             bake_picture(ob, size, int(samples * k), OUT)
     for ob in (FURNITURE, RIG, RODS, *SPIN, SIGNS, WIRES, BIKES):
         bake_corners(ob, int(600 * k), paints(), GLOW, SHINE)
-        shine_back(ob)
+        shine_back(ob, ROUGH)
     for o in [*TABLE.children, TABLE]:
         bpy.data.objects.remove(o)
     export(os.path.join(OUT, "street.glb"))

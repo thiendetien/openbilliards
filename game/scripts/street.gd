@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 
 ## A picture of the light, or without one: what has its light at its corners.
 func _shown(picture: String, outside := false) -> ShaderMaterial:
-	var m := _film("res://shaders/film_hall.gdshader")
+	var m := film(DIR, "res://shaders/film_hall.gdshader")
 	m.set_shader_parameter("outside", outside)
 	if picture == "":
 		m.set_shader_parameter("per_vertex", true)
@@ -94,46 +94,8 @@ func _shown(picture: String, outside := false) -> ShaderMaterial:
 	return m
 
 
-static var _film_cube: ImageTexture3D
-static var _around: Cubemap
-
-static func _squares(file: String) -> Array[Image]:
-	var strip: Image = load(DIR + file)
-	var n := strip.get_width()
-	var out: Array[Image] = []
-	for i in strip.get_height() / n:
-		out.append(strip.get_region(Rect2i(0, i * n, n, n)))
-	return out
-
-
-static func _lut() -> ImageTexture3D:
-	if _film_cube == null:
-		var slices := _squares("film.res")
-		_film_cube = ImageTexture3D.new()
-		_film_cube.create(slices[0].get_format(), slices[0].get_width(), slices[0].get_width(), slices.size(), false, slices)
-	return _film_cube
-
-
-static func _seen() -> Cubemap:
-	if _around == null:
-		var faces := _squares("seen.res")
-		for f in faces:
-			f.generate_mipmaps()
-		_around = Cubemap.new()
-		_around.create_from_images(faces)
-	return _around
-
-
-func _film(shader: String) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(shader)
-	m.set_shader_parameter("film", _lut())
-	m.set_shader_parameter("seen", _seen())
-	return m
-
-
 func _wet(picture: String, road: bool) -> ShaderMaterial:
-	var m := _film("res://shaders/street_wet.gdshader")
+	var m := film(DIR, "res://shaders/street_wet.gdshader")
 	m.set_shader_parameter("light", load(DIR + picture + ".webp"))
 	m.set_shader_parameter("bright", BRIGHT[picture])
 	m.set_shader_parameter("road", road)

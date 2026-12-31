@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# film.py — lut.png and seen.npy of `street.py -- film <dir>` as half floats for film.gd:
+# film.py — lut.png and seen.npy of `street.py -- film <dir>` (or hanoi.py) as half floats for film.gd:
 #   python tools/blender/film.py <dir>
 import os
 import sys

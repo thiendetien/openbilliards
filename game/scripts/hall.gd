@@ -26,3 +26,35 @@ func wear(set_scene: Node3D, dress: Dictionary, over: Dictionary) -> void:
 func seen_from(height: float) -> void:
 	for mi: MeshInstance3D in _over:
 		mi.visible = height < _over[mi]
+
+
+static var _develop: ImageTexture3D
+static var _around := {}       # folder of a hall: what it looks like from its middle
+
+static func _squares(file: String) -> Array[Image]:
+	var strip: Image = load(file)
+	var n := strip.get_width()
+	var out: Array[Image] = []
+	for i in strip.get_height() / n:
+		out.append(strip.get_region(Rect2i(0, i * n, n, n)))
+	return out
+
+
+## A material that shows the light Blender worked out as Blender does (film.gdshaderinc);
+## what shines mirrors the hall in `dir`. Both pictures come from tools/film.gd.
+static func film(dir: String, shader: String) -> ShaderMaterial:
+	if _develop == null:
+		var slices := _squares("res://assets/street/film.res")
+		_develop = ImageTexture3D.new()
+		_develop.create(slices[0].get_format(), slices[0].get_width(), slices[0].get_width(), slices.size(), false, slices)
+	if not _around.has(dir):
+		var faces := _squares(dir + "seen.res")
+		for f in faces:
+			f.generate_mipmaps()
+		_around[dir] = Cubemap.new()
+		_around[dir].create_from_images(faces)
+	var m := ShaderMaterial.new()
+	m.shader = load(shader)
+	m.set_shader_parameter("film", _develop)
+	m.set_shader_parameter("seen", _around[dir])
+	return m

@@ -11,14 +11,15 @@ from PIL import Image
 HALL = sys.argv[2] if len(sys.argv) > 2 else "studio"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", HALL)
 # dark pictures are stored brighter, for the sake of their detail; studio.gd and the others take it back
-if HALL == "street":        # all the light there is, for film_hall.gdshader to develop: sqrt(light / the brightest), as BRIGHT in street.gd
-    for name, bright in (("floor", 0.30), ("room", 0.70), ("road", 0.12)):
+FILM = {"street": {"floor": 0.30, "room": 0.70, "road": 0.12}, "hanoi": {"floor": 0.13, "stands": 0.065}}
+if HALL in FILM:            # all the light there is, for film_hall.gdshader to develop: sqrt(light / the brightest), as BRIGHT in street.gd and the others
+    for name, bright in FILM[HALL].items():
         if os.path.exists(os.path.join(sys.argv[1], name + ".npy")):
             c = np.sqrt(np.clip(np.load(os.path.join(sys.argv[1], name + ".npy")).astype(np.float32) / bright, 0, 1)) * 255
             c += np.random.default_rng(1).uniform(0, 1, c.shape[:2])[..., None]
             Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".webp"), quality=95, method=6)
     sys.exit()
-for name, lift in (("floor", {"hanoi": 1.7, "emerald": 3.0}.get(HALL, 6.0)), ("stands", 3.5), ("curtains", 1.6)):
+for name, lift in (("floor", {"emerald": 3.0}.get(HALL, 6.0)), ("stands", 3.5), ("curtains", 1.6)):
     if not os.path.exists(os.path.join(sys.argv[1], name + ".npy")):
         continue
     c = np.clip(np.load(os.path.join(sys.argv[1], name + ".npy")).astype(np.float32) * lift, 0, 1)

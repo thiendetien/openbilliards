@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 from hall_kit import MAT, Build, material, only, scene
 
 DIR, MODEL, *LAMPS = sys.argv[sys.argv.index("--") + 1:]
-LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades
+LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades | banks
 BAKE = MODEL if LAMPS == "panels" else "%s_%s" % (MODEL, LAMPS)
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "table"))
 K = float(os.environ.get("BAKE_K", "1"))
@@ -51,6 +51,13 @@ def surroundings():
                 x, y = s * 0.545, -1.065 + i * 0.71
                 b.face([(x - 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y + 0.345, LAMP - 0.004), (x + 0.275, y - 0.345, LAMP - 0.004), (x - 0.275, y - 0.345, LAMP - 0.004)], "panel")
         b.face([(s * 5.0, -5.8 * s, -BED), (s * 5.0, 5.8 * s, -BED), (s * 5.0, 5.8 * s, 0.25), (s * 5.0, -5.8 * s, 0.25)], "wall")
+    if LAMPS == "banks":           # two long ones high up, turned to the table, as in hanoi.py
+        for s in (-1, 1):
+            li = bpy.data.lights.new("bank", "AREA")
+            li.shape, li.size, li.size_y, li.energy, li.spread = "RECTANGLE", 0.85, 5.0, 26, math.radians(78)
+            ob = bpy.data.objects.new("bank", li)
+            ob.location, ob.rotation_euler = (s * 1.2, 0, 3.80 - BED), (0, s * 0.22, 0)
+            bpy.context.scene.collection.objects.link(ob)
     if LAMPS == "shades":          # two round ones, the bulb just under each, as in street.py
         for y in (-0.62, 0.62):
             z = 1.08

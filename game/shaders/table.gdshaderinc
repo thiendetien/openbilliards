@@ -26,6 +26,7 @@ uniform vec2 bed_half = vec2(0.683, 1.318);       // to the back of the cushions
 uniform float lamp_y = 1.05;
 uniform bool shades = false;              // two round lamps instead of the two rows of panels
 uniform vec3 stain = vec3(1.0);           // what the black wood is stained with
+uniform vec3 edge = vec3(0.040, 0.046, 0.058);       // the light of the hall on the cut edges of the legs
 
 varying vec3 at;
 varying vec3 up_n;
@@ -135,7 +136,7 @@ void fragment() {
 	vec3 col = base * lit * shade;
 #endif
 	if (what == 5) {                      // the cut edges of the legs catch the spots in the corners of the hall
-		col += vec3(0.040, 0.046, 0.058) * smoothstep(0.82, 1.0, 2.0 * abs(n.x * n.z)) * smoothstep(1.7, -0.2, v.y + abs(n.y));
+		col += edge * smoothstep(0.82, 1.0, 2.0 * abs(n.x * n.z)) * smoothstep(1.7, -0.2, v.y + abs(n.y));
 	}
 
 	if (what == 6) {                      // the sides of the castings belly out a little

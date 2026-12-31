@@ -234,6 +234,8 @@ cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. 
 logo nhà tài trợ hay ảnh cơ thủ có thật. Làm lại, y như Velvet Theatre:
 `ball_skins.py <thư mục>` → `hanoi_scenes.py -- <thư mục>` (Blender) → `hanoi_art.py <thư mục>` → `hanoi.py` (Blender) → `studio_pack.py <thư mục> hanoi`.
 Chữ in trong mọi phòng, và tên phòng, đều bằng tiếng Anh.
+Phòng tối, đèn dồn vào bàn; ánh sáng hiện đúng như Blender (`film_hall.gdshader`, như Rainy Street). Thêm: `hanoi.py -- film <thư mục>` → `film.py <thư mục>` → `film.gd -- <thư mục> hanoi`
+(ra `seen.res`, thứ các vật bóng phản chiếu). Bàn có ánh sáng riêng theo hai dàn đèn: `table_light.py -- <thư mục> arch banks` → `table_light_pack.py <thư mục> arch_banks`.
 
 **Rainy Street** – `scripts/street.gd` + `assets/street/`: quán bida nhỏ trong nhà ống, cửa cuốn mở ra phố đang mưa. Mưa, giọt nước trên
 đường và quạt trần chuyển động bằng shader/code; sửa phòng xong phải chạy lại

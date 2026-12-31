@@ -275,6 +275,51 @@ def look(path, at, to, lens):
     bpy.ops.render.render(write_still=True)
 
 
+def develop():
+    """How the picture is developed; film.res does the same in the game."""
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.exposure = 0.8
+
+
+def film(folder, away):
+    """lut.png: a cube of light, log2 from -12 to 5, developed. seen.npy: the hall from its
+    middle, six faces of light as in hall_mirrors.gd; `away`: the table, and lamps that hang low."""
+    n = 48
+    axis = 2.0 ** (np.arange(n) / (n - 1) * 17 - 12) - 2.0 ** -12
+    px = np.ones((n * n, n, 4), np.float32)
+    b, g, r = np.meshgrid(axis, axis, axis, indexing="ij")
+    px[..., :3] = np.stack([r, g, b], -1).reshape(n * n, n, 3)
+    im = bpy.data.images.new("lut", n, n * n, float_buffer=True)
+    im.colorspace_settings.name = "Linear Rec.709"
+    im.pixels.foreach_set(px.ravel())
+    develop()
+    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "PNG", "16"
+    im.save_render(os.path.join(folder, "lut.png"), scene=scene)
+    for ob in away:
+        ob.visible_camera = False
+    scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
+    scene.render.resolution_x = scene.render.resolution_y = 256
+    scene.cycles.samples, scene.cycles.use_denoising = 400, True
+    cd = bpy.data.cameras.new("seen")
+    cd.angle, cd.clip_start = math.pi / 2, 0.02
+    cam = bpy.data.objects.new("seen", cd)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    faces = []
+    for to, up in (((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 0, 1), (0, 1, 0)), ((0, 0, -1), (0, -1, 0)), ((0, -1, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, 1))):
+        to, up = Vector(to), Vector(up)
+        cam.matrix_world = Matrix.Translation((0, 0, 1.30)) @ Matrix((to.cross(up), up, -to)).transposed().to_4x4()
+        scene.render.filepath = os.path.join(folder, "face.exr")
+        bpy.ops.render.render(write_still=True)
+        f = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        px = np.empty(256 * 256 * 4, np.float32)
+        f.pixels.foreach_get(px)
+        faces.append(px.reshape(256, 256, 4)[::-1, ::-1, :3])
+        bpy.data.images.remove(f)
+    np.save(os.path.join(folder, "seen.npy"), np.stack(faces))
+
+
 # ---- baking ---------------------------------------------------------------------
 def only(ob):
     bpy.ops.object.select_all(action="DESELECT")
@@ -302,9 +347,33 @@ def bake_picture(ob, size, samples, folder):
         m.node_tree.nodes.remove(m.node_tree.nodes.active)
 
 
-def bake_corners(ob, samples, paint, glow, shine):
+def even(me, v, names):
+    """Takes the grain out of the light on large printed sheets: each corner takes the mean of
+    those next to it, a few times over."""
+    ids, near, own = {}, [], {}
+    for p in me.polygons:
+        if me.materials[p.material_index].name not in names:
+            continue
+        side = tuple(round(c * 4) for c in p.normal)
+        mine = []
+        for i in p.loop_indices:
+            key = (tuple(round(c * 500) for c in me.vertices[me.loops[i].vertex_index].co), side)
+            mine.append(own.setdefault(i, ids.setdefault(key, len(ids))))
+        near += [(a, b) for a in mine for b in mine if a != b]
+    if not ids:
+        return
+    loops, node = np.array(list(own)), np.array(list(own.values()))
+    a, b = np.array(near).T
+    mean = lambda to, x: np.stack([np.bincount(to, x[:, c], len(ids)) for c in range(3)], -1) / np.maximum(np.bincount(to, minlength=len(ids)), 1)[:, None]
+    light = mean(node, v[loops, :3])
+    for _ in range(5):
+        light = 0.4 * light + 0.6 * mean(a, light[b])
+    v[loops, :3] = light[node]
+
+
+def bake_corners(ob, samples, paint, glow, shine, smooth=()):
     """Light alone at every corner of every face, then times the paint. `glow`: printed
-    things that also shine a little; `shine`: what simply shines, in this light."""
+    things that also shine a little; `shine`: what simply shines, in this light; `smooth`: see even()."""
     me = ob.data
     col = me.color_attributes.new("Light", "FLOAT_COLOR", "CORNER")
     me.color_attributes.active_color = col
@@ -316,6 +385,7 @@ def bake_corners(ob, samples, paint, glow, shine):
     col = me.color_attributes["Light"]
     col.data.foreach_get("color", v)
     v = v.reshape(-1, 4)
+    even(me, v, smooth)
     uv = me.uv_layers[0].data
     for p in me.polygons:
         name = me.materials[p.material_index].name
@@ -331,6 +401,17 @@ def bake_corners(ob, samples, paint, glow, shine):
     v[:, :3] = np.sqrt(np.clip(v[:, :3] / HALF_RANGE, 0, 1))
     v[:, 3] = 1
     col.data.foreach_set("color", v.ravel())
+
+
+def shine_back(ob, rough):
+    """How rough each corner is goes along in the alpha of its light: 1 for dull."""
+    me = ob.data
+    col = me.color_attributes["Light"].data
+    for p in me.polygons:
+        r = rough.get(me.materials[p.material_index].name, 1.0)
+        for i in p.loop_indices:
+            c = col[i].color
+            col[i].color = (c[0], c[1], c[2], r)
 
 
 def paints(own=None):

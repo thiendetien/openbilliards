@@ -12,8 +12,12 @@ uniform float bright = 1.0;
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool per_vertex = false;          // light at the corners, as sqrt(light / 4), times the printed atlas; alpha: how rough
 uniform float dim = 1.0;                              // what stands behind the table keeps back
+uniform vec3 haze = vec3(0.0);             // of the air, seen through a lot of it
+uniform float soft = 0.0;                 // out of focus: by how many mip levels
 uniform bool outside = false;             // only shown
 uniform float dado = -9.0;                // the walls are glossy paint up to here
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform float grain_scale = 0.0;          // per metre of floor, 0: none
 
 varying vec3 p;
 varying vec3 n;
@@ -27,11 +31,14 @@ void fragment() {
 	vec3 c;
 	float rough = 1.0;
 	if (per_vertex) {
-		c = COLOR.rgb * COLOR.rgb * 4.0 * texture(art, UV).rgb;
+		c = COLOR.rgb * COLOR.rgb * 4.0 * texture(art, UV, soft).rgb;
 		rough = COLOR.a;
 	} else {
 		c = texture(picture, UV).rgb;
 		c *= c * bright;
+		if (grain_scale > 0.0) {
+			c *= 0.80 + 0.40 * texture(grain, p.xz * grain_scale).r;
+		}
 		rough = p.y < dado ? 0.40 : 1.0;
 	}
 	if (!outside && rough < 0.9) {
@@ -43,9 +50,9 @@ void fragment() {
 		// where little light comes, little is there to be mirrored
 		float open = smoothstep(0.0, 0.05, dot(c, vec3(0.4)));
 		c += around(p, reflect(-v, m), 8.0 + log2(a * 0.7 + 0.004)) * f * mix(0.35, 1.0, open);
-		for (float e = -0.62; e < 1.0; e += 1.24) {
+		for (float e = closed ? 9.0 : -0.62; e < 1.0; e += 1.24) {      // the bulbs in their shades
 			c += glint(vec3(0.0, 1.03, e) - p, WARM, 0.06, m, v, rough) * open;
 		}
 	}
-	ALBEDO = develop(c * dim);
+	ALBEDO = develop(c * dim + haze * (1.0 - exp(-max(length(VERTEX) - 1.0, 0.0) * 0.30)));
 }

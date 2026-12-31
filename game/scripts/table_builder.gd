@@ -107,7 +107,7 @@ const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 ## The whole table, `model`, with its light worked out, mirroring `around`.
 ## `light`: which bake, by the lamp over it. `shades`: that is two round ones. `stain`: of the black wood.
-static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE) -> MeshInstance3D:
+static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE, edge := Vector3(0.040, 0.046, 0.058)) -> MeshInstance3D:
 	if _lit.is_empty():
 		for id: String in ["cloth", "lip", "cushions"] + LIT_WHAT.keys():
 			var on_top := id in ["cloth", "lip", "cushions"]
@@ -132,6 +132,7 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 	for id: String in LIT_WHAT:
 		_lit[id].set_shader_parameter("shades", shades)
 		_lit[id].set_shader_parameter("stain", stain)
+		_lit[id].set_shader_parameter("edge", edge)
 		_lit[id].set_shader_parameter("hall", around)
 		_lit[id].set_shader_parameter("hall_half", hall_half)
 	var mi := MeshInstance3D.new()

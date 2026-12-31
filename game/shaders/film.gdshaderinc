@@ -1,13 +1,14 @@
 // Copyright (c) 2026 Bida Sim fork authors.
 //
-// film.gdshaderinc — for the hall on the rainy street: its light is kept as it is, developed
+// film.gdshaderinc — for halls whose light is kept as it is, developed
 // here the way Blender develops a picture, and mirrored by whatever shines (tools/film.gd).
 uniform sampler3D film : filter_linear, repeat_disable;
 uniform samplerCube seen : filter_linear_mipmap;      // from the middle of the room, EYE
 
 const vec3 EYE = vec3(0.0, 0.58, 0.0);
-const vec3 ROOM_LOW = vec3(-3.4, -0.72, -4.9);
-const vec3 ROOM_HIGH = vec3(3.4, 3.08, 4.9);
+uniform vec3 room_low = vec3(-3.4, -0.72, -4.9);
+uniform vec3 room_high = vec3(3.4, 3.08, 4.9);
+uniform bool closed = false;                          // no way out: not the hall on the rainy street
 const float LINTEL = 2.62;                            // the top of the way out to the street
 const float ACROSS = -13.5;
 const float ROAD = -0.86;
@@ -22,10 +23,10 @@ vec3 develop(vec3 light) {
 // Where a ray from p in the room (or on the street) ends.
 vec3 ends(vec3 p, vec3 r) {
 	vec3 d = sign(r) * max(abs(r), vec3(1e-4));
-	vec3 far = (mix(ROOM_LOW, ROOM_HIGH, step(vec3(0.0), r)) - p) / d;
+	vec3 far = (mix(room_low, room_high, step(vec3(0.0), r)) - p) / d;
 	float t = min(far.x, min(far.y, far.z));
-	bool out_there = p.z < ROOM_LOW.z;
-	if (out_there || (t == far.z && r.z < 0.0 && p.y + r.y * t < LINTEL)) {
+	bool out_there = p.z < room_low.z;
+	if (!closed && (out_there || (t == far.z && r.z < 0.0 && p.y + r.y * t < LINTEL))) {
 		t = (ACROSS - p.z) / min(d.z, -1e-4);
 		if (r.z > -1e-3) {
 			t = 12.0;
