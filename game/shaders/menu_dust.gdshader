@@ -24,15 +24,15 @@ void vertex() {
 	float t = TIME * moves + dice(n * 3.1) * 300.0;
 	float fast = mix(0.35, 1.0, near);
 	vec2 way = vec2(dice(n * 1.7), dice(n * 2.3))
-		+ vec2(0.0065 * (dice(n * 5.3) - 0.3), -0.0055 * (0.4 + dice(n * 7.9))) * t * fast
-		+ vec2(sin(t * 0.21 + n), sin(t * 0.17 + n * 2.0)) * 0.016
+		+ vec2(0.0150 * (dice(n * 5.3) - 0.3), -0.0120 * (0.4 + dice(n * 7.9))) * t * fast
+		+ vec2(sin(t * 0.34 + n), sin(t * 0.27 + n * 2.0)) * 0.020
 		+ vec2(pushed * fast, 0.0);
 	vec2 edge = vec2(r) / size;
 	way = fract(way) * (1.0 + 2.0 * edge) - edge;            // gone at one side, back at the other
 	place = way * size + VERTEX * r;
 	VERTEX = place;
-	float flicker = 0.5 + 0.5 * sin(t * (0.35 + 0.4 * dice(n * 9.1)));
-	glow = mix(0.36, 0.050, pow(near, 0.22)) * mix(0.15, 1.0, flicker * flicker);
+	float flicker = 0.5 + 0.5 * sin(t * (0.55 + 0.6 * dice(n * 9.1)));
+	glow = mix(0.40, 0.085, pow(near, 0.22)) * mix(0.15, 1.0, flicker * flicker);
 	soft = mix(0.60, 0.09, near);
 }
 

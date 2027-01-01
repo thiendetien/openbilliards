@@ -461,7 +461,7 @@ trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
 
 **Nền menu động** (`scripts/menu_ground.gd`): cơ, băng và bi nhòe thành mảng lớn trong ánh sáng màu, vẽ bằng `python tools/blender/menu_grounds.py assets/menu` (mỗi trang
-một ảnh, `GameMenu.BEHIND`), trôi và phóng rất chậm, phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 64 hạt, từ li ti tới đĩa to, vẽ hết trên GPU theo thời gian nên đổi trang
+một ảnh, `GameMenu.BEHIND`), trôi, phóng và chảy màu chậm nhưng phải thấy được (nền nhòe mịn thì trôi quá chậm là như đứng im), phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 64 hạt, từ li ti tới đĩa to, vẽ hết trên GPU theo thời gian nên đổi trang
 không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nhẹ. Thẻ là kính (`Slant.GLASS`) để thấy nền. Ảnh trong các ô ở trang chính cũng trôi nhẹ
 (`MenuTile.arrive`). Máy bật "giảm chuyển động" thì tất cả đứng yên. Chỉ có ở menu, lúc đánh không có gì bay.
 

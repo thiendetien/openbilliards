@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
-[node name="Words" type="Node3D" unique_id=2100467454]
+[node name="Words" type="Node3D" unique_id=301536925]
 
-[node name="@Label3D@2" type="Label3D" parent="." unique_id=67255373]
+[node name="@Label3D@2" type="Label3D" parent="." unique_id=36561939]
 
-[node name="@Label3D@3" type="Label3D" parent="." unique_id=270573409]
+[node name="@Label3D@3" type="Label3D" parent="." unique_id=1233605775]
 texture_filter = 5
