@@ -30,6 +30,20 @@ func seen_from(height: float) -> void:
 
 var _house: Array[ShaderMaterial] = []
 
+## The finer pictures the Ultra level has of this hall, or the ones every level has.
+func fine(on: bool) -> void:
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var m := mi.material_override as ShaderMaterial
+		var now: Texture2D = m.get_shader_parameter("picture") if m else null
+		if now == null:
+			continue
+		if not m.has_meta("coarse"):
+			m.set_meta("coarse", now.resource_path)
+		var from: String = m.get_meta("coarse")
+		var better := "%s%s_%s" % [TableBuilder.FINE, from.get_base_dir().get_file(), from.get_file()]
+		m.set_shader_parameter("picture", load(better if on and ResourceLoader.exists(better) else from))
+
+
 ## The lights of the house turned down round the table, 1: as they are.
 func dusk(house: float) -> void:
 	if _house.is_empty():

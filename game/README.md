@@ -270,9 +270,13 @@ nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối.
 Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
 Máy yếu đang để đồ họa Tự động thì bỏ nhòe phông trước, rồi mới hạ mức; mức Thấp không có nhòe.
 
-**Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ nét tới 4K rồi thu lại, nỉ có sợi lông (`tools/fibres.py`),
+**Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ nét tới 4K rồi thu lại, nỉ có sợi lông (`tools/ultra_skins.py`),
 bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nhau, soi cả cây cơ. Mỗi thứ là một shader riêng (`*_ultra.gdshader`,
 chung phần `.gdshaderinc` với bản thường) nên điện thoại không phải nạp. RTX 3060, màn 1440p: khoảng 11 ms một khung hình.
+Thành bàn là gỗ có vân và lỗ thớ, kim loại xước mịn, miệng lỗ bọc da có chỉ khâu (`table_ultra.gdshader`, `liner_ultra.gdshader`).
+Mọi thứ riêng của Ultra nằm trong `assets/ultra/`, không đóng vào bản iOS. Ánh sáng nét gấp đôi mới có cho Nine Ball Club, phòng khác tự dùng bản thường. Làm cho phòng khác:
+`BAKE_FINE=1` rồi chạy `table_light.py -- <thư mục> <bàn> <đèn>` và `<phòng>.py -- bake` (phòng phải có nhánh `BAKE_FINE` như `club.py`),
+`table_light_pack.py <thư mục> <bàn>_<đèn> fine`, `studio_pack.py <thư mục> <phòng> fine`, import với mipmap bật.
 
 Sửa phòng nào thì chụp lại ảnh của phòng đó: `tools/hall_mirrors.gd -- emerald`, rồi `tools/hall_pictures.gd -- emerald`.
 

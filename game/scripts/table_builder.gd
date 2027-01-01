@@ -98,6 +98,8 @@ static var _shell := {}          # what (see table.gdshaderinc): material
 static var _built: Array[Node3D] = []      # the bed and the cushions as build() made them
 static var _lit := {}            # name of a surface in lit_*.res: its material
 static var _lit_on := false
+const FINE := "res://assets/ultra/"     # only for the Ultra level, not in the app for phones
+static var _light := ""          # which bake the table in use has
 static var _look := {}           # of the cloth in this hall (look.gd)
 static var _tint := Color(0.3, 0.3, 0.3)
 
@@ -106,13 +108,27 @@ const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
-## The cloth with its hairs, for the Ultra level.
+## The table as the Ultra level shows it. What has no finer light of its own (assets/ultra/table_*) keeps the other.
 static func set_fine(on: bool) -> void:
-	for id: String in ["cloth", "lip", "cushions"]:
-		if _lit.has(id):
-			_lit[id].shader = load("res://shaders/cloth_ultra.gdshader" if on else "res://shaders/cloth_lit.gdshader")
-			if on:
-				_lit[id].set_shader_parameter("fibres", load("res://assets/table/fibres.webp"))
+	liner_material().shader = load("res://shaders/liner_ultra.gdshader" if on else "res://shaders/liner.gdshader")
+	if on:
+		liner_material().set_shader_parameter("hide", load(FINE + "leather.webp"))
+	for id: String in _lit:
+		var m: ShaderMaterial = _lit[id]
+		var top := not LIT_WHAT.has(id)
+		m.shader = load("res://shaders/%s_%s.gdshader" % ["cloth" if top else "table", "ultra" if on else "lit"])
+		if on:
+			for what: String in ({"fibres": "fibres"} if top else {"timber": "wood", "hide": "leather"}):
+				m.set_shader_parameter(what, load(FINE + {"fibres": "fibres", "timber": "wood", "hide": "leather"}[what] + ".webp"))
+		if on and not top:
+			m.set_shader_parameter("painted", 1.0 if _light.begins_with("wedge") else 0.0)      # Emerald
+		var light := FINE + "table_%s_%s.webp" % [_light, "cloth" if top else "shell"]
+		m.set_shader_parameter("light_map", load(light) if on and ResourceLoader.exists(light) else _coarse(top))
+
+
+## The light every level has. The cloth is the same on all tables.
+static func _coarse(cloth: bool) -> Texture2D:
+	return load("res://assets/table/light_%s_cloth.webp" % _light.replace(_light.get_slice("_", 0), "arch") if cloth else "res://assets/table/light_%s_shell.webp" % _light)
 
 
 static func set_look(how: Dictionary) -> void:
@@ -153,8 +169,9 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 		_lit["cloth"].set_shader_parameter("wear", preload("res://assets/table/wear.png"))
 		_lit["cloth"].set_shader_parameter("worn", WORN)
 		set_cloth_color(_tint)
+	_light = light
 	for id: String in _lit:
-		_lit[id].set_shader_parameter("light_map", load("res://assets/table/light_%s_shell.webp" % light if LIT_WHAT.has(id) else "res://assets/table/light_%s_cloth.webp" % light.replace(model, "arch")))
+		_lit[id].set_shader_parameter("light_map", _coarse(not LIT_WHAT.has(id)))
 		_lit[id].set_shader_parameter("satin" if LIT_WHAT.has(id) else "fill", (1.0 if LIT_WHAT.has(id) else 0.22) if dark else 0.0)
 	for id: String in LIT_WHAT:
 		_lit[id].set_shader_parameter("shades", shades)

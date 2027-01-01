@@ -10,7 +10,7 @@ uniform float pool = 0.0;         // how much the light gathers in the middle of
 uniform float sheen = 0.0;        // how much of the lamp shows in the nap where the eye skims over it
 uniform float uneven = 0.0;       // how much the nap lies this way and that
 #ifdef ULTRA
-uniform sampler2D fibres : filter_linear_mipmap_anisotropic, repeat_enable;      // tools/fibres.py
+uniform sampler2D fibres : filter_linear_mipmap_anisotropic, repeat_enable;      // tools/ultra_skins.py
 #endif
 uniform sampler2D nap : filter_linear_mipmap, repeat_enable;
 uniform float fill = 0.0;         // light from all round the hall, for one whose lamps only reach the bed

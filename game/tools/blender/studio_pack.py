@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # studio_pack.py — turns the raw bakes of studio.py, theatre.py, hanoi.py, emerald.py, club.py or street.py into the pictures the game
-# loads:  python tools/blender/studio_pack.py <folder of the .npy files> [studio|theatre|hanoi|emerald|club|street]
+# loads:  python tools/blender/studio_pack.py <folder of the .npy files> [studio|theatre|hanoi|emerald|club|street] [fine: what BAKE_FINE made, for assets/ultra/]
 import os
 import sys
 
@@ -17,7 +17,7 @@ if HALL in FILM:            # all the light there is, for film_hall.gdshader to 
         if os.path.exists(os.path.join(sys.argv[1], name + ".npy")):
             c = np.sqrt(np.clip(np.load(os.path.join(sys.argv[1], name + ".npy")).astype(np.float32) / bright, 0, 1)) * 255
             c += np.random.default_rng(1).uniform(0, 1, c.shape[:2])[..., None]
-            Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".webp"), quality=95, method=6)
+            Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).save(os.path.join(OUT, "..", "ultra", "%s_%s.webp" % (HALL, name)) if len(sys.argv) > 3 else os.path.join(OUT, name + ".webp"), quality=95, method=6)
     sys.exit()
 for name, lift in (("floor", 6.0), ("stands", 3.5), ("curtains", 1.6)):
     if not os.path.exists(os.path.join(sys.argv[1], name + ".npy")):

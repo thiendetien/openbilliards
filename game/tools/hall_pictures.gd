@@ -71,6 +71,7 @@ func enter(id: String) -> void:
 		model = load(main.TABLES.get(id, main.TABLE_MODEL)).instantiate()
 		top.add_child(model)
 		main._restyle(model)
+	main.hall = hall
 	main._mirror_hall(id)
 	dress("light_grey" if id == "studio" else "tournament_blue")
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cauuvlq75ia1c"
-path="res://.godot/imported/fibres.webp-26c86cc78132482507407ba64e63a6bc.ctex"
+uid="uid://cmolnr57dly1n"
+path="res://.godot/imported/wood.webp-0f2bdeb218a214fa717b05c9a164c97a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/table/fibres.webp"
-dest_files=["res://.godot/imported/fibres.webp-26c86cc78132482507407ba64e63a6bc.ctex"]
+source_file="res://assets/ultra/wood.webp"
+dest_files=["res://.godot/imported/wood.webp-0f2bdeb218a214fa717b05c9a164c97a.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

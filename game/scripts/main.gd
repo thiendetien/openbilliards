@@ -568,6 +568,8 @@ func _mirror_hall(id: String) -> void:
 		var i := _all_balls.find(n)
 		Look.ball(m, i, _all_shadows[i] if i < _all_shadows.size() else null)
 	Look.cloth(id)
+	if hall is Hall:
+		hall.fine(Look.ultra())
 
 
 func _build_balls(tex: Texture2DArray) -> void:

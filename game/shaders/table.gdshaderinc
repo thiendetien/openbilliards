@@ -34,8 +34,43 @@ uniform float satin = 0.0;                // 1: brushed castings and smooth wood
 
 uniform float gloss = 0.0;                // 1: the black wood freshly polished, for the opening film; quieter while somebody aims
 
+#ifdef ULTRA
+#include "leather.gdshaderinc"
+#endif
+
 varying vec3 at;
 varying vec3 up_n;
+
+#ifdef ULTRA
+uniform float painted = 0.0;              // 1: paint over the wood, hardly any grain to be seen
+uniform sampler2D timber : repeat_enable, filter_linear_mipmap_anisotropic;      // tools/ultra_skins.py
+
+// How far the lamp's light is from the place hit at its height, 0 and less: on it.
+float lamp_off(vec2 hit) {
+	if (shades) {
+		hit.y -= hit.y < 0.0 ? -0.62 : 0.62;
+		return length(hit) - 0.17;
+	}
+	if (frame) {
+		vec2 q = abs(hit) - vec2(0.45, 0.89);
+		return abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06) - 0.05;
+	}
+	return max(abs(abs(hit.x) - 0.40) - 0.13, abs(hit.y) - 0.86);
+}
+
+// The dashes of thread round the pocket next to `p`: x how much of it is thread, y how far the needle pulled the leather in.
+vec2 stitches(vec3 p) {
+	vec2 a = abs(p.xz);
+	bool corner = a.y > 0.5;
+	vec2 to = a - (corner ? CORNER : SIDE);
+	float off = length(to) - (corner ? 0.0640 : 0.0665);
+	float along = atan(to.y, to.x) * 0.065 / 0.0062;
+	float dash = abs(fract(along) - 0.5) * 0.0062;
+	vec2 q = vec2(max(dash - 0.0017, 0.0), off);
+	float px = fwidth(off) + 1e-5;
+	return vec2(1.0 - smoothstep(0.00055 - px, 0.00055 + px, length(q)), exp(-off * off / 2.4e-6));
+}
+#endif
 
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -120,6 +155,33 @@ void fragment() {
 		mirror = 0.05;
 		blur = 0.08;
 	}
+#ifdef ULTRA
+	vec3 across = side_rail ? vec3(1.0, 1.0, 0.0) : vec3(0.0, 1.0, 1.0);
+	vec3 along = side_rail ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+	across = normalize(across - n * dot(across, n) + vec3(1e-5));
+	float pits = 0.0;
+	if (what == 5) {
+		vec2 q = p / vec2(0.30, 1.20);
+		vec3 t = mix(texture(timber, q).rgb, vec3(0.42, 0.0, 0.5), 0.88 * painted);
+		float fine = 1.0 - smoothstep(0.0004, 0.0016, fwidth(p.x));      // from afar the pores are too small to be seen
+		pits = t.g;
+		float ax = texture(timber, q + vec2(0.0010, 0.0)).g - texture(timber, q - vec2(0.0010, 0.0)).g;
+		n = normalize(n - across * ax * 0.16 * fine * (1.0 - 0.7 * painted));
+		base = stain * mix(vec3(0.0040, 0.0038, 0.0040), vec3(0.0185, 0.0165, 0.0150), t.r) * (0.70 + 0.60 * t.b) * (1.0 - 0.55 * pits);
+		mirror = 0.045 * (1.0 - 0.7 * pits);
+		blur = 0.035 + 0.05 * pits + 0.02 * t.b;
+	} else if (what == 7) {
+		n = pebbled(n, at, 0.55);
+		vec2 sewn = stitches(at);
+		float top = smoothstep(0.55, 0.85, n.y);
+		base = mix(vec3(0.030, 0.0265, 0.0245) * (0.65 + 0.5 * pebble(at)) * (1.0 - 0.5 * sewn.y * top), vec3(0.34, 0.235, 0.135), sewn.x * top);
+		mirror = mix(0.045, 0.01, sewn.x);
+		blur = 0.16;
+	} else if (what == 8) {
+		float wave = texture(grain, at.xz * 9.0).r * 2.0 + dot(v, across) * 2.2 + dot(v, along) * 1.4;
+		base *= 0.86 + 0.16 * cos(6.283 * (wave + vec3(0.0, 0.33, 0.67)));
+	}
+#endif
 	float shade = cue_light(at);
 	// Hands have been on it: only where it mirrors something does that show.
 	vec2 hands = what == 4 || what == 3 ? vec2(0.0) : texture(touch, p / 0.62).rg * smoothstep(0.5, 0.9, n.y);
@@ -172,6 +234,25 @@ void fragment() {
 		hall_col *= mix(mix(1.35, 2.1, smoothstep(0.1, -0.2, r.y)) * (1.0 - 0.7 * dark * smoothstep(0.15, -0.1, r.y)), 0.75, satin);
 	}
 #endif
+#ifdef ULTRA
+	float sheen = 0.0;
+	if (what == 6) {                      // brushed along the rail: what it mirrors is drawn out across it
+		float line = texture(timber, p * vec2(15.0, 0.45)).b - 0.5;
+		hall_col = vec3(0.0);
+		for (int i = -4; i <= 4; i++) {
+			vec3 m = normalize(n + across * (float(i) * 0.050 + line * 0.10));
+			vec3 q = reflect(-v, m);
+			float much = (5.0 - abs(float(i))) / 25.0;
+			hall_col += hall_seen(at, q, 0.08) * much;
+			if (q.y > 0.05) {
+				float off = lamp_off(at.xz + q.xz * (lamp_y - at.y) / q.y);
+				sheen += much * (1.0 - smoothstep(-0.05, 0.05, off));
+			}
+		}
+		hall_col *= (0.84 + 0.6 * (line + 0.15)) * mix(0.3, 1.0, light.a);
+		col *= 0.80 + 0.6 * (line + 0.15);
+	}
+#endif
 	if (what == 6) {
 		hall_col *= plate;
 	}
@@ -197,6 +278,12 @@ void fragment() {
 		shade *= max(smoothstep(-0.060, -0.045, at.y), smoothstep(0.10, 0.35, light.g));
 #endif
 		float soft = max(fwidth(bar), blur);
+#ifdef ULTRA
+		if (what == 6) {
+			col += sqrt(plate) * sheen * 0.62 * shade;
+			shade = 0.0;
+		}
+#endif
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);
 		// round the lamp's image the grease lights up in a haze, a scratch flashes
