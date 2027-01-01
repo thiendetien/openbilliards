@@ -567,6 +567,7 @@ const WORDS := {
 	"Thuần cơ": "Trusted",
 	"Tri kỷ": "Soulmate",
 	"Chưa thắng ván nào bằng cây này.": "No racks won with this cue yet.",
+	"Thắng %d ván bằng cây này": "Racks won with this cue: %d",
 	"Thắng %d ván": "Racks won: %d",
 	", dài nhất %d bi một lượt": ", longest run %d balls",
 	". Vô địch %s": ". Champion: %s",

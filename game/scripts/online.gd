@@ -18,6 +18,7 @@
 #   open   (to the relay) put my room in a hall, at this table; it answers `table`: which it is
 #   score  (to the relay) how the two stand, for those who look on from the hall
 #   hello  who I am, what I play with; the host also says which game it is
+#   with   I have taken another of my cues
 #   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
 #   shot   the stroke, and the table it starts from if that is not the one of the last state.
 #          `again`: said once more after a break in the line, for whoever has missed it
@@ -30,7 +31,7 @@
 class_name Online
 extends Node
 
-const VERSION := 11            # of these messages: both sides must have the same
+const VERSION := 12            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -60,6 +61,8 @@ var friend := ""
 var open := false              # this room is, or was, for everybody
 var stranger := ""             # there: who the other one is (Lobby.me)
 var friend_cue := CueParts.PLAIN
+var friend_racks := 0          # won with it, by their own word
+var _with := ""                # the cue I have said I play with
 var link := NetLink.new()
 var _hall := "plain"           # where my open room is to be ...
 var _table := 0                # ... and at which table; 0: any
@@ -186,8 +189,9 @@ func _advertise() -> void:
 
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
+	_with = CueParts.chosen()
 	_say({"t": "hello", "again": again, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"cue": CueParts.chosen(), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
+		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
@@ -206,6 +210,7 @@ func _meet(m: Dictionary) -> void:
 				_stop(Lang.t("Bạn đã chặn người trong phòng này"))
 			return
 	friend_cue = _cue(m.get("cue"))
+	friend_racks = clampi(int(_num(m, "racks")), 0, 99999)
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
@@ -276,6 +281,10 @@ func _heard(m: Dictionary) -> void:
 		"bye":
 			if phase == Phase.PLAY:   # (else the room stays open for the next one)
 				_stop(_walked_out(Lang.t("%s đã rời phòng")))
+		"with":
+			friend_cue = _cue(m.get("cue"))
+			if phase == Phase.PLAY:
+				main.cue_changed()
 		"aim":
 			if phase == Phase.PLAY:
 				_left = _num(m, "l")
@@ -676,6 +685,13 @@ func status() -> String:
 
 
 # ---- the friend's cue ------------------------------------------------------------
+## The player may have been to the shop.
+func play_with(id: String) -> void:
+	if id != _with:
+		_with = id
+		_say({"t": "with", "cue": id})
+
+
 ## Not before they have said how they hold it: a guess would lie through the rail.
 func has_cue() -> bool:
 	return _seen and _aim.get("h") != true

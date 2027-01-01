@@ -16,6 +16,7 @@ const RAISED := Color("272d32")     # a button lying on it
 const LINE := Color("3c444a")
 const WELL := Color("0b0e10")       # cut into it: tracks, text fields
 const DIM := Color("b9c0c4")
+const FINE := 7                    # stars from which a cue is shown in gold
 
 const BODY: Font = preload("res://assets/fonts/Barlow-Medium.ttf")
 const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -256,10 +257,14 @@ static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> B
 ## `n` of ten stars in a row, the first with its middle at `at`.
 static func stars(on: CanvasItem, at: Vector2, n: int, r := 7.0) -> void:
 	for i in 10:
-		var p := PackedVector2Array()
-		for k in 10:
-			p.append(at + Vector2(i * r * 2.5, 0) + Vector2.UP.rotated(TAU * k / 10.0) * (r if k % 2 == 0 else r * 0.45))
-		on.draw_colored_polygon(p, GOLD if i < n else Color(IVORY, 0.14))
+		star(on, at + Vector2(i * r * 2.5, 0), r, GOLD if i < n else Color(IVORY, 0.14))
+
+
+static func star(on: CanvasItem, at: Vector2, r: float, color: Color) -> void:
+	var p := PackedVector2Array()
+	for k in 10:
+		p.append(at + Vector2.UP.rotated(TAU * k / 10.0) * (r if k % 2 == 0 else r * 0.45))
+	on.draw_colored_polygon(p, color)
 
 
 ## The one button a screen is about.

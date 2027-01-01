@@ -355,9 +355,9 @@ Phím 1/2/3 lấy cây nào cũng được ở mọi cú, đánh xong thì tự 
 `scripts/cue_stick.gd` là mẫu tạm, dựng bằng code. Thông số lấy từ danh mục của lõi (`break_phenolic`, `jump_phenolic`),
 `cues.rs` quy đổi lực tay. Cơ nhảy qua bi cách 30 cm ở 40°: lực tay từ 3 m/s; quá mạnh dễ bay khỏi bàn.
 
-Cơ dài (cơ đánh, cơ phá) nặng gấp đôi cơ nhảy, chạm xong còn chạy tới nên đè bi lại: nâng quá 20° là độ nảy
-giảm dần, từ 45° chỉ còn 30 % (`HELD` trong `cues.rs`, ước lượng). Nâng 25–35° và đánh mạnh thì vẫn qua được bi
-cách 30–50 cm. Nâng cơ cũng hết chỗ vung tay: từ 15° lực tối đa giảm dần, 45° trở lên còn 4,5 m/s (`ARM` trong `main.gd`).
+Cơ dài (cơ đánh, cơ phá) nặng gấp đôi cơ nhảy, chạm xong còn chạy tới nên đè bi lại: nâng quá 4° là độ nảy
+bớt dần, từ 9° còn 56 %, từ 30° bớt tiếp, từ 45° còn 30 % (`HELD` trong `cues.rs`, ước lượng). Kéo bi sát băng, cơ nâng 10–20°, đánh mạnh
+thì bi nhún 1–4 cm (trước đây tới 12 cm). Nâng 30° đánh hết lực mới bay cao hơn viên bi (8,5 cm). Nâng cơ cũng hết chỗ vung tay: từ 15° lực tối đa giảm dần, 45° trở lên còn 4,5 m/s (`ARM` trong `main.gd`).
 
 ## Test
 
@@ -421,6 +421,7 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
 - Người lạ gặp nhau ở **sảnh** (`table_hall.gd`, `lobby.gd`): mỗi bàn một hình, nhìn là biết thể thức, ai đang ngồi, tỉ số.
   Sảnh thường chỉ 9 bi, 50 bàn, gần đầy thì mở thêm; Sảnh Câu lạc bộ đủ thể thức, luôn còn bàn. Sảnh Câu lạc bộ đang mở cho
   tất cả. Khi bán gói thì chỉ người mua mở được bàn ở đó, và **máy chủ** phải kiểm tra việc này.
+- Khoe cơ: đầu trận `scripts/versus.gd` hiện tên và cây cơ của hai người, suốt trận bảng điểm ghi tên cơ và số sao dưới tên. Từ 7 sao (`UiKit.FINE`) thì màu vàng.
 - Hai máy phải cùng `Online.VERSION` và cùng phiên bản lõi. Đổi tin nhắn hay cách đánh thì tăng `VERSION`.
 
 Game nối tới `Online.RELAY`, đang chạy trên Cloudflare (đưa bản mới lên: xem `relay/README.md`). Muốn thử với máy chủ trên máy tính

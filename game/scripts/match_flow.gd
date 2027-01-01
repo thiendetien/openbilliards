@@ -56,6 +56,7 @@ var lift := true            # den: a 3, 6 or 9 that went in by luck comes back u
 var done := false           # this rack is over
 var race := 5               # racks to win; den: points
 var names := [Lang.t("Người chơi 1"), Lang.t("Người chơi 2")]
+var cues := ["", ""]      # online: what each plays with (CueParts.CUES), for all to see
 var ai := [0, 0]            # per seat: 0 a person, 1..5 the computer at that level
 var score := [0, 0]
 var breaker := 0            # seat 0 / 1; the break alternates

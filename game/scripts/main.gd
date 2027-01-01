@@ -914,6 +914,18 @@ func _fit_cue() -> void:
 		id = online.friend_cue if online.playing() else CueParts.PLAIN
 	cue.dress(id)
 	CueParts.fit(sim, id)
+	if online.playing() and flow:
+		online.play_with(CueParts.chosen())
+		flow.cues[1 - flow.remote] = CueParts.chosen()
+		ui.board.queue_redraw()
+
+
+## The friend has taken another of theirs.
+func cue_changed() -> void:
+	flow.cues[flow.remote] = online.friend_cue
+	ui.board.queue_redraw()
+	if watching:
+		_fit_cue()
 
 
 func _usual_cue() -> String:
@@ -1036,6 +1048,7 @@ func _fire(speed: float, stroke := "") -> void:
 		push_warning("shot rejected: " + err)
 		_say(Lang.t("Cú đánh bị từ chối: ") + err)
 		return
+	ui.end_meeting()
 	if online.my_turn():
 		online.struck()
 	if marks.allowed():
@@ -2365,6 +2378,9 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	flow.names = names
 	flow.play_as(game)
 	flow.remote = remote
+	flow.cues[remote] = online.friend_cue
+	flow.cues[1 - remote] = CueParts.chosen()
+	ui.meet([[names[1 - remote], CueParts.chosen(), CueLog.of(CueParts.chosen()).get("racks", 0)], [names[remote], online.friend_cue, online.friend_racks]])
 	menu.stranger = {"id": online.stranger, "name": online.friend} if online.stranger != "" else {}
 	state = State.WAIT
 	_capture_mouse()

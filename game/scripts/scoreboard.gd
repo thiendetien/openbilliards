@@ -100,8 +100,11 @@ func _draw_seats(mid: float) -> void:
 		_centred(UiKit.TITLE, c, str(flow.score[s]), 32, UiKit.INK if turn else UiKit.IVORY)
 		var w := mid - 124.0
 		var x := 20.0 if s == 0 else mid + 104.0
-		draw_string(UiKit.HEAD, Vector2(x, 36), flow.names[s], HORIZONTAL_ALIGNMENT_LEFT if s == 0 else HORIZONTAL_ALIGNMENT_RIGHT,
-			w, 26, UiKit.IVORY if turn else UiKit.DIM)
+		var cue: String = flow.cues[s]
+		draw_string(UiKit.HEAD, Vector2(x, 36 if cue == "" else 27), flow.names[s], HORIZONTAL_ALIGNMENT_LEFT if s == 0 else HORIZONTAL_ALIGNMENT_RIGHT,
+			w, 26 if cue == "" else 24, UiKit.IVORY if turn else UiKit.DIM)
+		if cue != "":
+			_draw_cue(x, w, cue, s == 1)
 		for k in flow.fouls_of(s):   # fouls in a row: the third loses the rack
 			draw_circle(Vector2(mid + out * 104.0, H * 0.5 - 8 + k * 16.0), 5.0, UiKit.RED, true, -1, true)
 		if flow.clock >= 0 and not flow.extras.is_empty():   # more time, still to be had in this rack
@@ -109,6 +112,16 @@ func _draw_seats(mid: float) -> void:
 			var at := Vector2(0.0 if s == 0 else W - 112.0, H + 7)
 			draw_style_box(_off, Rect2(at, Vector2(112, 26)))
 			draw_string(UiKit.BODY, at + Vector2(0, 18), Lang.t("Thêm giờ: %d") % left, HORIZONTAL_ALIGNMENT_CENTER, 112, 15, UiKit.GOLD if left > 0 else UiKit.DIM)
+
+
+## What they play with, under the name: a star, how many, and the cue.
+func _draw_cue(x: float, w: float, id: String, right: bool) -> void:
+	var text := "%d  %s" % [CueParts.stars_of(id), CueParts.name_of(id)]
+	var color := UiKit.GOLD if CueParts.stars_of(id) >= UiKit.FINE else UiKit.DIM
+	if right:
+		x += w - 18.0 - UiKit.HEAD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	UiKit.star(self, Vector2(x + 7.0, 40), 7.0, color)
+	draw_string(UiKit.HEAD, Vector2(x + 18.0, 46), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color)
 
 
 func _draw_balls(mid: float) -> void:

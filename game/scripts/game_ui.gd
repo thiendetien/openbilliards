@@ -11,6 +11,7 @@ var _banner_sub: Label
 var _banner_box: PanelContainer
 var _tween: Tween
 var _dialog: Control
+var _meeting: Versus
 
 
 func _init() -> void:
@@ -80,6 +81,7 @@ func announce(text: String, sub := "", bad := false, secs := 2.6) -> void:
 
 
 func hush() -> void:
+	end_meeting()
 	if _tween:
 		_tween.kill()
 	_banner_box.modulate.a = 0.0
@@ -119,6 +121,18 @@ func ask(title: String, text: String, choices: Array, more: Control = null, won 
 
 
 ## Centre `content` in a panel over a dimmed table that takes every click.
+## Two people online sit down: who they are and what they play with. See versus.gd.
+func meet(sides: Array) -> void:
+	end_meeting()
+	_meeting = Versus.new(sides)
+	add_child(_meeting)
+
+
+func end_meeting() -> void:
+	if is_instance_valid(_meeting):
+		_meeting.leave()
+
+
 func overlay(content: Control, dim := 0.45) -> Control:
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, dim)
