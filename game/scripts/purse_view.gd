@@ -72,7 +72,11 @@ class Goal extends Button:
 		var y := size.y * 0.5 + (0.0 if _large else -1.0)
 		var tail := "%d / %d" % [roundi(_goal["have"] * _grown), _goal["goal"]]
 		PurseView.price(self, size.x - side, y, _goal["coins"], font)
-		draw_string(UiKit.SAY, Vector2(side, y), Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, size.x - 2.0 * side - font * 3.4, font, UiKit.IVORY)
+		var room := size.x - 2.0 * side - font * 3.0
+		var px := font
+		while px > 12 and UiKit.SAY.get_string_size(Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+			px -= 1
+		draw_string(UiKit.SAY, Vector2(side, y), Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, room, px, UiKit.IVORY)
 		var low := size.y - (26.0 if _large else 17.0)
 		var wide := 64.0 if _large else 48.0
 		PurseView.bar(self, Rect2(side, low, size.x - 2.0 * side - wide, 5.0), _grown * _goal["have"] / _goal["goal"])

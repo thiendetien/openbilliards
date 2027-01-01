@@ -122,18 +122,14 @@ func home() -> void:
 	low.add_child(shop.arrive(0.25))
 	for t: MenuTile in [net, cup, low.get_child(0), drill, shop]:
 		t.big = 32 if UiKit.phone() else 38
-	var three := UiKit.hbox(8)
-	rows.add_child(three)
-	for g in Goals.open():
-		three.add_child(PurseView.Goal.new(g, goals))
 
 
-## The three goals, each to be changed for another.
+## The three goals, each to be changed for another. Reached from the statistics.
 func goals() -> void:
 	in_match = false
 	var cols := UiKit.hbox(20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page("Mục tiêu", home).add_child(cols)
+	_page("Mục tiêu", statistics).add_child(cols)
 	var v := _column(cols, 1.0)
 	_still(cols, "goals")
 	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.IVORY))
@@ -721,7 +717,12 @@ func _confirmed(v: Container, text: String, act: Callable) -> void:
 
 func statistics() -> void:
 	var v := _inner(_page("Bida Sim", home, "stats"), false, "stats")
-	v.add_child(UiKit.label("Tính các trận đấu với máy.", 19, UiKit.DIM))
+	var first := UiKit.hbox()
+	v.add_child(first)
+	var about := UiKit.label("Tính các trận đấu với máy.", 19, UiKit.DIM)
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	first.add_child(about)
+	first.add_child(UiKit.button("Mục tiêu", goals, 150, 44))
 	var top := UiKit.hbox(0)
 	v.add_child(top)
 	for f in [
