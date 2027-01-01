@@ -22,6 +22,7 @@ static var path := "user://account.cfg"        # scripts that try things point t
 var state := OUT
 var code := ""                     # the number the browser must show too, "" when it finds its own way back
 var photo: Texture2D               # their picture at Google, null for none (yet)
+var refused := ""                  # the name chosen on this device that somebody else has
 var trouble := ""                  # what went wrong last, for the page
 var free := func() -> bool: return true        # may what the player has change now? Not in a match
 var _cfg := ConfigFile.new()
@@ -69,6 +70,31 @@ func lapsed() -> bool:
 ## In, what the account holds has come, and there is no name for others to see in it yet.
 func nameless() -> bool:
 	return state == IN and saved_at() != "" and Nick.mine() == ""
+
+
+## For the relay, which tells others whose name it is; "" for a guest.
+func badge() -> String:
+	return _token() if state == IN else ""
+
+
+## Asks for `who` as the name of this account. `done` is called with "" when it is theirs, else with why not.
+func call_me(who: String, done := Callable()) -> void:
+	_ask_mine("name", {"name": who}, func(status: int, r: Dictionary):
+		var why := ""
+		if status == 200 or (status == 409 and r.get("why") == "has" and Nick.ok(r.get("name"))):
+			GameSettings.write(Nick.KEY, who if status == 200 else r["name"])
+			refused = ""
+		elif status == 409:
+			refused = who
+			why = Lang.t("Tên %s có người dùng rồi, chọn tên khác nhé.") % who
+			if Nick.mine() == who:     # chosen before they signed in
+				GameSettings.write(Nick.KEY, GameSettings.DEFAULTS[Nick.KEY])
+		else:
+			why = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.")
+		if done.is_valid():
+			done.call(why)
+		elif why == "" or refused != "":
+			changed.emit())
 
 
 ## Their name at Google, "" when it has not been told. Shown on this device only.
@@ -279,6 +305,10 @@ func sync(done := Callable(), tries := 3) -> void:
 			_lapse()
 		elif good:
 			Wallet.told(r["coins"], r["bought"])
+			if Nick.ok(r.get("name")):
+				GameSettings.write(Nick.KEY, r["name"])
+			elif Nick.mine() != "":
+				call_me(Nick.mine())
 			if not r.has("save"):
 				_keep("base", mine)
 				_keep("rev", r["rev"])
@@ -342,6 +372,7 @@ func delete() -> void:
 func _leave() -> void:
 	_wipe()
 	state = OUT
+	refused = ""
 	trouble = ""
 	arrived.emit()
 	changed.emit()
@@ -386,7 +417,7 @@ static func gather() -> Dictionary:
 		"runs": _section(Cup._file(), "runs"),
 		"cues": _section(Wallet.file(), "cues"),
 		"goals": _section(Wallet.file(), "goals"),
-		"me": {"name": Nick.mine(), "cue": CueParts.chosen()},
+		"me": {"cue": CueParts.chosen()},
 		"best": best,
 	}
 	return whole(JSON.parse_string(JSON.stringify(out)))
@@ -402,8 +433,6 @@ static func put(all: Dictionary) -> void:
 	Stats._file().save(Stats.path)
 	Cup._file().save(Cup.path)
 	Wallet.save()
-	if Nick.ok(all["me"].get("name")):
-		GameSettings.write(Nick.KEY, all["me"]["name"])
 	CueParts.choose(all["me"]["cue"])
 	for key in _records():
 		GameSettings.write(key, all["best"].get(key, 0))
@@ -433,7 +462,7 @@ static func merge(base: Dictionary, mine: Dictionary, theirs: Dictionary) -> Dic
 		"runs": by.call("runs", func(_k, b, m, t): return _changed(b, m, t)),
 		"cues": by.call("cues", func(_k, b, m, t): return _each(b if b is Dictionary else {}, m if m is Dictionary else {}, t if t is Dictionary else {}, _cue)),
 		"goals": by.call("goals", func(key, b, m, t): return _sum(b, m, t) if key == "done" else _changed(b, m, t)),
-		"me": by.call("me", func(key, b, m, t): return t if key == "name" and Nick.ok(t) else _changed(b, m, t)),
+		"me": by.call("me", func(_k, b, m, t): return _changed(b, m, t)),
 		"best": by.call("best", func(key, b, m, t): return _least(m, t) if key.begins_with("solo/") else _best(b, m, t)),
 	}
 

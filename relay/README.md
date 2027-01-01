@@ -48,6 +48,7 @@ Người ngoài đăng nhập mà Google báo app đang thử nghiệm thì vào
 Đổi sang tên miền riêng thì thêm một redirect URI nữa, ai cũng vẫn vào đúng tài khoản cũ.
 Sửa phần iOS (`web_sign_in.rs`) thì trên Mac phải chạy lại `./game/build-native.sh ios`.
 
+- Tên: mỗi tên một Durable Object (`Nick`) ghi nó thuộc tài khoản nào. `POST /me/name` lấy tên, một tài khoản một tên, không đổi; xóa tài khoản thì trả tên lại. Vào phòng kèm khóa đăng nhập thì máy chủ tự ghi tên thật vào `open` và `hello`, không thì thêm bốn số phía sau.
 - Xu: game báo mỗi ngày kiếm bao nhiêu và mua gì, máy chủ cộng lại theo trần mỗi ngày và giá của chính nó. Sửa giá hay trần thì sửa cả `wallet.gd` và `account.mjs`, `test.mjs` so hai bên.
 - Máy chủ không xem lại trận đấu, nên người sửa game vẫn khai khống được tới kịch trần, và lần đăng nhập đầu khai được cả những ngày trước đó. Đồ bán bằng tiền thật không được dựa vào số xu này.
 - Tiến trình (thống kê, cúp, lý lịch cơ) do game gửi lên, chỉ chủ tài khoản đọc lại được. Hai máy chơi song song thì game gộp lại (`merge` trong `account.gd`).

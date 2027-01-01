@@ -136,7 +136,7 @@ func _enter(path: String) -> void:
 	_key = ""
 	_here = false
 	_apart = 0.0
-	link.dial(relay() + path)
+	link.dial(relay() + path, "", main.menu.account.badge())
 	main.menu.dialling()
 
 
@@ -392,7 +392,7 @@ func _hold_the_line(delta: float) -> void:
 		if _redial <= 0.0:
 			_redial = REDIAL
 			_here = false
-			link.dial("%s/join/%s" % [relay(), _code], _key)
+			link.dial("%s/join/%s" % [relay(), _code], _key, main.menu.account.badge())
 	if _apart > GIVE_UP:
 		if link.state != NetLink.UP:
 			_stop(Lang.t("Mất mạng quá lâu, trận đấu dừng ở đây") if phase == Phase.PLAY else Lang.t("Mất mạng quá lâu"))
@@ -728,7 +728,7 @@ static func _num(m: Dictionary, key: String) -> float:
 
 
 static func _name(v: Variant) -> String:
-	var who := Nick.clean(v) if v is String else ""
+	var who := Nick.told(v) if v is String else ""
 	return who if who != "" else Lang.t("Người chơi")
 
 

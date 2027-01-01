@@ -123,7 +123,7 @@ static func shown(who: String) -> String:
 			if not line.begins_with("#"):
 				_bad.append(line.strip_edges())
 	var plain := ""
-	for c in who.to_lower():
+	for c in who.get_slice("#", 0).to_lower():
 		var i := "013457@$".find(c)
 		c = c if i < 0 else "oieastas"[i]
 		plain += c if c.to_upper() != c else " "       # (a letter, of any alphabet that has two cases)

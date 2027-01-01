@@ -1,5 +1,5 @@
 Chính sách quyền riêng tư
-Cập nhật: 31/12/2026
+Cập nhật: 01/01/2027
 
 Nói ngắn gọn: chơi Bida Sim không cần tài khoản, và game không hỏi email hay số điện thoại của bạn. Bạn có thể đăng nhập bằng Google để giữ tiến trình, khi đó game nhận tên và ảnh Google của bạn. Game chỉ dùng mạng khi bạn đăng nhập hoặc mở phần Đấu qua mạng.
 
@@ -7,13 +7,14 @@ Nói ngắn gọn: chơi Bida Sim không cần tài khoản, và game không h�
 Tên người chơi bạn tự đặt, cài đặt, thống kê trận đấu, kỷ lục bài tập, tiến trình giải đấu, một mã số ngẫu nhiên của máy bạn và danh sách mã số của những người bạn đã chặn. Tất cả nằm trên thiết bị của bạn. Trừ những gì ghi ở mục 2 và mục 3, chúng tôi không nhận được và không xem được những thứ này. Nếu bạn bật sao lưu thiết bị, bản sao lưu của Apple có thể chứa chúng.
 
 2. Khi đấu qua mạng
-Máy của bạn gửi tên bạn đặt, kiểu cơ và các cú đánh qua máy chủ trung chuyển tới máy của người cùng phòng. Máy chủ chỉ chuyển tiếp, không lưu lại nội dung trận đấu. Mã phòng và khóa vào lại phòng được xóa khoảng hai phút sau khi cả hai người rời đi. Máy chủ chạy trên dịch vụ của Cloudflare, bên này xử lý địa chỉ IP để kết nối theo chính sách riêng của họ. Người cùng phòng thấy tên bạn đặt, nên đừng dùng thông tin bạn không muốn cho họ biết. Không mở phần này và không đăng nhập thì game không gửi gì.
+Máy của bạn gửi tên bạn đặt, kiểu cơ và các cú đánh qua máy chủ trung chuyển tới máy của người cùng phòng. Máy chủ chỉ chuyển tiếp, không lưu lại nội dung trận đấu. Mã phòng và khóa vào lại phòng được xóa khoảng hai phút sau khi cả hai người rời đi. Máy chủ chạy trên dịch vụ của Cloudflare, bên này xử lý địa chỉ IP để kết nối theo chính sách riêng của họ. Người cùng phòng thấy tên bạn đặt, nên đừng dùng thông tin bạn không muốn cho họ biết. Nếu bạn đã đăng nhập, máy còn gửi khóa đăng nhập để máy chủ biết tên đó đúng là của bạn. Khóa này không tới người cùng phòng. Chưa đăng nhập thì sau tên bạn có thêm bốn số. Không mở phần này và không đăng nhập thì game không gửi gì.
 Mở trang Đấu qua mạng thì game nối vào sảnh và nhận danh sách các bàn. Khi bạn ngồi vào một bàn trong sảnh, tên bạn đặt, mã số ngẫu nhiên của máy, thể thức, số ván và thời gian mỗi cú hiện ở bàn đó cho ai mở sảnh cũng xem được. Trong lúc đánh, sảnh hiện tên hai người và tỉ số. Bàn trống trở lại khi bạn rời đi, muộn nhất sau khoảng 15 phút nếu mất kết nối. Phòng có mã thì không hiện trong sảnh. Ở bàn trong sảnh, máy bạn gửi mã số ngẫu nhiên cho người cùng bàn để hai bên chặn hoặc báo cáo nhau được. Mã số này không gắn với tên thật hay thiết bị, xóa game là mất.
 Khi bạn báo cáo một người chơi, máy chủ lưu mã số và tên của người đó, lý do, mã số của bạn và thời điểm. Chúng tôi chỉ dùng để xử lý báo cáo và xóa sau khoảng 90 ngày.
 
 3. Khi bạn đăng nhập
 Đăng nhập là tùy bạn và diễn ra trên trang của Google trong trình duyệt. Google đưa một mã số định danh, tên và ảnh đại diện của bạn cho Firebase Authentication, dịch vụ đăng nhập của Google mà chúng tôi dùng. Firebase giữ những thứ đó cùng thời điểm bạn đăng nhập. Máy chủ của chúng tôi chỉ lưu bản băm của mã tài khoản Firebase và một khóa để xóa được tài khoản đó khi bạn yêu cầu. Tên và ảnh đi qua máy chủ của chúng tôi để tới game, tối đa 10 phút, rồi chỉ nằm trên máy bạn. Game dùng chúng để hiện ở góc menu, người chơi khác không thấy. Ảnh được tải thẳng từ máy chủ của Google. Chúng tôi không nhận mật khẩu hay email của bạn. Trang đăng nhập đặt một cookie dùng cho đúng lần đăng nhập đó, tối đa 10 phút.
 Máy chủ lưu những thứ gắn với tài khoản: số xu và số xu kiếm được theo ngày, cơ và nỉ đã mua, tên bạn đặt, cơ đang dùng, thống kê, cúp, mục tiêu, lý lịch cơ, kỷ lục, và lần dùng gần nhất của mỗi máy đã đăng nhập. Chúng tôi dùng chúng để bạn chơi tiếp trên máy khác và để chống gian lận. Dữ liệu nằm trên dịch vụ của Cloudflare, có thể ở ngoài nước bạn. Nhật ký đăng nhập chỉ có một phần mã số tài khoản và được giữ vài ngày.
+Mỗi tên chỉ thuộc về một tài khoản. Xóa tài khoản thì người khác lấy được tên đó.
 Dữ liệu được giữ tới khi bạn xóa tài khoản.
 
 4. Game không làm gì

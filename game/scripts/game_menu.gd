@@ -422,7 +422,10 @@ func naming(then: Callable, back := Callable()) -> void:
 	e.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	e.add_theme_font_size_override("font_size", 32)
 	v.add_child(e)
-	var hint: Label = say.call(Lang.t("Chữ a-z và số 0-9, từ %d tới %d ký tự.") % [Nick.LEAST, Nick.MOST], 19, UiKit.DIM)
+	var hint: Label = say.call(Lang.t("Tên %s có người dùng rồi, chọn tên khác nhé.") % account.refused if account.refused != "" \
+		else Lang.t("Chữ a-z và số 0-9, từ %d tới %d ký tự.") % [Nick.LEAST, Nick.MOST], 19, UiKit.DIM)
+	if account.state != Account.IN:
+		say.call(Lang.t("Chưa đăng nhập thì sau tên có thêm bốn số, kiểu teo99#4821. Đăng nhập thì tên là của riêng bạn."), 19, UiKit.DIM)
 	var sure := [false]
 	var go := UiKit.primary("Lấy tên này", Callable(), 420)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -440,9 +443,24 @@ func naming(then: Callable, back := Callable()) -> void:
 			sure[0] = true
 			go.text = Lang.t("Bấm lần nữa để lấy tên %s") % e.text
 			return
-		GameSettings.write(Nick.KEY, e.text)
-		account.sync()
-		then.call()
+		if account.state != Account.IN:
+			GameSettings.write(Nick.KEY, e.text)
+			then.call()
+			return
+		go.disabled = true
+		e.editable = false
+		hint.text = Lang.t("Đang hỏi máy chủ…")
+		account.call_me(e.text, func(why: String):
+			if not is_instance_valid(e) or e.is_queued_for_deletion():
+				return
+			if why == "":
+				then.call()
+				return
+			sure[0] = false
+			go.text = Lang.t("Lấy tên này")
+			go.disabled = account.refused == e.text
+			e.editable = true
+			hint.text = why)
 	go.pressed.connect(take)
 	e.text_submitted.connect(func(_t): take.call())
 	e.grab_focus.call_deferred()

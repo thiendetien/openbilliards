@@ -18,11 +18,15 @@
 // the next free one. While two play there the table stays, with both names and {"t":"score"} as the host
 // tells it. The halls are one more Durable Object, the Lobby.
 //
+// The name a player gives (in "open" and "hello") is not taken on trust: who is signed in sends their token with
+// /new and /join and is shown with the name that is theirs (account.mjs), anybody else with four digits
+// behind it, "teo99#4821", whatever their game says.
+//
 // The relay itself says: room, no, peer, table. Everything else is the players'.
 
 // /login and /me are the accounts: account.mjs.
-import { accounts } from "./account.mjs";
-export { Account, Login } from "./account.mjs";
+import { accounts, named } from "./account.mjs";
+export { Account, Login, Nick } from "./account.mjs";
 
 const EMPTY_MS = 120_000;     // a room both have left is kept this long
 const LONGEST = 16_384;       // characters in one message
@@ -40,6 +44,9 @@ const digits = () => String(10_000 + (crypto.getRandomValues(new Uint32Array(1))
 const lobby = (env, how, body) => env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/${how}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }));
 const text = (v, most) => (typeof v === "string" ? v.slice(0, most) : "");
 const whole = (v) => (Number.isInteger(v) && v >= 0 && v < 1000 ? v : 0);
+/// What a guest calls themselves, in the letters a name may have.
+const plain = (v) => text(v, 64).normalize("NFD").toLowerCase().replaceAll("đ", "d").replace(/[^a-z0-9]/g, "").slice(0, 16);
+const four = (v) => String([...v].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16_777_619) >>> 0, 2_166_136_261) % 10_000).padStart(4, "0");
 const secret = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 export default {
@@ -56,13 +63,16 @@ export default {
       if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
       return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/hall/${code}`, request));
     }
-    const ask = (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}`, request));
+    const ask = async (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}/${who}`, request));
+    let who = "";                         // (letters and digits only)
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
+      who = await named(request, env);
       return ask(code, "join");
     }
     if (what === "new") {
+      who = await named(request, env);
       for (let i = 0; i < 8; i++) {
         const answer = await ask(digits(), "new");
         if (answer.status !== 409) return answer;   // 409: somebody plays there
@@ -84,7 +94,7 @@ async function report(request, env) {
     r = said.length <= 1000 ? JSON.parse(said) : null;
   } catch {}
   if (!r || typeof r !== "object") return new Response("no\n", { status: 400 });
-  return lobby(env, "report", { who: text(r.who, 32), name: text(r.name, 16), why: text(r.why, 16), by: text(r.by, 32) });
+  return lobby(env, "report", { who: text(r.who, 32), name: text(r.name, 24), why: text(r.why, 16), by: text(r.by, 32) });
 }
 
 export class Room {
@@ -96,28 +106,28 @@ export class Room {
   }
 
   async fetch(request) {
-    const [how, code] = new URL(request.url).pathname.split("/").filter(Boolean);
+    const [how, code, who = ""] = new URL(request.url).pathname.split("/").filter(Boolean);
     const room = (await this.ctx.storage.get("room")) ?? null;
     if (how === "new") {
       if (room) return new Response("taken\n", { status: 409 });
-      return this.seat({ code, keys: [secret(), null] }, 0);
+      return this.seat({ code, keys: [secret(), null] }, 0, who);
     }
     if (!room) return this.refuse(NO_ROOM);
     const key = request.headers.get("X-Bida-Key");
     if (key) {
       const seat = room.keys.indexOf(key);
-      return seat < 0 ? this.refuse(FULL) : this.seat(room, seat);
+      return seat < 0 ? this.refuse(FULL) : this.seat(room, seat, who);
     }
     if (room.keys[1]) return this.refuse(FULL);
     room.keys[1] = secret();
-    return this.seat(room, 1);
+    return this.seat(room, 1, who);
   }
 
-  async seat(room, seat) {
+  async seat(room, seat, who) {
     await this.ctx.storage.put("room", room);
     const [client, server] = Object.values(new WebSocketPair());
     const before = this.at(seat);
-    this.ctx.acceptWebSocket(server, [String(seat)]);
+    this.ctx.acceptWebSocket(server, [String(seat), `who:${who}`, `four:${four(room.keys[seat])}`]);
     for (const old of before) shut(old, 4001, "came back");
     const others = this.at(1 - seat);
     say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true });
@@ -142,24 +152,35 @@ export class Room {
   async webSocketMessage(ws, message) {
     if (typeof message !== "string" || message.length > LONGEST) return shut(ws, 1009, "too long");
     const seat = Number(this.ctx.getTags(ws)[0]);
-    const others = this.at(1 - seat);
-    for (const o of others) o.send(message);
-    // (looked into only when it may be meant for the hall)
-    if (seat === 0 ? /"t":"(open|score)"/.test(message) : /"t":"hello"/.test(message)) await this.listen(seat, message);
+    // (looked into only when there may be a name in it, however that is written, or it is meant for the hall)
+    let m = null;
+    if (/name|\\|"t":"score"/.test(message)) {
+      try {
+        m = JSON.parse(message);
+      } catch {}
+      if (!m || typeof m !== "object") return;
+      if ("name" in m) m.name = this.name(ws, m);
+      message = JSON.stringify(m);
+    }
+    for (const o of this.at(1 - seat)) o.send(message);
+    if (m) await this.listen(seat, m);
+  }
+
+  /// The player's own name, or what a guest calls themselves with four digits behind it.
+  name(ws, m) {
+    const tag = (k) => this.ctx.getTags(ws).find((t) => t.startsWith(k))?.slice(k.length) ?? "";
+    const says = plain(m.name);
+    return tag("who:") || (says && `${says}#${text(m.id, 32) ? four(text(m.id, 32)) : tag("four:")}`);
   }
 
   /// What the players say that the hall shows: where the host sits, the guest's name, the score.
-  async listen(seat, message) {
-    let m;
-    try {
-      m = JSON.parse(message);
-    } catch {}
+  async listen(seat, m) {
     const room = await this.ctx.storage.get("room");
-    if (!m || typeof m !== "object" || !room) return;
+    if (!room) return;
     if (m.t === "open" && seat === 0) {
       room.open = true;
-      room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 16), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
-    } else if (m.t === "hello" && seat === 1 && room.card) Object.assign(room.card, { id2: text(m.id, 32), name2: text(m.name, 16) });
+      room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 24), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
+    } else if (m.t === "hello" && seat === 1 && room.card) Object.assign(room.card, { id2: text(m.id, 32), name2: text(m.name, 24) });
     else if (m.t === "score" && seat === 0 && room.card && Array.isArray(m.s)) room.card.s = [whole(m.s[0]), whole(m.s[1])];
     else return;
     await this.ctx.storage.put("room", room);

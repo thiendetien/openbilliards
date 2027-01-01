@@ -19,6 +19,10 @@ class_name = "Account"
 name = "LOGIN"
 class_name = "Login"
 
+[[durable_objects.bindings]]
+name = "NICK"
+class_name = "Nick"
+
 # (the free plan only has rooms with SQLite storage)
 [[migrations]]
 tag = "v1"
@@ -31,6 +35,10 @@ new_sqlite_classes = ["Lobby"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Account", "Login"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Nick"]
 
 # how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
 [[ratelimits]]

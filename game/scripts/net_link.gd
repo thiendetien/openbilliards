@@ -22,13 +22,17 @@ var _asked := -1               # when the ping still unanswered went out [ms]
 var _trip := 0                 # the last one took this long, there and back [ms]
 
 
-## `key`: to come back to a seat already taken.
-func dial(url: String, key := "") -> void:
+## `key`: to come back to a seat already taken. `badge`: who I am, if I am signed in.
+func dial(url: String, key := "", badge := "") -> void:
 	hang_up()
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = 1 << 17
+	var heads := PackedStringArray()
 	if key != "":
-		_ws.handshake_headers = PackedStringArray(["X-Bida-Key: " + key])
+		heads.append("X-Bida-Key: " + key)
+	if badge != "":
+		heads.append("Authorization: Bearer " + badge)
+	_ws.handshake_headers = heads
 	_quiet = 0.0
 	_next_ping = 0.0
 	_asked = -1

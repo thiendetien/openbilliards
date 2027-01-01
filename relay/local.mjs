@@ -105,10 +105,10 @@ globalThis.Request = class {   // (and drops the header Upgrade)
   }
 };
 
-const { default: worker, Room, Lobby, Account, Login } = await import("./worker.mjs");
+const { default: worker, Room, Lobby, Account, Login, Nick } = await import("./worker.mjs");
 const { PROVIDERS } = await import("./account.mjs");
 if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player there is (BIDA_WHO: another)
-  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async () => ({ who: `trial:${process.env.BIDA_WHO ?? 1}`, name: "Người chơi thử" }) };
+  PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async (_env, _back, code) => ({ who: `trial:${process.env.BIDA_WHO ?? 1}${code === "x" ? "" : code}`, name: "Người chơi thử" }) };
 }
 
 class Ctx {
@@ -162,7 +162,11 @@ function kind(Kind) {
   return {
     idFromName: (name) => name,
     get(name) {
-      if (!all.has(name)) all.set(name, new Kind(new Ctx(() => {}, () => all.get(name)?.alarm?.())));
+      if (!all.has(name)) {
+        const ctx = new Ctx(() => {}, () => all.get(name)?.alarm?.());
+        ctx.id = name;
+        all.set(name, new Kind(ctx, env));
+      }
       return all.get(name);
     },
   };
@@ -174,6 +178,7 @@ const env = {
   FIREBASE_KEY: process.env.FIREBASE_KEY,
   ACCOUNT: kind(Account),
   LOGIN: kind(Login),
+  NICK: kind(Nick),
   LOBBY: { idFromName: (name) => name, get: () => hall },
   ROOM: {
     idFromName: (name) => name,

@@ -1,8 +1,9 @@
 # Copyright (c) 2027 Bida Sim fork authors.
 #
 # nick.gd — the name others see: small letters a to z and digits, nothing else, so that nobody
-# writes nonsense with it. Chosen once (GameMenu.naming) and then it stays; signed in, it
-# belongs to the account.
+# writes nonsense with it. Chosen once (GameMenu.naming) and then it stays. Signed in, it belongs
+# to the account and to nobody else (relay/account.mjs); a guest's is shown to others with four
+# digits behind it, "teo99#4821", which the relay puts there.
 class_name Nick
 extends RefCounted
 
@@ -24,6 +25,13 @@ static func clean(text: String) -> String:
 
 static func ok(who: Variant) -> bool:
 	return who is String and who.length() >= LEAST and clean(who) == who
+
+
+## As the relay tells it: the digits of a guest stay.
+static func told(text: String) -> String:
+	var who := clean(text.get_slice("#", 0))
+	var tail := text.get_slice("#", 1) if text.contains("#") else ""
+	return who + "#" + tail if who != "" and tail.length() == 4 and clean(tail).is_valid_int() else who
 
 
 ## Nothing one would not want to read at a table.

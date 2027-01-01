@@ -69,11 +69,11 @@ const relay = spawn(process.execPath, [here("local.mjs").pathname.replace(/^\/(\
 const call = (path, body, headers = {}) => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body ?? {}), headers, redirect: "manual" });
 try {
   for (let i = 0; i < 50 && !(await fetch(at).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 100));
-  const signIn = async () => {
+  const signIn = async (code = "x") => {       // (another code: another player)
     const l = await (await call("/login/new", { lang: "en" })).json();
     const sent = await call(`/login/${l.id}/trial`, "", { Origin: at });
     const cookie = sent.headers.get("Set-Cookie").split(";")[0];
-    const done = await fetch(sent.headers.get("Location"), { headers: { Cookie: cookie } });
+    const done = await fetch(sent.headers.get("Location").replace("code=x", `code=${code}`), { headers: { Cookie: cookie } });
     return { l, sent, cookie, done, got: await (await call(`/login/${l.id}/take`, {}, { "X-Bida-Key": l.key })).json() };
   };
   const l = await (await call("/login/new", { lang: "en" })).json();
@@ -122,8 +122,8 @@ try {
 
   // ---- the halls
   const wire = at.replace(/^http/, "ws");
-  const open = (path) => new Promise((done, no) => {
-    const ws = new WebSocket(wire + path), heard = [];
+  const open = (path, token) => new Promise((done, no) => {
+    const ws = new WebSocket(wire + path, token ? { headers: { Authorization: `Bearer ${token}` } } : {}), heard = [];
     Object.assign(ws, { heard, tell: (m) => ws.send(JSON.stringify(m)), until: async (is) => {
       for (let i = 0; i < 100; i++) {
         const m = heard.find(is);
@@ -154,11 +154,11 @@ try {
   ok("only 9-ball in the plain hall", got3.hall === "club" && got3.n === 1);
   ok("other versions are elsewhere", (await other.until((m) => m.t === "table")).n === 12 && !eye.heard.some((m) => m.tables.some((t) => t.v === 78)));
   const card = await seen(eye, [12]);
-  ok("who waits there, and the way in", card.name === "Chủ" && /^\d{5}$/.test(card.code) && card.race === 5);
+  ok("who waits there, and the way in", /^chu#\d{4}$/.test(card.name) && /^\d{5}$/.test(card.code) && card.race === 5);
   const guest = await open(`/join/${card.code}`);
   eye.heard.length = 0;
   guest.tell({ t: "hello", id: "g", name: "Khách", game: { x: 1 } });
-  const both = (await eye.until((m) => m.tables?.some((t) => t.name2 === "Khách")))?.tables[0];
+  const both = (await eye.until((m) => m.tables?.some((t) => /^khach#\d{4}$/.test(t.name2))))?.tables[0];
   ok("two sit there, nobody else gets in", both?.n === 12 && both.code === undefined && (await (await open(`/join/${card.code}`)).until((m) => m.t === "no"))?.why === "full");
   eye.heard.length = 0;
   h1.tell({ t: "score", s: [2, 1] });
@@ -185,6 +185,42 @@ try {
   const full = await open("/hall/77"), a1 = await full.until((m) => m.first), a2 = await full.until((m) => m.t === "hall" && !m.first);
   ok("more tables before it is full, told in pieces if need be", a1.size.plain === 100 && new Set([...a1.tables, ...(a2?.tables ?? [])].filter((t) => t.hall === "plain").map((t) => t.n)).size === 46);
   for (const ws of [eye, late, full, h2, h3, other, ...many]) ws.close();
+
+  // ---- names
+  const says = async (r) => [r.status, await r.json()];
+  const ann = (await signIn("ann")).got, bob = (await signIn("bob")).got;
+  await as(ann, "sync", { rev: 0 });
+  const [s1, r1] = await says(await as(ann, "name", { name: "teo99" })), [s2, r2] = await says(await as(bob, "name", { name: "teo99" }));
+  ok("a name is for who asks first", s1 === 200 && r1.name === "teo99" && s2 === 409 && r2.why === "taken");
+  const [s3] = await says(await as(ann, "name", { name: "teo99" })), [s4, r4] = await says(await as(ann, "name", { name: "other" }));
+  ok("asked again it is still theirs; no second one", s3 === 200 && s4 === 409 && r4.why === "has" && r4.name === "teo99");
+  const odds = await Promise.all(["ab", "Teo", "té", "a b c", "x".repeat(17), "", 5, null, "a/b"].map((name) => as(bob, "name", { name })));
+  ok("only a-z and 0-9, 3 to 16", odds.every((r) => r.status === 400) && (await as(bob, "name", { name: "admin" })).status === 409);
+  const race = await Promise.all([as(bob, "name", { name: "nhanh1" }), as(two, "name", { name: "nhanh1" })]);
+  ok("two at once: one gets it", race.map((r) => r.status).sort().join() === "200,409");
+  ok("told with what the account holds", (await (await as(ann, "sync", { rev: 0 })).json()).name === "teo99");
+  const room = await open("/new", ann.token), code = (await room.until((m) => m.t === "room")).code;
+  const liar = await open(`/join/${code}`);
+  room.tell({ t: "hello", id: "", name: "somebody" });
+  ok("signed in: the name that is theirs, whatever the game says", (await liar.until((m) => m.t === "hello"))?.name === "teo99");
+  for (const raw of ['{"t":"hello","name":"teo99"}', '{"t" : "hello", "name" : "Tèo99"}', '{"t":"hell\\u006f","n\\u0061me":"teo99"}'.replaceAll("\\\\", "\\"), '{"name":"x","t":"hello","name":"teo99#0000"}']) {
+    room.heard.length = 0;
+    liar.send(raw);
+    const got = (await room.until((m) => m.t === "hello"))?.name;
+    ok(`a guest cannot pass for them: ${got}`, /^teo99(0000)?#\d{4}$/.test(got));
+  }
+  room.heard.length = 0;
+  liar.send('{"t":"hello","name":');
+  liar.tell({ t: "aim", a: 1.5 });
+  ok("nonsense goes nowhere, the rest as it was", (await room.until((m) => m.t === "aim"))?.a === 1.5 && room.heard.length === 1);
+  for (const bad of ["0".repeat(64) + "." + "0".repeat(64), "x"]) {
+    const g = await open("/new", bad), c = (await g.until((m) => m.t === "room")).code, e = await open(`/join/${c}`);
+    g.tell({ t: "hello", id: "", name: "teo99" });
+    ok("a made-up token is a guest", /^teo99#\d{4}$/.test((await e.until((m) => m.t === "hello"))?.name));
+    g.close(), e.close();
+  }
+  room.close(), liar.close();
+  ok("deleted: the name is free again", (await as(ann, "delete")).status === 200 && (await as((await signIn("cat")).got, "name", { name: "teo99" })).status === 200);
 
   let last = 0;
   for (let i = 0; i < 40; i++) last = (await as(two, "sync")).status;

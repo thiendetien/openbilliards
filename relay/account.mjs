@@ -14,7 +14,9 @@
 // instead, the same as the game shows, with a button to go on (POST /login/<id>/google).
 // With "Authorization: Bearer <account>.<secret>":
 //   POST /me/sync              what was earned, bought and played since; answers with what holds
-//   POST /me/out, /me/delete
+//   POST /me/name              {"name"}: the name others see, once for each account and for one account only
+//                              → {"name"}, or 409 {"why":"taken"}, or 409 {"why":"has","name"}
+//   POST /me/out, /me/delete   (deleted: the name is free again)
 //
 // Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
 // name and picture only pass through to the game that asked, which shows them to nobody else; Firebase
@@ -29,6 +31,8 @@ const SESSIONS = 10;                   // devices to an account
 const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
 const SYNCS = 30;                      // for one account in a minute
+const NAME = /^[a-z0-9]{3,16}$/;       // as in game/scripts/nick.gd
+const OURS = ["admin", "administrator", "bidasim", "bida", "support", "hotro", "system", "hethong", "moderator", "mod", "quantri", "nguoichoi", "player"];
 
 // as in game/scripts/wallet.gd and earnings.gd (test.mjs compares them)
 export const GIFT = 100;
@@ -49,6 +53,8 @@ const no = (status) => answer({ error: status }, status);
 const post = (stub, how, body = {}) => stub.fetch(new Request(`https://do/${how}`, { method: "POST", body: JSON.stringify(body) }));
 const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
+const nick = async (env, name, how, who) => (await post(env.NICK.get(env.NICK.idFromName(name)), how, { who })).json();
+const bearer = (request) => /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "");
 
 /// Where one can sign in. `go`: the page to send them to; `who`: who came back, {who, keep, name, photo}, or null.
 export const PROVIDERS = {
@@ -94,6 +100,18 @@ export function shown(name, photo) {
 async function forget(env, keep) {
   const got = await ask(`https://securetoken.googleapis.com/v1/token?key=${env.FIREBASE_KEY}`, new URLSearchParams({ grant_type: "refresh_token", refresh_token: keep }));
   return Boolean(got?.id_token && (await ask(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${env.FIREBASE_KEY}`, { idToken: got.id_token })));
+}
+
+/// The name that belongs to whoever sent this, "" for a guest.
+export async function named(request, env) {
+  const token = bearer(request);
+  if (!token) return "";
+  try {
+    const got = await post(account(env, token[1]), "who", { key: await hash(token[2]) });
+    return got.status === 200 ? (await got.json()).name : "";
+  } catch {
+    return "";
+  }
 }
 
 // ---- what comes from outside -------------------------------------------------------
@@ -179,9 +197,9 @@ async function take(request, env, id) {
 }
 
 async function me(request, env, how) {
-  const token = /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "");
+  const token = bearer(request);
   if (!token) return no(401);
-  if (!["sync", "out", "delete"].includes(how)) return no(404);
+  if (!["sync", "name", "out", "delete"].includes(how)) return no(404);
   const said = await body(request, SAID);
   if (!said) return no(400);
   const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
@@ -265,8 +283,9 @@ export class Login {
 
 // ---- one account -----------------------------------------------------------------------
 export class Account {
-  constructor(ctx) {
+  constructor(ctx, env) {
     this.ctx = ctx;
+    this.env = env;
     this.kept = ctx.storage;
     this.times = [];
   }
@@ -290,12 +309,14 @@ export class Account {
     }
     const session = sessions.find((s) => s.key === key);
     if (!session) return no(401);
+    if (how === "who") return answer({ name: (await this.kept.get("name")) ?? "" });
     if (how === "out") {
       await this.kept.put("sessions", sessions.filter((s) => s !== session));
       return answer({});
     }
     if (how === "delete") {
       const last = (await this.kept.get("keep")) ?? null;
+      for (const k of ["name", "wants"]) await this.give(await this.kept.get(k));
       await this.kept.deleteAll();
       this.times = [];
       return answer({ keep: last });
@@ -303,6 +324,7 @@ export class Account {
     this.times = this.times.filter((t) => now - t < 60_000);
     if (this.times.length >= SYNCS) return no(429);
     this.times.push(now);
+    if (how === "name") return this.call(said.name);
     if (now - session.seen > 3_600_000) {
       session.seen = now;
       await this.kept.put("sessions", sessions);
@@ -311,11 +333,59 @@ export class Account {
     if (count(purse, said, now)) await this.kept.put("purse", purse);
     const save = (await this.kept.get("save")) ?? { rev: 0, data: {} };
     const mine = said.save && typeof said.save === "object" && !Array.isArray(said.save) ? said.save : null;
-    const holds = { coins: purse.coins, bought: Object.keys(purse.bought) };
+    const holds = { coins: purse.coins, bought: Object.keys(purse.bought), name: (await this.kept.get("name")) ?? "" };
     if (!mine || said.rev !== save.rev) return answer({ ...holds, rev: save.rev, save: save.data });   // another device was here first: the game puts the two together
     if (JSON.stringify(mine).length > SAVED) return no(413);
     await this.kept.put("save", { rev: save.rev + 1, data: mine });
     return answer({ ...holds, rev: save.rev + 1 });
+  }
+
+  /// The player's name from now on, unless they have one or somebody else has this one.
+  async call(name) {
+    if (typeof name !== "string" || !NAME.test(name)) return no(400);
+    const has = await this.kept.get("name");
+    if (has) return has === name ? answer({ name }) : answer({ why: "has", name: has }, 409);
+    const wants = await this.kept.get("wants");            // (broken off half way the last time)
+    if (wants && wants !== name) await this.give(wants);
+    await this.kept.put("wants", name);
+    if (OURS.includes(name) || !(await nick(this.env, name, "take", this.me())).got) {
+      await this.kept.delete("wants");
+      return answer({ why: "taken" }, 409);
+    }
+    await this.kept.put("name", name);
+    await this.kept.delete("wants");
+    return answer({ name });
+  }
+
+  async give(name) {
+    if (name) await nick(this.env, name, "drop", this.me());
+  }
+
+  me() {
+    return String(this.ctx.id);
+  }
+}
+
+// ---- one name ------------------------------------------------------------------------------
+/// Whose it is: whoever asks first.
+export class Nick {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.kept = ctx.storage;
+  }
+
+  fetch(request) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const how = new URL(request.url).pathname.slice(1), { who } = await request.json();
+      const holds = await this.kept.get("who");
+      if (how === "drop") {
+        if (holds === who) await this.kept.deleteAll();
+        return answer({});
+      }
+      if (holds && holds !== who) return answer({ got: false });
+      await this.kept.put("who", who);
+      return answer({ got: true });
+    });
   }
 }
 
