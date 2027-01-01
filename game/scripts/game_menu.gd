@@ -16,7 +16,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 
 const RACES := [3, 5, 7, 9]
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
-const BEHIND := {"cues": "shop", "stats": "stats", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
+const BEHIND := {"home": "play", "cues": "shop", "stats": "stats", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
 	"Chơi online": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
@@ -1089,7 +1089,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	Motion.turn("%s %s" % [tab, _tab if tab == "settings" else ""] if tab != "" else title)
 	scene.emit("table" if live else "home")
 	_back = back_to
-	var ground := MenuGround.new(BEHIND.get(tab, BEHIND.get(title, "versus" if live else "play")))
+	var ground := MenuGround.new(BEHIND.get(tab, BEHIND.get(title, "versus")))
 	ground.theme = UiKit.theme()
 	ground.set_meta("page", "account" if tab == "settings" and _tab == "account" else tab)
 	add_child(ground)
@@ -1129,6 +1129,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 			head.add_child(PurseView.Chip.new())
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))
+	hold.set_meta("foot", tab == "home")
 	_fit_page(hold)
 	_fit_page.call_deferred(hold)
 	if Motion.fresh:
@@ -1154,7 +1155,10 @@ func _fit_page(hold: MarginContainer) -> void:
 		hold.add_theme_constant_override("margin_left", side)
 		hold.add_theme_constant_override("margin_right", side)
 		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.6)) / s))
-		hold.add_theme_constant_override("margin_bottom", int(maxf(maxf(22.0, air.y), UiKit.safe_inset().y) / s))
+		var foot := 0.0        # (the first page ends above the cue ball of the picture behind it)
+		if hold.get_meta("foot", false):
+			foot = room.y * (0.20 if UiKit.touch else 0.225)
+		hold.add_theme_constant_override("margin_bottom", int(maxf(maxf(maxf(22.0, air.y), UiKit.safe_inset().y), foot) / s))
 		var need := hold.get_combined_minimum_size()
 		s = minf(1.0, minf(room.x / need.x, room.y / need.y) * s if i == 1 and s < 1.0 else minf(room.x / need.x, room.y / need.y))
 	if s < 1.0:

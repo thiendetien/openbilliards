@@ -463,8 +463,10 @@ Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi t
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
 
-**Nền menu động** (`scripts/menu_ground.gd`): cơ, băng và bi nhòe thành mảng lớn trong ánh sáng màu, vẽ bằng `python tools/blender/menu_grounds.py assets/menu` (mỗi trang
-một ảnh, `GameMenu.BEHIND`), trôi, phóng và chảy màu chậm nhưng phải thấy được (nền nhòe mịn thì trôi quá chậm là như đứng im), phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 64 hạt, từ li ti tới đĩa to, vẽ hết trên GPU theo thời gian nên đổi trang
+**Nền menu động** (`scripts/menu_ground.gd`): chụp trong Nine Ball Club của chính game, bàn nỉ xám nhạt, đèn xanh bên trái và cam bên phải, bằng
+`tools/blender/menu_grounds.py` (hai bước, ghi ở đầu file; mỗi trang một ảnh, `GameMenu.BEHIND`). Trang chính có **đúng một quả bi cái** nằm rõ nét dưới các ô:
+các ô dừng ở trên nó (`_fit_page`, "foot"), ảnh neo vào đáy và chỉ trôi rất nhẹ (`calm` trong `menu_back.gdshader`) để bi không méo; điện thoại dùng ảnh riêng
+`back_play_wide`. Đừng thêm bi màu ở đó (chủ dự án chê quê). Các trang khác nhòe hết, không có bi, trôi, phóng và chảy màu chậm nhưng phải thấy được (nền nhòe mịn thì trôi quá chậm là như đứng im), phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 64 hạt, từ li ti tới đĩa to, vẽ hết trên GPU theo thời gian nên đổi trang
 không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nhẹ. Thẻ là kính (`Slant.GLASS`) để thấy nền. Ảnh trong các ô ở trang chính cũng trôi nhẹ
 (`MenuTile.arrive`). Máy bật "giảm chuyển động" thì tất cả đứng yên. Chỉ có ở menu, lúc đánh không có gì bay.
 
@@ -472,8 +474,7 @@ không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nh�
 Chỉ cái đang chọn hoặc đang rê chuột mới có khung trắng. Một màu nhấn: vàng bi 9. `scripts/slant.gd`: `Box` là mặt nút và thẻ trong theme (`flat`: thẳng),
 `Shine` là vệt sáng khi rê và chớp khi bấm. Chữ nghiêng là `UiKit.LOUD` (tên trang, tên ô, tự in hoa) và `UiKit.SAY` (nút, dòng phụ).
 
-**Nền phải sáng vừa và nhiều màu**: xanh ngọc ở góc trên trái, xám đá bên phải, cam gỗ ở dưới (`FIELD` trong `menu_grounds.py`), cùng một ánh sáng ở mọi trang. Nhuộm màu
-ảnh nỉ xám thì ra nâu đục, đừng quay lại cách đó. Lề quanh trang rộng (`GameMenu._fit_page`) cho nền lộ ra. Ảnh ô qua `rich()` để sáng đều. Chỉ là nền menu, không dính tới phòng lúc đánh.
+**Nền phải sáng vừa và có màu**, không tối chìm: phần phòng phía sau được nâng sáng ở bước hai của `menu_grounds.py`. Lề quanh trang rộng (`GameMenu._fit_page`) cho nền lộ ra. Ảnh ô qua `rich()` để sáng đều. Chỉ là nền menu, không dính tới phòng lúc đánh.
 
 **Giao diện động** (`scripts/motion.gd`): đổi trang thì từng thứ trượt vào lần lượt (vẽ lại cùng trang thì không), vạch vàng dưới thẻ chạy sang thẻ mới,
 thanh tiến độ chạy từ 0, bấm thì nút lún và nảy lại, vạch vàng ở chân ô chạy hết ô khi rê hay chạm, thỉnh thoảng một vệt sáng lướt qua các ô trang chính,

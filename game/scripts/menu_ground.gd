@@ -1,13 +1,15 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# menu_ground.gd — what is behind a page of the menu: a photograph out of focus that drifts
-# slowly, and dust in the light before it. All of it runs on the GPU from the time alone, so
+# menu_ground.gd — what is behind a page of the menu: a photograph of the club out of
+# focus that drifts slowly, and dust in the light before it. On the first page a cue ball lies
+# sharp below the tiles, so there it hardly moves. All of it runs on the GPU from the time alone, so
 # it goes on where it was when the next page comes; only the picture fades over.
 class_name MenuGround
 extends ColorRect
 
 const PICTURES := {
 	"play": [preload("res://assets/menu/back_play.webp"), Color("e8eee8")],
+	"play_wide": [preload("res://assets/menu/back_play_wide.webp"), Color("e8eee8")],     # for a phone, which is low
 	"versus": [preload("res://assets/menu/back_versus.webp"), Color("e8eee8")],
 	"online": [preload("res://assets/menu/back_online.webp"), Color("e8eee8")],
 	"cups": [preload("res://assets/menu/back_cups.webp"), Color("e8eee8")],
@@ -26,12 +28,16 @@ var _dust := ShaderMaterial.new()
 
 
 func _init(picture: String) -> void:
+	if picture == "play" and UiKit.phone():
+		picture = "play_wide"
 	var before := _last if _last != "" else picture
 	_last = picture
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_wall.shader = preload("res://shaders/menu_back.gdshader")
 	_wall.set_shader_parameter("wall", PICTURES[picture][0])
 	_wall.set_shader_parameter("last", PICTURES[before][0])
+	_wall.set_shader_parameter("calm", float(picture.begins_with("play")))
+	_wall.set_shader_parameter("last_calm", float(before.begins_with("play")))
 	_wall.set_shader_parameter("fresh", 0.0 if before != picture else 1.0)
 	material = _wall
 	_dust.shader = preload("res://shaders/menu_dust.gdshader")
