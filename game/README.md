@@ -279,6 +279,7 @@ Làm lại: `street_art.py` → `street_shops.py` → `street_bar.py` → (xe m�
 nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối. Tên và hình trên màn hình tự đặt, tự vẽ. Gân thảm vẽ bằng code
 (`Emerald._ribs`). Làm lại: `emerald_art.py` → `emerald.py -- bake` (Blender, có `BAKE_TMP`) → `studio_pack.py <thư mục> emerald`.
 Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
+Phông nhòe vẽ riêng ở ít điểm ảnh hơn rồi đặt sau bàn (`scripts/backdrop.gd`), vật liệu mới trên bàn nhớ cho một chỗ trong `Look.FIRST`: thứ nằm trước vẽ trước, không thì GPU tính màu cho cả thứ bị che.
 Máy yếu đang để đồ họa Tự động thì bỏ nhòe phông trước, rồi mới hạ mức; mức Thấp không có nhòe.
 
 **Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ 1800 dòng rồi thu lại (màn 4K thì vẽ đúng 4K), nỉ có sợi lông (`tools/ultra_skins.py`),

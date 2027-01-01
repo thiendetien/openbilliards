@@ -15,7 +15,7 @@ import numpy as np
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 
-LEFT = {"body": 1200, "coffee": 160, "red": 40, "amber": 40, "steel": 800, "iron": 1900}      # triangles in the end, wheels apart
+LEFT = {"body": 9000, "coffee": 900, "red": 300, "amber": 300, "steel": 4500, "iron": 6000}      # triangles in the end, wheels apart
 SMALL = {"steel": 130, "iron": 90}                                     # mm: loose parts under this are left out
 WHEEL = {"cao_su_vo_xe", "silver_mam_banh-xe", "dia_thang", "nissin_normal", "son_titan_thang_dia", "son_den_thang_dia"}      # built anew
 KINDS = {
@@ -137,6 +137,46 @@ def skin():
     bpy.ops.object.modifier_apply(modifier="skin")
 
 
+def stalks(v, f, k):
+    """The mirrors on their rods: those are too thin for skin()."""
+    for side in (-1, 1):
+        glass = (v[:, 2] > 1.13) & (v[:, 1] * side > 0.16)
+        rest = v[(v[:, 2] < 1.08) & (v[:, 2] > 0.95) & (v[:, 1] * side > 0.10)]
+        foot = v[glass][v[glass][:, 2].argmin()]
+        to = rest[np.linalg.norm(rest - foot, axis=1).argmin()]
+        print("mirror", foot.round(3), to.round(3))
+        d = V(foot - to).normalized()
+        a = d.orthogonal().normalized()
+        b = d.cross(a)
+        ring = [np.array(a * math.cos(i * math.tau / 6) + b * math.sin(i * math.tau / 6)) * .006 for i in range(6)]
+        n = len(v)
+        v = np.concatenate([v, [to - np.array(d) * .01 + r for r in ring], [foot + np.array(d) * .02 + r for r in ring]])
+        f = np.concatenate([f, [[n + q for q in t] for i in range(6) for j in [(i + 1) % 6] for t in ((i, j, j + 6), (i, j + 6, i + 6))]])
+        k = np.concatenate([k, [NAMES.index("iron")] * 12]).astype(np.uint8)
+    return v, f, k
+
+
+def linings(v, f, k):
+    """The dark inside of the panels wherever it can be seen: the game draws no backs, and one looked right through."""
+    tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
+    p = v[f]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12
+    ways = []
+    for j in range(90):
+        z = -0.25 + 1.2 * (j + 0.5) / 90
+        r = math.sqrt(1 - z * z)
+        ways.append(V((r * math.cos(j * 2.399963), r * math.sin(j * 2.399963), z)))
+    mid = p.mean(1)
+    spots = np.stack([mid] + [mid + (p[:, e] - mid) * .85 for e in range(3)], 1) - n[:, None] * 4e-4
+    shown = lambda i: any(d.dot(n[i]) < -0.02 and tree.ray_cast(V(c), d)[0] is None for c in spots[i] for d in ways)
+    seen = [i for i in range(len(f)) if shown(i)]
+    q = p[seen] - n[seen][:, None] * .0015                 # a little inside, so that neither shades the other
+    print("lined", len(seen), "of", len(f))
+    at = np.arange(len(seen) * 3).reshape(-1, 3)[:, ::-1] + len(v)
+    return np.concatenate([v, q.reshape(-1, 3)]), np.concatenate([f, at]), np.concatenate([k, [NAMES.index("iron")] * len(seen)]).astype(np.uint8)
+
+
 class Wheel:
     """A tyre, a rim of five spokes and a brake disc, in a few hundred triangles."""
 
@@ -216,6 +256,8 @@ for i, name in enumerate(NAMES):                                       # each ki
     f.append(np.array([p.vertices[:] for p in me.polygons]) + n)
     k += [i] * len(me.polygons)
     n += len(me.vertices)
-v, f, k = np.concatenate(v), np.concatenate(f).astype(np.uint16), np.array(k, np.uint8)
+v, f, k = np.concatenate(v), np.concatenate(f), np.array(k, np.uint8)
+v, f, k = linings(*stalks(v, f, k))
+f = f.astype(np.uint16)
 np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "scooter.npz"), v=v.astype(np.float32), f=f, k=k, names=np.array(NAMES))
 print("scooter", len(v), len(f), v.min(0), v.max(0), np.bincount(k))
