@@ -160,7 +160,8 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	var ultra := level() == "ultra"
 	if ultra and not OS.has_feature("mobile"):      # finer than the screen
 		view.scaling_3d_scale = clampf(ULTRA_LINES / maxf(view.get_visible_rect().size.y if view is SubViewport else float(view.size.y), 1.0), 1.0, 2.0)
-	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra else Viewport.ANISOTROPY_4X
+	# (16 cost a tablet a tenth of the picture, and nobody could tell)
+	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra and not mobile() else Viewport.ANISOTROPY_4X
 	# The blur behind the table was more than half the work of a picture. A circle of few samples, shaken,
 	# cannot be told from one of many here, and costs half of it; the hexagon costs the most.
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, true)

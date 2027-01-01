@@ -138,6 +138,7 @@ func _turn(pieces: Array, from := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
+	m.render_priority = Look.FIRST["cue"]
 	m.set_shader_parameter("grain", grain())
 	m.set_shader_parameter("cloth_tint", _tint)
 	mi.material_override = m

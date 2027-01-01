@@ -13,7 +13,14 @@ const UNDER := 0.60                # the wide dark round the foot of a ball
 const BOUNCE := 1.9                # how much of its colour the cloth throws up at a ball
 const WHITER := Vector3(0.99, 1.04, 1.22)      # the cue ball: new, not old ivory
 const BLUR := 0.11
+const BACKDROP := 1.4              # × that looks the same on the coarser picture of backdrop.gd
 const BEHIND := 0.25               # the blur sets in this far behind the table [m]
+const FADES := 1.6                 # and is whole after that much more
+
+# In which order the opaque pieces are drawn: what lies in front first, so that nothing is worked out
+# only to be covered. (The engine sorts by material: the wood under the cloth came before the cloth,
+# and took as long as all that is seen.) The hall has 0.
+const FIRST := {"ball": -6, "cue": -5, "cloth": -4, "table": -3}
 
 
 ## The level for graphics cards. Its shaders are only loaded where it is on.
@@ -73,16 +80,19 @@ static func focus(cam: Camera3D, half: Vector2) -> void:
 	if GameSettings.level() == "low" or not GameSettings.read("video/blur"):
 		cam.attributes = null
 		return
-	var a := cam.attributes as CameraAttributesPractical
-	if a == null or a.dof_blur_near_enabled:       # (the film has its own)
-		a = CameraAttributesPractical.new()
-		a.dof_blur_far_enabled = true
-		a.dof_blur_far_transition = 1.6
-		a.dof_blur_amount = BLUR
-		cam.attributes = a
-	a.dof_blur_amount = BLUR * (cam.get_viewport().scaling_3d_scale if ultra() else 1.0)      # (it counts in pixels)
 	var far := 0.0
 	for x in [-half.x, half.x]:
 		for z in [-half.y, half.y]:
 			far = maxf(far, (Vector3(x, 0, z) - cam.global_position).dot(-cam.global_basis.z))
+	if Backdrop.ask(cam, far + BEHIND, FADES, BLUR * BACKDROP):
+		cam.attributes = null
+		return
+	var a := cam.attributes as CameraAttributesPractical
+	if a == null or a.dof_blur_near_enabled:       # (the film has its own)
+		a = CameraAttributesPractical.new()
+		a.dof_blur_far_enabled = true
+		a.dof_blur_far_transition = FADES
+		a.dof_blur_amount = BLUR
+		cam.attributes = a
+	a.dof_blur_amount = BLUR * (cam.get_viewport().scaling_3d_scale if ultra() else 1.0)      # (it counts in pixels)
 	a.dof_blur_far_distance = far + BEHIND

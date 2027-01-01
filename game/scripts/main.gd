@@ -504,6 +504,7 @@ func _build_env() -> void:
 	lamp = ArenaLamp.new()
 	kroot.add_child(lamp)
 
+	add_child(Backdrop.new())
 	_set_hall()
 	intro.over.connect(func():
 		sim.take_cue(cue_id)   # the film may have borrowed the break cue
@@ -576,6 +577,7 @@ func _mirror_hall(id: String) -> void:
 			"paints": (_all_balls[0].material_override as ShaderMaterial).get_shader_parameter("paints") if _all_balls else null})
 	if hall is Hall:
 		hall.fine(Look.bright())
+	Backdrop.take(hall, env)
 
 
 func _build_balls(tex: Texture2DArray) -> void:
@@ -589,6 +591,7 @@ func _build_balls(tex: Texture2DArray) -> void:
 		n.mesh = mesh
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/ball.gdshader")
+		m.render_priority = Look.FIRST["ball"]
 		m.set_shader_parameter("paints", tex)
 		m.set_shader_parameter("layer", id)
 		m.set_shader_parameter("lamp_y", kroot.to_global(lamp.position).y)
@@ -2250,6 +2253,8 @@ func _film_frame() -> void:
 		a.dof_blur_near_transition = sharp * 0.4
 	else:
 		cam.attributes = null
+	if intro.warming() and intro.warmed() >= 0.99:  # and once as it will be drawn in the game
+		Look.focus(cam, table_half)
 	if _shots == null or not intro.playing():       # nothing is played in the others
 		_apply_samples(sim.rest_samples())
 		cue.visible = false

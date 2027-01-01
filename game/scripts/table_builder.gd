@@ -82,6 +82,7 @@ static func _twill() -> ImageTexture:
 static func liner_material() -> ShaderMaterial:
 	if _liner == null:
 		_liner = ShaderMaterial.new()
+		_liner.render_priority = Look.FIRST["table"]
 		_liner.shader = preload("res://shaders/liner.gdshader")
 	return _liner
 
@@ -168,6 +169,7 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 				m.set_shader_parameter("what", LIT_WHAT[id])
 				m.set_shader_parameter("grain", CueStick.grain())
 				m.set_shader_parameter("touch", preload("res://assets/table/touch.png"))
+			m.render_priority = Look.FIRST["cloth" if on_top else "table"]
 			_lit[id] = m
 		_lit["cloth"].set_shader_parameter("chalked", half)
 		_lit["cloth"].set_shader_parameter("wear", preload("res://assets/table/wear.png"))
@@ -209,6 +211,7 @@ static func shell(what: int) -> ShaderMaterial:
 		m.set_shader_parameter("what", what)
 		m.set_shader_parameter("grain", CueStick.grain())
 		m.set_shader_parameter("touch", preload("res://assets/table/touch.png"))
+		m.render_priority = Look.FIRST["table"]
 		_shell[what] = m
 	return _shell[what]
 
