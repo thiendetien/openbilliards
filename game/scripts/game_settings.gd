@@ -137,8 +137,10 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	if ultra:      # twice as fine as the screen, up to 4K
 		view.scaling_3d_scale = clampf(ULTRA_LINES / maxf(view.get_visible_rect().size.y if view is SubViewport else float(view.size.y), 1.0), 1.0, 2.0)
 	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra else Viewport.ANISOTROPY_4X
-	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_HIGH if ultra else RenderingServer.DOF_BLUR_QUALITY_MEDIUM, ultra)
-	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE if ultra else RenderingServer.DOF_BOKEH_HEXAGON)
+	# The blur behind the table was more than half the work of a picture. A circle of few samples, shaken,
+	# cannot be told from one of many here, and costs half of it; the hexagon costs the most.
+	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, true)
+	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE)
 	env.glow_enabled = n > 0
 	BallTextures.shadow().set_shader_parameter("cast", 0.80 if n > 0 else 0.0)
 
