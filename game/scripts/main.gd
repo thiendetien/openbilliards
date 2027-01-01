@@ -2168,10 +2168,12 @@ func _play(cfg: Dictionary) -> void:
 
 const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "club": 4.8, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
-# Drawn live, the opening is always filmed in this hall, on this cloth. The menu hides the table, so the
+# Drawn live, the opening is always the same: in this hall, on this cloth, with the plain cue, the balls
+# turned the same way (as in tools/film_opening.gd). The menu hides the table, so the
 # hall of the player, if it is another, is loaded only when it is to be seen: never two for one start.
 const FILM_HALL := "studio"
 const FILM_CLOTH := "light_grey"
+const FILM_LIE := 2
 var _film_hall := ""           # that, as long as it stands there for the film
 var _shots: FilmShots          # of the opening film, while it runs; of a finished one only their sounds
 var _heard := ""               # the one of them whose sounds are on
@@ -2181,13 +2183,14 @@ func _films() -> bool:
 	return GameSettings.read("video/intro") and not _tested and not args.has("screenshot")
 
 
-## The film is over: from now on the hall and the cloth are the player's own.
+## The film is over: from now on the hall, the cloth and the cue are the player's own.
 func _strike_set() -> void:
 	if _film_hall == "":
 		return
 	_film_hall = ""
 	cloth_index = ClothPicker.load_choice()
 	TableBuilder.set_cloth_color(ClothPicker.COLORS[cloth_index][2])
+	_fit_cue()
 
 
 ## The game opens with a film; then the menu.
@@ -2200,6 +2203,11 @@ func _open() -> void:
 	help_label.visible = false
 	_fresh_rack(FilmShots.RACK)
 	_shots = FilmShots.new(TABLE_ID)
+	if _film_hall != "":
+		seed(FILM_LIE)
+		_reset_orientation()
+		randomize()
+		cue.dress(CueParts.PLAIN)
 	_heard = ""
 	if not Intro.finished():
 		ball_base[ball_ids.find(9)] = FilmShots.nine_up(kroot.quaternion)

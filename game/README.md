@@ -242,7 +242,7 @@ mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay b�
 Xóa phông tắt ở mức đồ họa Thấp (trừ phim mở game).
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
-Trên PC phim mở đầu **dựng thẳng** theo mức đồ họa của máy, luôn ở The Studio với nỉ xám nhạt (`FILM_HALL`, `FILM_CLOTH` trong `main.gd`), nét hơn mọi bản phim.
+Trên PC phim mở đầu **dựng thẳng** theo mức đồ họa của máy, luôn đúng một cảnh: The Studio, nỉ xám nhạt, cơ thường, số trên bi quay một kiểu (`FILM_*` trong `main.gd`), nét hơn mọi bản phim.
 Trên điện thoại và iPad thì **phát phim quay sẵn** ở mức Ultra (`assets/film/`, 1080p, bốn dải ngang, mỗi dải một luồng giải mã), 3D tắt hẳn. Đổi cảnh, bàn, cú đánh hay The Studio thì quay lại:
 `GODOT=… FFMPEG=… sh tools/film_opening.sh <thư mục>` (chạy chậm hơn phim nhiều lần). Nhạc, tiếng bi, tên game và viền đen vẫn thêm lúc phát.
 Khi làm bản xuất cho PC: bỏ `assets/film/*` ra (31 MB, PC không dùng).
