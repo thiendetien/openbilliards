@@ -192,6 +192,10 @@ void fragment() {
 			float fine = max(fwidth(hit.y), 0.012);
 			panes = 1.0 - 0.6 * max(smoothstep(-fine, fine, 0.02 - (0.215 - abs(fract(hit.y / 0.43) - 0.5) * 0.43)), 1.0 - smoothstep(-fine, fine, abs(abs(hit.x) - 0.40) - 0.008));
 		}
+#ifdef LIT
+		// under the rail the table itself stands between the lamp and what would mirror it
+		shade *= max(smoothstep(-0.060, -0.045, at.y), smoothstep(0.10, 0.35, light.g));
+#endif
 		float soft = max(fwidth(bar), blur);
 		// on a tight curve the lamp is thinner than a pixel: spread it, or it sparkles
 		float thin = clamp(0.25 / fwidth(bar), 0.0, 1.0);

@@ -5,6 +5,8 @@
 #   godot --headless --path . --script res://tools/table_light.gd -- out <dir> arch
 #   blender -b --python tools/blender/table_light.py -- <dir> arch [shades]      -> <dir>/light_arch*.npy, then table_light_pack.py
 #   godot --headless --path . --script res://tools/table_light.gd -- in <dir> arch   -> assets/table/lit_arch.res
+# For the other tables (build_table_modern.py) copy cloth_uv.bin, lip_uv.bin and cushions_uv.bin of "arch"
+# into <dir> before the bake: their cloth is the same, so it keeps the light of light_arch_*_cloth.webp.
 extends SceneTree
 
 const BUILT := ["cloth", "lip", "walls", "cushions"]       # what TableBuilder.build adds, in its order

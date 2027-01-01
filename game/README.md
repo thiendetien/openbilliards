@@ -221,7 +221,13 @@ Năm phòng Studio, Hanoi, Emerald, Velvet Theatre, Nine Ball Club dùng chung m
 tính rồi mới lên màu. Phòng nào cũng có đủ hai bước nướng và `film` như trên. Độ sáng nhất của từng ảnh ghi ở hai nơi, phải khớp nhau:
 `FILM` trong `studio_pack.py` và `BRIGHT` trong script của phòng. Hàng ghế sau bàn cố ý cho tối bớt (`STANDS`) để không rối mắt lúc ngắm.
 
-Phòng này có bàn riêng (`TABLES` trong `main.gd`): gỗ đen, ốp góc mạ crôm, bốn chân nối vòm. Lòng bàn, băng và lỗ vẫn là
+**Mỗi phòng một bàn** (`TABLES`, `LIT`, `PLATE` trong `main.gd`; kiểu dáng ở `STYLES` trong `tools/blender/build_table_modern.py`): Studio `arch`, Nine Ball Club `prism`
+(khối vát trên bệ tám cạnh, viền bạc), Emerald `wedge` (sơn xám, chân chữ V), Rainy Street `oak` (gỗ xám, thùng liền, chân đĩa), Hanoi `taper` (đen, góc vát
+màu sâm panh, chân choãi), Velvet Theatre `column` (óc chó, chân tiện, ốp đồng). Chỉ khác phần vỏ: nỉ, băng, lỗ trùng nhau từng điểm nên dùng chung ảnh sáng
+`light_arch_*_cloth.webp`. Sửa một bàn: dựng lại (`… build_table_modern.py -- prism`) → `table_light.gd -- out` → `table_light.py` → `table_light_pack.py` →
+`table_light.gd -- in` → nướng lại sàn của phòng vì bóng chân bàn in trên đó → `hall_pictures.gd`. Dáng bàn tự thiết kế, không in tên hay logo hãng nào.
+
+Bàn của Studio: gỗ đen, ốp góc mạ crôm, bốn chân nối vòm. Lòng bàn, băng và lỗ vẫn là
 hình học của lõi, hai bàn cùng kích thước. Dựng lại bằng `blender -b --factory-startup --python
 ../tools/blender/build_table_modern.py -- arch`, rồi nướng lại phòng vì bóng bàn in trên sàn. Crôm và gỗ đen là loại 5, 6
 trong `shaders/table.gdshader`. Phin xếp bi: `scripts/rack_film.gd` + `shaders/rack_film.gdshader`.
@@ -272,7 +278,7 @@ BAKE_TMP=<thư mục> blender -b --python tools/blender/theatre.py -- bake
 python tools/blender/studio_pack.py <thư mục> theatre
 ```
 
-Bàn ở đây là bàn của The Studio nhuộm màu óc chó, ốp góc đồng (`LIT`, `PLATE` trong `main.gd`), ánh sáng theo khung đèn vuông (`table_light.py … arch frame`).
+Ánh sáng của bàn tính theo khung đèn vuông (`table_light.py … arch frame`).
 
 Phần dùng chung của các phòng (vật liệu, gom khối, ghế, nướng) ở `tools/blender/hall_kit.py`.
 

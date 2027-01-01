@@ -333,11 +333,20 @@ func _ready() -> void:
 
 const TABLE_MODEL := "res://assets/table/table_modern.glb"
 const OWN_LAMP := ["studio", "hanoi", "emerald", "street"]   # halls that bring their own lamp: two rows of panels, or shades
-const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_arch.glb", "emerald": "res://assets/table/table_arch.glb", "street": "res://assets/table/table_arch.glb", "red": "res://assets/table/table_arch.glb", "club": "res://assets/table/table_arch.glb"}   # halls with a table of their own: the same bed and size, another look
-# halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its wood, the light on the corners of its legs
-const LIT := {"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058)], "hanoi": ["arch", "arch_banks", Vector3(2.3, 1.6, 1.5), Vector3(0.050, 0.016, 0.013)], "emerald": ["arch", "arch_banks", Vector3(1.9, 1.75, 1.55), Vector3(0.026, 0.027, 0.025)], "red": ["arch", "arch_frame", Vector3(6.4, 2.1, 0.75), Vector3(0.050, 0.026, 0.012)], "club": ["arch", "arch_frame", Vector3(3.6, 2.9, 2.4), Vector3(0.036, 0.036, 0.038)], "street": ["arch", "arch_shades", Vector3(4.6, 1.9, 0.85), Vector3(0.040, 0.046, 0.058)]}
+# halls with a table of their own: the same bed and size, another look (tools/blender/build_table_modern.py)
+const TABLES := {"studio": "res://assets/table/table_arch.glb", "hanoi": "res://assets/table/table_taper.glb", "emerald": "res://assets/table/table_wedge.glb", "street": "res://assets/table/table_oak.glb", "red": "res://assets/table/table_column.glb", "club": "res://assets/table/table_prism.glb"}
+# halls whose table has its light worked out (tools/table_light.gd): which table, which bake, the stain of its rails, the light on
+# the cut edges of its legs, the stain of its body and legs
+const LIT := {
+	"studio": ["arch", "arch", Vector3.ONE, Vector3(0.040, 0.046, 0.058), Vector3.ONE],
+	"hanoi": ["taper", "taper_banks", Vector3(1.5, 1.35, 1.3), Vector3(0.030, 0.014, 0.012), Vector3(1.3, 1.2, 1.2)],
+	"emerald": ["wedge", "wedge_banks", Vector3(13.0, 13.0, 11.5), Vector3.ZERO, Vector3(8.5, 8.7, 7.9)],
+	"red": ["column", "column_frame", Vector3(6.4, 2.1, 0.75), Vector3.ZERO, Vector3(6.4, 2.1, 0.75)],
+	"club": ["prism", "prism_frame", Vector3(3.6, 3.4, 3.1), Vector3.ZERO, Vector3(1.3, 1.25, 1.15)],
+	"street": ["oak", "oak_shades", Vector3(8.6, 6.6, 4.3), Vector3.ZERO, Vector3(8.0, 6.1, 4.0)],
+}
 const DARK := ["hanoi", "emerald", "studio", "red", "club"]      # halls whose lamps only reach the table
-const PLATE := {"red": Vector3(1.10, 0.66, 0.24)}      # castings that are not chrome
+const PLATE := {"red": Vector3(1.10, 0.66, 0.24), "hanoi": Vector3(1.0, 0.86, 0.69), "emerald": Vector3(0.16, 0.165, 0.18)}      # castings that are not chrome
 const SHADES := ["street"]              # halls with two round lamps over the table
 const TABLE_HALF := Vector2(0.635, 1.27)                # of TABLE_ID, nose to nose
 # about how far off the walls of each hall are, for what mirrors them
@@ -406,7 +415,7 @@ func _load_table_model() -> Node3D:
 static func _lit_table(id: String) -> MeshInstance3D:
 	if not LIT.has(id):
 		return null
-	return TableBuilder.lit(LIT[id][0], LIT[id][1], BallTextures.hall(id), Vector3(HALF[id].x, 3.0 if id in SHADES else 4.6, HALF[id].y), TABLE_HALF, id in SHADES, LIT[id][2], LIT[id][3], id in DARK, not id in OWN_LAMP, PLATE.get(id, Vector3.ONE))
+	return TableBuilder.lit(LIT[id][0], LIT[id][1], BallTextures.hall(id), Vector3(HALF[id].x, 3.0 if id in SHADES else 4.6, HALF[id].y), TABLE_HALF, id in SHADES, LIT[id][2], LIT[id][3], id in DARK, not id in OWN_LAMP, PLATE.get(id, Vector3.ONE), LIT[id][4])
 
 
 ## Replace the exported flat colours with richer Godot materials, by name.
@@ -434,7 +443,7 @@ func _material_for(name: String) -> Material:
 			return TableBuilder.shell(3)
 		"BS_Pedestal":
 			return TableBuilder.shell(4)
-		"BS_Black":
+		"BS_Black", "BS_Side":
 			return TableBuilder.shell(5)
 		"BS_Chrome":
 			return TableBuilder.shell(6)

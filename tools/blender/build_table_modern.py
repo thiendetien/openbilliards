@@ -6,9 +6,11 @@
 #
 #   blender --background --factory-startup --python tools/blender/build_table_modern.py
 #   ... --python tools/blender/build_table_modern.py -- arch     the black one, table_arch.glb
+#   ... -- prism | wedge | oak | taper | column                  one for each of the other halls
 #
-# The second table has the same bed, rails and pockets to the millimetre; it is black, with
-# chromed corners that reach down the sides, and stands on four legs joined by arches.
+# They all have the same bed, rails and pockets to the millimetre. The black one has chromed
+# corners that reach down the sides, and stands on four legs joined by arches. What the others
+# change is in STYLES: the outline, the metal round the rail, the sides and what they stand on.
 #
 # Our own design (no brand, no logo): dark rail caps with inlaid diamonds,
 # satin corner/side castings with U-shaped pocket slots, a metal strip, a body
@@ -29,10 +31,23 @@ import math
 import os
 import sys
 
-ARCH = "arch" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
+STYLE = (sys.argv[sys.argv.index("--") + 1:] + ["modern"])[0] if "--" in sys.argv else "modern"
+ARCH = STYLE != "modern"
+# cut: how far the corners are cut off, or round: their radius; band: width of the metal all round
+# the rail; plate: thickness of the metal; post: metal down the corners, as (narrower at the top,
+# at the bottom); sides: how far they stand in, at which height, downwards from the rail
+STYLES = {
+    "arch": {"round": 0.055, "plate": 0.017, "post": (0.016, 0.082), "sides": ((-0.181, 0.026), (-0.185, 0.030))},
+    "prism": {"cut": 0.075, "band": 0.017, "plate": 0.030, "sides": ((-0.145, 0.012), (-0.185, 0.050))},
+    "wedge": {"round": 0.085, "band": 0.013, "plate": 0.022, "sides": ((-0.112, 0.004), (-0.181, 0.030), (-0.185, 0.034))},
+    "oak": {"round": 0.070, "plate": 0.020, "post": (0.050, 0.050), "sides": ((-0.181, 0.020), (-0.185, 0.024))},
+    "taper": {"cut": 0.070, "band": 0.019, "plate": 0.032, "post": (0.056, 0.056), "sides": ((-0.182, 0.0), (-0.185, 0.003))},
+    "column": {"round": 0.060, "plate": 0.014, "post": (0.030, 0.030), "sides": ((-0.100, 0.0), (-0.112, 0.012), (-0.165, 0.016), (-0.172, 0.004), (-0.185, 0.008))},
+}
+LOOK = STYLES.get(STYLE, STYLES["arch"])
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GEOM = os.path.join(ROOT, "game", "assets", "table", "kernel_table_9ft.json")   # tournament_table() in crates/pool-godot/src/lib.rs
-OUT = os.path.join(ROOT, "game", "assets", "table", "table_arch.glb" if ARCH else "table_modern.glb")
+OUT = os.path.join(ROOT, "game", "assets", "table", "table_%s.glb" % STYLE)
 
 # must match game/scripts/table_builder.gd
 CUSHION_DEPTH = 0.0548
@@ -59,11 +74,11 @@ COLLAR_W = (0.013, 0.025)   # rubber collar round a pocket: width beside the cus
 COLLAR_H = 0.003            # how far it stands above the casting
 CAST_SIDE = 0.083       # half-length of the side castings
 # the black table
-TAPER = 0.026           # its sides lean in this much from the rail down to the bottom edge
-PLATE = 0.017           # thickness of the chromed plates let into the rail round the pockets
+TAPER = max(d for _, d in LOOK["sides"][:-1])        # its sides lean in this much from the rail down to the bottom edge
+PLATE = LOOK["plate"]   # thickness of the chromed plates let into the rail round the pockets
 PLATE_CUT = 0.036       # their outer corner is cut off this far
-SKIRT_TOP, SKIRT_LOW = 0.016, 0.082     # the shield under a corner plate: so much narrower on each side
-SKIRT_END = -0.176      # and it ends here
+SKIRT_TOP, SKIRT_LOW = LOOK.get("post", (0, 0))     # the shield under a corner plate: so much narrower on each side
+SKIRT_END = -0.176 if STYLE == "arch" else -0.184      # and it ends here
 
 
 def prism(name, pts, across, x0, x1, mat):
@@ -119,12 +134,13 @@ def loft(name, rings, mat):
     return ob
 
 
-def arch_base(m_wood, m_foot):
+def arch_base(m_wood, m_foot, m_metal):
     """Four leaning legs that run into the arches between them, all in one face; the feet
     stand back under them. Outer corners of a leg: LEG_LOW at the foot, LEG_TOP under the body."""
-    leg_low, leg_top = (0.655, 1.135), (0.615, 1.050)
-    wide, deep, edge = 0.170, 0.200, 0.028                # of a leg, and its cut outer edge
-    top, foot = BODY_BOTTOM + 0.004, FLOOR_Z + 0.050
+    box = STYLE == "oak"                                  # one box with its underside cut out, on four discs
+    leg_low, leg_top = ((0.455, 0.985), (0.500, 1.060)) if box else ((0.655, 1.135), (0.615, 1.050))
+    wide, deep, edge = (0.150, 0.170, 0.012) if box else (0.170, 0.200, 0.028)                # of a leg, and its cut outer edge
+    top, foot = BODY_BOTTOM + 0.004, FLOOR_Z + (0.085 if box else 0.050)
     lean = [(leg_low[k] - leg_top[k]) / (top - foot) for k in (0, 1)]
 
     def face(k, z):                                       # where the outer face is at a height
@@ -139,14 +155,18 @@ def arch_base(m_wood, m_foot):
                 return [(sx * a, sy * b) for a, b in pts]
             leg = loft("leg", [(ring(*leg_low), foot), (ring(*leg_top), top)], m_wood)
             bevel(leg, 0.004, 3, 30)
+            if box:
+                x, y = sx * (leg_low[0] - 0.085), sy * (leg_low[1] - 0.095)
+                parts += [leg, turned("disc", x, y, ((FLOOR_Z, 0.062), (FLOOR_Z + 0.006, 0.064), (FLOOR_Z + 0.014, 0.050), (FLOOR_Z + 0.022, 0.024), (foot + 0.002, 0.022)), m_metal)]
+                continue
             block = loft("block", [(ring(*leg_low, 0.011), FLOOR_Z + 0.004), (ring(*leg_low, 0.011), foot + 0.004)], m_wood)
             bevel(block, 0.004, 2, 30)
             parts += [leg, block, loft("pad", [(ring(*leg_low, 0.022), FLOOR_Z), (ring(*leg_low, 0.022), FLOOR_Z + 0.006)], m_foot)]
         # the arches; a hair behind the face of the legs
-        spring = FLOOR_Z + 0.215
+        spring = foot - 0.001 if box else FLOOR_Z + 0.215
         for across, k, thick in ((False, 0, 0.050), (True, 1, 0.050)):
             inner = face(1 - k, spring) - (wide if across else deep)
-            p = prism("arch", arch(inner, top, top - 0.028, spring), across, -thick, 0.0, m_wood)
+            p = prism("arch", arch(inner, top, foot + 0.10 if box else top - 0.028, spring), across, -thick, 0.0, m_wood)
             for v in p.data.vertices:                     # lean it with the legs, and out to their face
                 v.co[k] = sx * (face(k, v.co.z) - 0.0008 + v.co[k])
             bm = bmesh.new()
@@ -157,6 +177,123 @@ def arch_base(m_wood, m_foot):
             bevel(p, 0.003, 2, 50)
             parts.append(p)
     return join(parts, "Pedestal")
+
+
+def turned(name, cx, cy, line, mat, seg=40):
+    """Off the lathe: (height, radius) upwards."""
+    return loft(name, [(circle(cx, cy, r, seg), z) for z, r in line], mat)
+
+
+def prism_base(m_wood, m_foot, m_metal):
+    """A block of flat faces, narrow in the middle, on a wide slab with its corners cut off."""
+    top, low, waist = BODY_BOTTOM + 0.004, FLOOR_Z + 0.075, FLOOR_Z + 0.235
+    slab_ = loft("slab", [(cut_rect(0.395, 0.845, 0.130), FLOOR_Z + 0.006), (cut_rect(0.395, 0.845, 0.130), low - 0.012), (cut_rect(0.380, 0.830, 0.124), low)], m_wood)
+    bevel(slab_, 0.003, 2, 20)
+    line = loft("line", [(cut_rect(0.262, 0.662, 0.175), low - 0.001), (cut_rect(0.262, 0.662, 0.175), low + 0.007)], m_metal)
+    under = loft("under", [(cut_rect(0.255, 0.655, 0.175), low + 0.006), (cut_rect(0.150, 0.405, 0.050), waist)], m_wood)
+    seam = loft("seam", [(cut_rect(0.154, 0.409, 0.050), waist - 0.003), (cut_rect(0.154, 0.409, 0.050), waist + 0.003)], m_metal)
+    over = loft("over", [(cut_rect(0.150, 0.405, 0.050), waist), (cut_rect(0.560, 0.960, 0.330), top)], m_wood)
+    for o in (under, over):
+        bevel(o, 0.003, 2, 8)
+    return join([slab_, line, under, seam, over, loft("pad", [(cut_rect(0.36, 0.81, 0.12), FLOOR_Z), (cut_rect(0.36, 0.81, 0.12), FLOOR_Z + 0.007)], m_foot)], "Pedestal")
+
+
+def wedge_base(m_wood, m_foot, m_metal):
+    """Four open legs, each two bars that spread from one foot up to the body."""
+    top, foot, parts = BODY_BOTTOM + 0.006, FLOOR_Z + 0.040, []
+    fx, fy, half = 0.560, 1.085, 0.044
+    # seen from the side: (along the table from the foot, height)
+    shape = [(0.075, foot), (0.150, top), (0.020, top), (-0.045, foot + 0.115), (-0.110, foot + 0.115), (-0.400, top), (-0.565, top), (-0.115, foot)]
+    turn = math.radians(13)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            leg = prism("leg", shape, False, -half, half, m_wood)
+            sole = prism("sole", [(-0.150, FLOOR_Z + 0.004), (0.110, FLOOR_Z + 0.004), (0.104, FLOOR_Z + 0.024), (-0.144, FLOOR_Z + 0.024)], False, -half - 0.010, half + 0.010, m_metal)
+            neck = prism("neck", [(-0.080, FLOOR_Z + 0.020), (0.045, FLOOR_Z + 0.020), (0.045, foot + 0.004), (-0.080, foot + 0.004)], False, -0.018, 0.018, m_foot)
+            for o in (leg, sole, neck):
+                for v in o.data.vertices:
+                    x, y = v.co.x, v.co.y
+                    v.co.x = sx * (fx + x * math.cos(turn) + y * math.sin(turn))
+                    v.co.y = sy * (fy - x * math.sin(turn) + y * math.cos(turn))
+                out(o)
+                if o is not neck:
+                    bevel(o, 0.004 if o is leg else 0.002, 3, 30)
+            parts += [leg, sole, neck]
+    return join(parts, "Pedestal")
+
+
+def out(ob):
+    """Every face turned outwards again, after a mirroring."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def taper_base(m_wood, m_foot, m_metal):
+    """Four legs with cut edges that get thinner and lean out to the ends, in metal shoes; a
+    shallow box between them under the body."""
+    top, foot, parts = BODY_BOTTOM + 0.004, FLOOR_Z + 0.062, []
+    def ring(x, y, a, b, c, sx, sy, grow=0.0):        # its middle, half sizes, cut
+        return [(sx * (x + u), sy * (y + v)) for u, v in cut_rect(a + grow, b + grow, c)]
+    hi, lo = (0.590, 1.115, 0.112, 0.145, 0.036), (0.628, 1.245, 0.062, 0.078, 0.022)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            leg = loft("leg", [(ring(*lo, sx, sy), foot), (ring(*hi, sx, sy), top)], m_wood)
+            bevel(leg, 0.003, 2, 20)
+            shoe = loft("shoe", [(ring(*lo, sx, sy, 0.012), FLOOR_Z + 0.004), (ring(*lo, sx, sy, 0.006), foot - 0.010), (ring(*lo, sx, sy, 0.001), foot - 0.007)], m_metal)
+            bevel(shoe, 0.002, 2, 20)
+            parts += [leg, shoe, loft("neck", [(ring(*lo, sx, sy, -0.006), foot - 0.012), (ring(*lo, sx, sy, -0.006), foot + 0.002)], m_foot),
+                      loft("pad", [(ring(*lo, sx, sy, -0.008), FLOOR_Z), (ring(*lo, sx, sy, -0.008), FLOOR_Z + 0.006)], m_foot)]
+    box = loft("box", [(rect(-0.520, -1.140, 0.520, 1.140), top - 0.100), (rect(-0.545, -1.165, 0.545, 1.165), top)], m_wood)
+    return join(parts + [box, slab("line", rect(-0.524, -1.144, 0.524, 1.144), top - 0.106, top - 0.099, m_metal)], "Pedestal")
+
+
+def column_base(m_wood, m_foot, m_metal):
+    """Four heavy legs off the lathe under square blocks, with rings of metal."""
+    top, parts = BODY_BOTTOM + 0.004, []
+    z = FLOOR_Z
+    line = ((z + 0.046, 0.046), (z + 0.060, 0.052), (z + 0.085, 0.053), (z + 0.100, 0.046), (z + 0.120, 0.050), (z + 0.170, 0.064), (z + 0.230, 0.079), (z + 0.285, 0.088),
+            (z + 0.325, 0.088), (z + 0.352, 0.078), (z + 0.366, 0.062), (z + 0.378, 0.060), (z + 0.392, 0.072), (z + 0.404, 0.078), (z + 0.416, 0.078), (z + 0.424, 0.070))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * 0.590, sy * 1.140
+            block = loft("block", [(rounded_rect(0.092, 0.092, 0.010, 4), z + 0.423), (rounded_rect(0.092, 0.092, 0.010, 4), top)], m_wood)
+            for v in block.data.vertices:
+                v.co.x += x
+                v.co.y += y
+            bevel(block, 0.004, 2, 40)
+            parts += [block, turned("leg", x, y, line, m_wood),
+                      turned("shoe", x, y, ((z, 0.050), (z + 0.004, 0.056), (z + 0.018, 0.058), (z + 0.036, 0.050), (z + 0.047, 0.050)), m_metal)]
+            for at, r in ((0.103, 0.0505), (0.372, 0.0655)):
+                parts.append(turned("ring", x, y, ((z + at - 0.006, r - 0.004), (z + at - 0.004, r + 0.001), (z + at, r + 0.003), (z + at + 0.004, r + 0.001), (z + at + 0.006, r - 0.004)), m_metal))
+    for sx in (-1, 1):                                    # a low rail from block to block, in from the body
+        parts.append(slab("rail", rect(*sorted((sx * 0.560, sx * 0.620))[:1], -1.06, sorted((sx * 0.560, sx * 0.620))[1], 1.06), top - 0.060, top, m_wood))
+    for sy in (-1, 1):
+        y0, y1 = sorted((sy * 1.110, sy * 1.170))
+        parts.append(slab("rail", rect(-0.51, y0, 0.51, y1), top - 0.060, top, m_wood))
+    return join(parts, "Pedestal")
+
+
+BASES = {"arch": arch_base, "oak": arch_base, "prism": prism_base, "wedge": wedge_base, "taper": taper_base, "column": column_base}
+
+
+def outline(hx, hy, d, steps=20):
+    """The plan of the table, `d` in from its edge."""
+    if "cut" in LOOK:
+        return cut_rect(hx - d, hy - d, LOOK["cut"] - d * (2 - math.sqrt(2)))
+    return rounded_rect(hx - d, hy - d, LOOK["round"] - d, steps)
+
+
+def lean(z, lip):
+    """How far the side stands in at a height."""
+    z1, d1 = lip, 0.0
+    for z2, d2 in LOOK["sides"]:
+        if z >= z2:
+            return d1 + (d2 - d1) * min(max((z1 - z) / (z1 - z2), 0.0), 1.0)
+        z1, d1 = z2, d2
+    return d1
 
 
 def cut_rect(hx, hy, c):
@@ -263,6 +400,19 @@ def clip_rect(poly, hx, hy):
         if not poly:
             break
     return poly
+
+
+def clip_corner(poly, far):
+    """Convex polygon clipped to |x| + |y| <= far."""
+    res, f = [], lambda p: abs(p[0]) + abs(p[1]) - far
+    for i in range(len(poly)):
+        a, b = poly[i - 1], poly[i]
+        if (f(a) > 0) != (f(b) > 0):
+            k = f(a) / (f(a) - f(b))
+            res.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
+        if f(b) <= 0:
+            res.append(b)
+    return res
 
 
 def union_slab(name, polys, z0, z1, mat=None):
@@ -494,7 +644,7 @@ def main():
 
     m_rail = material("BS_Black" if ARCH else "BS_Rail", (0.055, 0.055, 0.06), 0.38, 0.25)
     m_cast = material("BS_Chrome" if ARCH else "BS_Casting", (0.80, 0.81, 0.83), 0.32, 0.85)
-    m_body = m_rail if ARCH else material("BS_Body", (0.90, 0.90, 0.89), 0.22)
+    m_body = m_rail if STYLE == "arch" else material("BS_Side", (0.055, 0.055, 0.06), 0.38, 0.25) if ARCH else material("BS_Body", (0.90, 0.90, 0.89), 0.22)
     m_ped = material("BS_Pedestal", (0.86, 0.86, 0.85), 0.28)
     m_pocket = material("BS_Pocket", (0.015, 0.015, 0.015), 0.55)
     m_collar = material("BS_Collar", (0.015, 0.015, 0.015), 0.55)
@@ -518,7 +668,7 @@ def main():
     cutter = join([union_slab("cut", [us[0]] + [hull_offset(pt, 0.001) for pt in us[1:]], -1.0, 1.0) for us in u_sets], "Cutters")
 
     # --- rail cap: rounded frame minus play area minus pocket slots ------
-    cap = slab("Cap", rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
+    cap = slab("Cap", outline(ox, oy, 0.0, 12) if ARCH else rounded_rect(ox, oy, CORNER_R), rail_top - CAP_T, rail_top, m_rail)
     inner = slab("inner", rect(-ix, -iy, ix, iy), -1.0, 1.0)
     boolean(cap, inner, "DIFFERENCE")
     boolean(cap, cutter, "DIFFERENCE")
@@ -528,18 +678,18 @@ def main():
     plates, skirts = None, None
     if ARCH:
         z = rail_top
-        plates = loft("Plates", [(cut_rect(ox + 0.002, oy + 0.002, PLATE_CUT), z - PLATE - 0.001), (cut_rect(ox + 0.0075, oy + 0.0075, PLATE_CUT), z - PLATE + 0.004),
-                                 (cut_rect(ox + 0.0075, oy + 0.0075, PLATE_CUT), z - 0.0045), (cut_rect(ox + 0.0060, oy + 0.0060, PLATE_CUT), z - 0.0015),
-                                 (cut_rect(ox + 0.0030, oy + 0.0030, PLATE_CUT), z)], m_cast)
+        lip = rail_top - CAP_T
+        def rim(d):
+            return cut_rect(ox + d, oy + d, PLATE_CUT) if STYLE == "arch" else outline(ox, oy, -d)
+        plates = loft("Plates", [(rim(0.002), z - PLATE - 0.001), (rim(0.0075), z - PLATE + 0.004), (rim(0.0075), z - 0.0045), (rim(0.0060), z - 0.0015), (rim(0.0030), z)], m_cast)
         for o in (inner, cutter, under):
             boolean(plates, o, "DIFFERENCE")
         # the shields follow the side of the table, a little in front of it
         def side(out, z):
-            d = -out + TAPER * max(0.0, (z - (rail_top - CAP_T)) / (BODY_BOTTOM - rail_top + CAP_T))
-            return rounded_rect(ox - d, oy - d, CORNER_R - d, 20), z
-        lip = rail_top - CAP_T
-        skirts = loft("Skirts", [side(-0.004, SKIRT_END), side(0.0010, SKIRT_END + 0.004), side(0.0035, SKIRT_END + 0.012), side(0.0035, lip), side(0.0035, z - PLATE + 0.002)], m_cast)
-        core = loft("core", [side(-0.0075, SKIRT_END - 0.05), side(-0.0075, lip), side(-0.0075, 1.0)], None)
+            return outline(ox, oy, lean(z, lip) - out), z
+        down = [side(0.0035, h) for h, _ in reversed(LOOK["sides"]) if SKIRT_END + 0.013 < h]
+        skirts = loft("Skirts", [side(-0.004, SKIRT_END), side(0.0010, SKIRT_END + 0.004), side(0.0035, SKIRT_END + 0.012)] + down + [side(0.0035, lip), side(0.0035, z - PLATE + 0.002)], m_cast)
+        core = loft("core", [side(-0.0075, SKIRT_END - 0.05)] + [side(-0.0075, h) for h, _ in reversed(LOOK["sides"]) if h > SKIRT_END] + [side(-0.0075, lip), side(-0.0075, 1.0)], None)
         boolean(skirts, core, "DIFFERENCE")
         remove(core)
     remove(under)
@@ -565,6 +715,15 @@ def main():
             clip = [(ix - 0.05, -CAST_SIDE), (ox - 0.004, -CAST_SIDE), (ox + 0.010, 0.014 - CAST_SIDE),
                     (ox + 0.010, CAST_SIDE - 0.014), (ox - 0.004, CAST_SIDE), (ix - 0.05, CAST_SIDE)]
             regions.append(slab("reg", [(sx * x, sx * y) for x, y in clip], rail_top - PLATE, 1.0))
+        if "band" in LOOK:      # metal all the way round
+            ring = slab("reg", rect(-9, -9, 9, 9), rail_top - PLATE, 1.0)
+            hole = slab("hole", rect(LOOK["band"] - ox, LOOK["band"] - oy, ox - LOOK["band"], oy - LOOK["band"]), -2.0, 2.0)
+            boolean(ring, hole, "DIFFERENCE")
+            remove(hole)
+            for o in regions:
+                boolean(ring, o, "UNION")
+                remove(o)
+            regions = [ring]
     region = join(regions, "Regions")
     castings = cap.copy()
     castings.data = cap.data.copy()
@@ -575,16 +734,19 @@ def main():
         remove(castings)
         boolean(plates, region, "INTERSECT")
         shields = []
-        for sx in (-1, 1):
+        if "post" not in LOOK:
+            remove(skirts)
+        for sx in (-1, 1) if "post" in LOOK else ():
             for sy in (-1, 1):
                 def corner(d, z):
                     xs, ys = sorted((sx * (ix - CAST_CORNER + d), sx * (ox + 0.1))), sorted((sy * (iy - CAST_CORNER + d), sy * (oy + 0.1)))
                     return [(xs[0], ys[0], z), (xs[1], ys[0], z), (xs[1], ys[1], z), (xs[0], ys[1], z)]
                 shields.append(hexa("reg", corner(SKIRT_LOW, SKIRT_END - 0.002), corner(SKIRT_TOP, rail_top), m_cast))
-        shields = join(shields, "Shields")
-        boolean(skirts, shields, "INTERSECT")
-        remove(shields)
-        castings = join([plates, skirts], "Castings")
+        if shields:
+            shields = join(shields, "Shields")
+            boolean(skirts, shields, "INTERSECT")
+            remove(shields)
+        castings = join([plates] + ([skirts] if shields else []), "Castings")
     else:
         boolean(castings, region, "INTERSECT")
     boolean(cap, region, "DIFFERENCE")
@@ -608,10 +770,7 @@ def main():
                 BODY_BOTTOM, rail_top - CAP_T, m_body)
     if ARCH:
         remove(body)
-        d0, d1 = BODY_INSET, BODY_INSET + TAPER
-        body = loft("Body", [(rounded_rect(ox - d1 - 0.004, oy - d1 - 0.004, CORNER_R - d1 - 0.004, 20), BODY_BOTTOM),
-                             (rounded_rect(ox - d1, oy - d1, CORNER_R - d1, 20), BODY_BOTTOM + 0.004),
-                             (rounded_rect(ox - d0, oy - d0, CORNER_R - d0, 20), rail_top - CAP_T)], m_body)
+        body = loft("Body", [(outline(ox, oy, BODY_INSET + d), h) for h, d in reversed(LOOK["sides"])] + [(outline(ox, oy, BODY_INSET), rail_top - CAP_T)], m_body)
     hollow = slab("hollow", rect(-ix - 0.001, -iy - 0.001, ix + 0.001, iy + 0.001), -0.04, 1.0)
     print("body faces", len(body.data.polygons))
     # the pocket openings must not break through the body's outer wall (with a
@@ -622,7 +781,7 @@ def main():
     # sits in front of it (an exactly coincident cut z-fights: white stripes)
     body_cut = join([union_slab("bcut", [hull_offset(pt, 0.004) for pt in us], -0.158 if ARCH else -1.0, 1.0) for us in low_sets], "BodyCut")
     inner_shell = BODY_INSET + 0.004   # a 4 mm wall inside the body face, which sits BODY_INSET in from the cap edge
-    inside = slab("inside", rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
+    inside = slab("inside", outline(ox, oy, inner_shell) if ARCH else rounded_rect(ox - inner_shell, oy - inner_shell, CORNER_R - inner_shell), -2.0, 2.0)
     boolean(body_cut, inside, "INTERSECT")
     boolean(body, body_cut, "DIFFERENCE")
     remove(body_cut)
@@ -640,6 +799,8 @@ def main():
         floor = hull_offset(floor, 0.0)
         if ARCH:      # the side leans in: no farther out than the wall of the pocket
             floor = clip_rect(floor, w / 2 + SLOT_SIDE[0] + SLOT_SIDE[3] + 0.003, 9.0)
+            if "cut" in LOOK and abs(dy) > 0.5:
+                floor = clip_corner(floor, ox + oy - 2 * (BODY_INSET + lean(-0.157, 0.0) + 0.004) - LOOK["cut"])
         cups.append(slab("floor", floor, -0.157, -0.155, m_pocket))
     cups_ob = join(cups, "Pockets")
     remove(inside)
@@ -675,7 +836,7 @@ def main():
     pedestal = join(parts, "Pedestal")
     if ARCH:
         remove(pedestal)
-        pedestal = arch_base(m_body, m_pocket)
+        pedestal = BASES[STYLE](m_body, m_pocket, m_cast)
 
     # --- diamonds inlaid in the rail caps -----------------------------------
     dias = []
@@ -710,6 +871,8 @@ def main():
     for f in body.data.polygons:
         x, y, _ = f.center
         within = abs(x) < ox - BODY_INSET - 0.003 - (TAPER if ARCH else 0.0) and abs(y) < oy - BODY_INSET - 0.003 - (TAPER if ARCH else 0.0)   # not the outer wall
+        if "cut" in LOOK and abs(x) + abs(y) > ox + oy - LOOK["cut"] - 2 * (BODY_INSET + 0.003 + TAPER):
+            within = False
         if within and abs(f.normal.z) < 0.5 and any(math.hypot(x - dx, y - dy) < 0.1 for dx, dy, _ in drops):
             f.material_index = black
             count += 1

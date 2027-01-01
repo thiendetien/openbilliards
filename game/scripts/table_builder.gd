@@ -101,7 +101,7 @@ static var _lit_on := false
 static var _tint := Color(0.3, 0.3, 0.3)
 
 # Tables whose light has been worked out (tools/table_light.gd): the whole table is one mesh.
-const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 8}
+const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 8, "BS_Side": 5}
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
@@ -114,8 +114,8 @@ static func set_gloss(much: float) -> void:
 ## The whole table, `model`, with its light worked out, mirroring `around`.
 ## `light`: which bake, by the lamp over it. `shades`: that is two round ones. `stain`: of the black wood.
 ## `dark`: the lamps only reach the bed: the hall fills in the cushions, the castings are brushed.
-## `frame`: one bright frame hangs over it. `plate`: the metal of the castings.
-static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE, edge := Vector3(0.040, 0.046, 0.058), dark := false, frame := false, plate := Vector3.ONE) -> MeshInstance3D:
+## `frame`: one bright frame hangs over it. `plate`: the metal of the castings. `side`: the stain of the body and the legs.
+static func lit(model: String, light: String, around: Cubemap, hall_half: Vector3, half: Vector2, shades := false, stain := Vector3.ONE, edge := Vector3(0.040, 0.046, 0.058), dark := false, frame := false, plate := Vector3.ONE, side := Vector3.ONE) -> MeshInstance3D:
 	if _lit.is_empty():
 		for id: String in ["cloth", "lip", "cushions"] + LIT_WHAT.keys():
 			var on_top := id in ["cloth", "lip", "cushions"]
@@ -136,11 +136,11 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 		_lit["cloth"].set_shader_parameter("worn", WORN)
 		set_cloth_color(_tint)
 	for id: String in _lit:
-		_lit[id].set_shader_parameter("light_map", load("res://assets/table/light_%s_%s.webp" % [light, "shell" if LIT_WHAT.has(id) else "cloth"]))
+		_lit[id].set_shader_parameter("light_map", load("res://assets/table/light_%s_shell.webp" % light if LIT_WHAT.has(id) else "res://assets/table/light_%s_cloth.webp" % light.replace(model, "arch")))
 		_lit[id].set_shader_parameter("satin" if LIT_WHAT.has(id) else "fill", (1.0 if LIT_WHAT.has(id) else 0.22) if dark else 0.0)
 	for id: String in LIT_WHAT:
 		_lit[id].set_shader_parameter("shades", shades)
-		_lit[id].set_shader_parameter("stain", stain)
+		_lit[id].set_shader_parameter("stain", side if id == "BS_Side" else stain)
 		_lit[id].set_shader_parameter("frame", frame)
 		_lit[id].set_shader_parameter("plate", plate)
 		_lit[id].set_shader_parameter("edge", edge)

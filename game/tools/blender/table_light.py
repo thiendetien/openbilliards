@@ -19,15 +19,18 @@ sys.path.insert(0, HERE)
 from hall_kit import MAT, Build, material, only, scene
 
 DIR, MODEL, *LAMPS = sys.argv[sys.argv.index("--") + 1:]
-LAMPS = LAMPS[0] if LAMPS else {"arch": "panels"}[MODEL]           # what hangs over it: panels | shades | banks | frame
+LAMPS = LAMPS[0] if LAMPS else "panels"           # what hangs over it: panels | shades | banks | frame
 BAKE = MODEL if LAMPS == "panels" else "%s_%s" % (MODEL, LAMPS)
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "table"))
 K = float(os.environ.get("BAKE_K", "1"))
 BED = 0.72                         # the cloth is at 0 here, the floor this far down
 LAMP = 1.10                        # underside of the lamp above the cloth
 STEPS = (0.05, 0.40, 0.80)         # brightness of the cloth in red, green, blue
-GROUPS = {"cloth": ("cloth", "lip", "cushions"), "shell": ("walls", "BS_Black", "BS_Chrome", "BS_Collar", "BS_Pocket", "BS_Diamond")}
+GROUPS = {"cloth": ("cloth", "lip", "cushions"), "shell": ("walls", "BS_Black", "BS_Chrome", "BS_Collar", "BS_Pocket", "BS_Diamond", "BS_Side")}
+GROUPS = {g: tuple(n for n in names if os.path.exists(os.path.join(DIR, n + "_v.bin"))) for g, names in GROUPS.items()}
 PAINT = {"BS_Chrome": 0.45, "BS_Diamond": 0.8, "BS_Collar": 0.035}
+if MODEL == "wedge":               # painted grey
+    PAINT.update({"BS_Side": 0.07, "BS_Black": 0.09, "BS_Chrome": 0.08})
 
 MAT.update({
     "cloth": material("cloth", STEPS),
@@ -192,6 +195,8 @@ for group, (ob, src) in obs.items():
                     out[t, o] = uv[f, i]
         out.tofile(os.path.join(DIR, name + "_uv.bin"))
 for group, (ob, src) in obs.items():
+    if group == "cloth" and MODEL != "arch":      # the same in all tables: it keeps the light it has
+        continue
     size = 2048 if K >= 1 else 1024
     px = bake(ob, size, int(1500 * K), "light")
     # brightness = lamp + from_cloth * step, over the three channels

@@ -442,7 +442,7 @@ def table():
     b.box((0, 0, 0.66), (1.48, 2.74, 0.10), "table")
     ob = b.done()
     before = set(scene.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "..", "table", "table_arch.glb"))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "..", "table", "table_taper.glb"))
     for o in set(scene.objects) - before:
         o.location.z += 0.72
         if o.type == "MESH":

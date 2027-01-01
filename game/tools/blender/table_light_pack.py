@@ -11,6 +11,8 @@ from PIL import Image
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "table")
 RANGE = 1.6                        # lit.gdshaderinc: what 1 stands for
 for group in ("cloth", "shell"):
+    if not os.path.exists(os.path.join(sys.argv[1], "light_%s_%s.npy" % (sys.argv[2], group))):
+        continue                   # the cloth of "arch" serves all tables
     c = np.load(os.path.join(sys.argv[1], "light_%s_%s.npy" % (sys.argv[2], group)))
     if group == "shell":           # small and dark: half the size will do, and takes the grain off
         n = c.shape[0] // 2
