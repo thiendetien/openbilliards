@@ -29,6 +29,14 @@ const float CHALK = 0.06;           // how much of it is left on the cloth
 uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float worn = 0.0;
 
+// Our name on the cushions (tools/cloth_print.py), to be read from across the table.
+uniform sampler2D words : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float printed = 0.0;        // how strong the ink is, 0: none
+uniform vec3 ink = vec3(0.0);
+const vec2 WORDS = vec2(0.224, 0.028);      // [m]
+const float ON_LONG = 0.93;         // how far from the middle of the table along the long rails
+const float ON_SHORT = 0.36;
+
 varying vec3 at;
 
 void vertex() {
@@ -53,6 +61,16 @@ void fragment() {
 		float w = (texture(wear, UV / (2.0 * chalked) + 0.5).r - 0.5) * 2.0;
 		ALBEDO = mix(ALBEDO, ALBEDO * 0.62 + vec3(0.014, 0.036, 0.048), max(-w, 0.0) * worn);   // blue dust
 		ALBEDO = mix(ALBEDO, ALBEDO * 1.25 + vec3(0.035), max(w, 0.0) * worn);                   // rubbed pale
+	}
+	if (printed > 0.0) {
+		bool long_rail = abs(at.x) - 0.635 > abs(at.z) - 1.27;
+		vec2 away = long_rail ? vec2(sign(at.x), 0.0) : vec2(0.0, sign(at.z));
+		float along = dot(at.xz, vec2(-away.y, away.x));
+		along -= long_rail ? sign(along) * ON_LONG : ON_SHORT;
+		vec2 q = vec2(along, (long_rail ? 0.661 : 1.296) - dot(at.xz, away)) / WORDS + 0.5;
+		vec2 in_it = step(vec2(0.0), q) * step(q, vec2(1.0));
+		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		ALBEDO = mix(ALBEDO, ink, printed * texture(words, q).r * in_it.x * in_it.y * smoothstep(0.4, 0.7, abs(up)));
 	}
 #ifdef LIT
 	// the nap: hairs standing up catch the light where the eye skims over them
