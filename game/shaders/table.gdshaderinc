@@ -166,10 +166,10 @@ void fragment() {
 		float fine = 1.0 - smoothstep(0.0004, 0.0016, fwidth(p.x));      // from afar the pores are too small to be seen
 		pits = t.g;
 		float ax = texture(timber, q + vec2(0.0010, 0.0)).g - texture(timber, q - vec2(0.0010, 0.0)).g;
-		n = normalize(n - across * ax * 0.16 * fine * (1.0 - 0.7 * painted));
+		n = normalize(n - across * ax * 0.045 * fine * (1.0 - 0.7 * painted));
 		base = stain * mix(vec3(0.0040, 0.0038, 0.0040), vec3(0.0185, 0.0165, 0.0150), t.r) * (0.70 + 0.60 * t.b) * (1.0 - 0.55 * pits);
 		mirror = 0.045 * (1.0 - 0.7 * pits);
-		blur = 0.035 + 0.05 * pits + 0.02 * t.b;
+		blur = 0.060 + 0.05 * pits + 0.02 * t.b;
 	} else if (what == 7) {
 		n = pebbled(n, at, 0.55);
 		vec2 sewn = stitches(at);
