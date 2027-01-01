@@ -23,6 +23,9 @@ var chosen := false:              # one of a few: this one
 		chosen = v
 		queue_redraw()
 var _zoom := 1.0
+var _near := 1.0                  # the picture drifts a little, nearer and farther and to the sides
+var _way := Vector2.ZERO
+var _t := 0.0
 var _in := 1.0                    # how far it has come in
 var _tween: Tween
 var _frame := Transform2D.IDENTITY   # what all of it is drawn in
@@ -34,6 +37,7 @@ func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -
 	if p_picture != "":
 		picture = load(p_picture)
 	focus_mode = Control.FOCUS_NONE
+	set_process(false)                # (only those that arrive())
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
@@ -51,6 +55,7 @@ func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -
 func arrive(wait: float) -> MenuTile:
 	_in = 0.0
 	modulate.a = 0.0
+	set_process(picture != null and DisplayServer.accessibility_should_reduce_animation() != 1)
 	ready.connect(func():
 		var t := create_tween().set_parallel()
 		t.tween_method(func(u: float):
@@ -58,6 +63,17 @@ func arrive(wait: float) -> MenuTile:
 			queue_redraw(), 0.0, 1.0, 0.38).set_delay(wait).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		t.tween_property(self, "modulate:a", 1.0, 0.25).set_delay(wait))
 	return self
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	var t := _t + get_index() * 7.0
+	if narrow > 0.0:               # (the words stand beside what it shows: no wandering into them)
+		_near = 1.012 + 0.012 * sin(t * 0.19)
+	else:
+		_near = 1.045 + 0.035 * sin(t * 0.19)
+		_way = Vector2(sin(t * 0.15), sin(t * 0.11 + 1.0)) * 0.10
+	queue_redraw()
 
 
 func _go_to(zoom: float) -> void:
@@ -95,10 +111,13 @@ func _draw() -> void:
 	var deep := Color(0.02, 0.05, 0.07, 0.93)
 	var none := Color(deep, 0.0)
 	Slant.band(ci, Rect2(Vector2(-(size.y + 12.0) * Slant.LEAN * 0.5, size.y), Vector2(size.x, 12)), 0.0, 12.0, Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.0))
-	Slant.band(ci, r, 0.0, size.y, Color("1d3a4b"), Color("0d1e29"))
+	if picture and below <= 0.0:
+		Slant.band(ci, r, 0.0, size.y, Color("1d3a4b"), Color("0d1e29"))
+	else:
+		Slant.band(ci, r, 0.0, size.y, Slant.GLASS, Slant.GLASS_LOW)
 	if picture:
 		var top := size.y * (1.0 - below) if below > 0.0 else 0.0
-		cover(self, picture, PackedVector2Array([Vector2(_over(top), top), Vector2(size.x + _over(top), top), Vector2(size.x + _over(size.y), size.y), Vector2(_over(size.y), size.y)]), focus, tint, _zoom)
+		cover(self, picture, PackedVector2Array([Vector2(_over(top), top), Vector2(size.x + _over(top), top), Vector2(size.x + _over(size.y), size.y), Vector2(_over(size.y), size.y)]), focus + _way, tint, _zoom * _near)
 		if below > 0.0:
 			Slant.band(ci, r, top - 0.5, top + size.y * 0.16, Color("152b39"), Color("152b3900"))
 		else:

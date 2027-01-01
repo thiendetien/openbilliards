@@ -19,3 +19,4 @@ shader_parameter/plate = null
 shader_parameter/stain = null
 shader_parameter/edge = null
 shader_parameter/satin = null
+shader_parameter/gloss = null

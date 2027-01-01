@@ -15,6 +15,9 @@ signal online(what: String, code: String)   # "host" or "join" a room, a "table"
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
+# which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
+const BEHIND := {"cues": "shop", "stats": "stats", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
+	"Đấu qua mạng": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
 var account := Account.new()
@@ -239,8 +242,7 @@ func _process(_delta: float) -> void:
 	# a page without a window hides all of the table: spare the GPU
 	get_viewport().disable_3d = _root != null and (not in_match or _root.has_meta("page")) and not w.has_area()
 	if w.has_area():
-		var m := (_root as ColorRect).material as ShaderMaterial
-		m.set_shader_parameter("window", Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
+		(_root as MenuGround).open(Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
 
 
 ## The last step before a game that has nothing else to set: the table as it stands, under it
@@ -392,7 +394,7 @@ func by_code() -> void:
 	left.add_child(make)
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("234354"), Color("10222d"), Slant.BLUE, 0.62, 26).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.62, 26).even())
 	cols.add_child(card)
 	var right := Slant.Column.new(10)
 	card.add_child(right)
@@ -942,16 +944,9 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	hall = ""
 	scene.emit("table" if live else "home")
 	_back = back_to
-	var ground := ColorRect.new()
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/menu_back.gdshader")
-	m.set_shader_parameter("lean", Slant.LEAN)
-	m.set_shader_parameter("wall", preload("res://assets/menu/ground.webp"))
-	ground.material = m
-	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ground := MenuGround.new(BEHIND.get(tab, BEHIND.get(title, "versus" if live else "play")))
 	ground.theme = UiKit.theme()
 	ground.set_meta("page", "account" if tab == "settings" and _tab == "account" else tab)
-	ground.resized.connect(func(): m.set_shader_parameter("size", ground.size))
 	add_child(ground)
 	_root = ground
 	var hold := MarginContainer.new()
@@ -1038,7 +1033,7 @@ func _inner(page: VBoxContainer, middle := false, still := "") -> VBoxContainer:
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("1b3444"), Color("0f1f29"), Slant.BLUE, 0.5, 24).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.5, 24).even())
 	if middle:
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

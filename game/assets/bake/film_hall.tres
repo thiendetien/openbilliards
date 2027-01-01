@@ -11,6 +11,7 @@ shader_parameter/closed = null
 shader_parameter/bright = null
 shader_parameter/per_vertex = null
 shader_parameter/dim = null
+shader_parameter/house = null
 shader_parameter/haze = null
 shader_parameter/soft = null
 shader_parameter/outside = null

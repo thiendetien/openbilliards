@@ -109,7 +109,7 @@ func _ready() -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_stretch_ratio = 1.35
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("2a4a5c"), Color("0d1a23"), Slant.BLUE, 0.62, 24).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.62, 24).even())
 	add_child(card)
 	var col := Slant.Column.new(8)
 	card.add_child(col)

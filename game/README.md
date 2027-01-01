@@ -460,6 +460,11 @@ Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi t
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
 
+**Nền menu động** (`scripts/menu_ground.gd`): ảnh chụp bàn trong phòng làm nhòe kiểu ống kính (`tools/blender/menu_blur.py <thư mục ảnh> assets/menu`, mỗi trang
+một ảnh, `GameMenu.BEHIND`), trôi và phóng rất chậm, phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 34 hạt, vẽ hết trên GPU theo thời gian nên đổi trang
+không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nhẹ. Thẻ là kính (`Slant.GLASS`) để thấy nền. Ảnh trong các ô ở trang chính cũng trôi nhẹ
+(`MenuTile.arrive`). Máy bật "giảm chuyển động" thì tất cả đứng yên. Chỉ có ở menu, lúc đánh không có gì bay.
+
 Nút và ô là hình bình hành nghiêng nhẹ, mép trên và mép dưới phát sáng: `scripts/slant.gd`. Độ nghiêng của cả game
 là một số, `Slant.LEAN` (0.0875: cạnh đứng 85 độ; `GameMenu._page` đưa nó cho `menu_back.gdshader`). `Slant.Box` là mặt nút
 trong theme, `Slant.Shine` là vệt sáng khi rê và bấm, `Slant.Column` xếp các hàng lệch dần để mép thẳng một đường.

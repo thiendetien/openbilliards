@@ -336,7 +336,7 @@ def shoot(name, w, h, samples=256, quality=90, alpha=False):
     scene.cycles.samples, scene.cycles.use_denoising = int(samples * K), True
     scene.view_settings.view_transform, scene.view_settings.look = "Khronos PBR Neutral", "None"
     # the cloth a deep green, not a pale one, where a lamp stands right over it
-    scene.view_settings.gamma = 0.80 if name.startswith(("menu/", "seats/")) and name != "menu/ground" else 1.0
+    scene.view_settings.gamma = 0.80 if name.startswith(("menu/", "seats/")) else 1.0
     r.film_transparent = alpha
     r.image_settings.file_format, r.image_settings.quality, r.image_settings.color_mode = "WEBP", quality, "RGBA" if alpha else "RGB"
     r.filepath = os.path.join(OUT, name + ".webp")
@@ -726,24 +726,6 @@ def coin_one():
     light("AREA", (1.6, -1.0, 1.8), (0, 0, 0), 40, WARM, size=0.8)
     camera((0, -0.35, 4.0), (0, 0, 0.05), 15.2)
     shoot("still/coin", 128, 128, 128, 92, True)
-
-
-@still
-def ground():
-    """Behind every page: a panelled wall in the dark, a lamp somewhere above."""
-    wall, n = surface("panel", (0.030, 0.050, 0.066), 0.55, grain=(1, 1, 1, 0.2)), 9
-    block((0, 0.1, 0), (14, 0.1, 9), wall)
-    for i in range(-n, n + 1):
-        for z, h in ((1.15, 2.4), (-1.55, 2.4)):
-            block((i * 1.05, 0.045, z), (0.93, 0.05, h), surface("frame", (0.034, 0.056, 0.074), 0.42, coat=0.2), 0, 0.022)
-            block((i * 1.05, 0.020, z), (0.77, 0.04, h - 0.16), surface("field", (0.024, 0.042, 0.057), 0.5, coat=0.1), 0, 0.016)
-    block((0, 0.0, -0.20), (14, 0.09, 0.07), surface("strip", (0.10, 0.075, 0.045), 0.35, 0.6), 0, 0.012)
-    for x in (-2.1, 2.1):
-        light("SPOT", (x, -0.62, 2.6), (x, 0.1, -0.4), 105, (0.62, 0.82, 1.0), spot_size=math.radians(70), spot_blend=1, shadow_soft_size=0.15)
-    light("AREA", (0, -5, 1), (0, 0, 0), 62, COOL, size=5)
-    world(0.10)
-    camera((0, -6.5, 0.15), (0, 0, 0.15), 34)
-    shoot("menu/ground", 1600, 1200, 200, 82)
 
 
 chosen = [n for n in STILLS if not WHICH or any(n == w or n.startswith(w + "_") for w in WHICH)]

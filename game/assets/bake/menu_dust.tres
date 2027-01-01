@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/menu_dust.gdshader" id="1_d85l5"]
+
+[resource]
+shader = ExtResource("1_d85l5")
+shader_parameter/size = null
+shader_parameter/window = null
+shader_parameter/moves = null
+shader_parameter/pushed = null
+shader_parameter/tint = null

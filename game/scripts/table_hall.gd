@@ -55,7 +55,7 @@ func _ready() -> void:
 	clear.add_child(_grid)
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = 330
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("1b3444"), Color("0f1f29"), Slant.BLUE, 0.5, 22).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.5, 22).even())
 	add_child(card)
 	_panel = Slant.Column.new(10)
 	card.add_child(_panel)

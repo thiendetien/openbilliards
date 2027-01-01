@@ -7,6 +7,9 @@ class_name Slant
 extends RefCounted
 
 const LEAN := 0.0875               # across for one down (5 degrees off upright): the whole menu hangs on it
+# a card over the picture behind the page, which goes on moving in it
+const GLASS := Color(0.07, 0.125, 0.16, 0.60)
+const GLASS_LOW := Color(0.03, 0.06, 0.085, 0.72)
 const BLUE := Color("58c4ee")      # the light
 const BRIGHT := Color("9be8ff")    # of the one that is on
 const SUN := Color("ffc93e")       # of the main button
