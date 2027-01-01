@@ -75,6 +75,7 @@ var marks: AimMarks
 var editor: LayoutEditor
 var replay: Replay
 var in_cup := false   # this match belongs to the cup under way (cup.gd)
+var rival_cue := CueParts.PLAIN   # what the opponent brings: to look at, it strikes as the plain one does
 var stats: Stats   # null when the match does not count
 var earnings := Earnings.new()
 var shot_base: Array[Quaternion] = []   # ball_base when the last shot was struck
@@ -913,11 +914,14 @@ func _fit_cue() -> void:
 	var id := CueParts.chosen()
 	if watching:
 		id = online.friend_cue if online.playing() else CueParts.PLAIN
-	cue.dress(id)
+	cue.dress(rival_cue if watching and not online.playing() else id)
 	CueParts.fit(sim, id)
 	if online.playing() and flow:
 		online.play_with(CueParts.chosen())
 		flow.cues[1 - flow.remote] = CueParts.chosen()
+		ui.board.queue_redraw()
+	elif in_cup and flow:
+		flow.cues[0] = CueParts.chosen()
 		ui.board.queue_redraw()
 
 
@@ -2172,7 +2176,7 @@ var _smooth := 0               # quick ones in a row
 ## What a game can need later is drawn once now, behind the picture that is held or the curtain: whatever is
 ## loaded, painted or compiled when it is first seen would be a hitch in the middle of a shot.
 func _rehearse() -> void:
-	for id in [online.friend_cue, CueParts.PLAIN, CueParts.chosen()]:
+	for id in [online.friend_cue, CueParts.PLAIN, rival_cue, CueParts.chosen()]:
 		cue.dress(id)
 	var hud_was := hud_layer.visible
 	hud_layer.visible = true
@@ -2219,6 +2223,7 @@ func _play(cfg: Dictionary) -> void:
 			await get_tree().process_frame
 			await get_tree().process_frame
 	_set_hall()
+	rival_cue = cfg.get("cue", CueParts.PLAIN)
 	menu.close()
 	if waits:
 		await _rehearse()
@@ -2243,6 +2248,8 @@ func _play(cfg: Dictionary) -> void:
 	flow.play_as(cfg)
 	flow.names = cfg.get("names", flow.names)
 	flow.ai = cfg.get("ai", [0, 0])
+	if in_cup:
+		flow.cues = [CueParts.chosen(), rival_cue]
 	stats = Stats.new() if flow.ai[0] == 0 and flow.ai[1] > 0 else null
 	earnings = Earnings.new()
 	if not _films():
@@ -2393,6 +2400,7 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	flow = null
 	_leave_practice()
 	in_cup = false
+	rival_cue = CueParts.PLAIN
 	stats = null
 	earnings = Earnings.new()
 	flow = MatchFlow.new(sim)
@@ -2768,6 +2776,8 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
 	var mine: bool = flow.ai[r["winner"]] == 0 and flow.remote != r["winner"]
+	if in_cup and champion < 0 and Rivals.known(flow.names[1]):
+		line += "\n\n%s: \u201c%s\u201d" % [flow.names[1], Rivals.pick(Rivals.LOST if int(r["winner"]) == 0 else Rivals.WON, flow.score[0] * 3 + flow.score[1])]
 	var again := [Lang.t("Xem cú cuối"), func(): replay.open(_rack_over.bind(r, true))]
 	if online.playing():
 		var done := flow.match_winner() >= 0
@@ -2786,7 +2796,7 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 			title = Lang.t("Vô địch %s") % cup
 			if Cup.wins(run["cup"]) == 1:
 				line += Lang.t("\nPhần thưởng: %s. Cơ lấy ở Cửa hàng%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
-		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again], PurseView.earned(earnings), mine)
+		ui.ask(title, line, [[Lang.t("Đi tiếp"), _to_bracket], again], PurseView.earned(earnings), mine)
 	elif flow.match_winner() >= 0:
 		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings), mine)
 	else:

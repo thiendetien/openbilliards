@@ -713,7 +713,7 @@ func cups() -> void:
 		row.add_child(b)
 
 
-## The draw of the cup under way, or how the last one ended.
+## Whom one meets next in the cup under way, or how it ended.
 func bracket() -> void:
 	var run := Cup.current()
 	if run.is_empty():
@@ -721,72 +721,58 @@ func bracket() -> void:
 		return
 	in_match = false
 	var cup: Dictionary = Cup.CUPS[run["cup"]]
-	var v := _screen("%s, %s" % [Lang.t(cup["name"]), ClothPicker.HALLS[cup["hall"]]], cups, 0.35, false)
-	var cols := UiKit.hbox(28)
-	cols.custom_minimum_size = Vector2(960, 340)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	for r in 3:
-		var col := UiKit.vbox(10)
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cols.add_child(col)
-		col.add_child(_heading(Lang.t(Cup.ROUNDS[r])))
-		for k in 4 >> r:
-			var m: Array = run["rounds"][r][k] if r < run["rounds"].size() else []
-			var hold := CenterContainer.new()   # each match sits level with the two that feed it
-			hold.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			hold.add_child(_match_box(run, m))
-			col.add_child(hold)
-	var prize := TextureRect.new()        # what it is all about
-	prize.texture = Cup.picture(run["cup"])
-	prize.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	prize.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	prize.custom_minimum_size.x = 210
-	prize.modulate = Color.WHITE if Cup.wins(run["cup"]) > 0 else Color.BLACK
-	cols.add_child(prize)
-	if Cup.finished():
-		v.add_child(UiKit.label(Lang.t("Bạn dừng bước ở %s") % Lang.t(Cup.ROUNDS[run["round"]]).to_lower() if run["out"] else "Bạn vô địch!", 30, UiKit.GOLD, UiKit.HEAD))
-		v.add_child(UiKit.primary("Các giải đấu", func():
+	var over := Cup.finished()
+	var won: bool = run.get("out", true) == false
+	var foe := Cup.opponent()
+	var met := Cup.met(foe[0])
+	var v := _page("%s, %s" % [Lang.t(cup["name"]), ClothPicker.HALLS[cup["hall"]]], cups)
+	_root.add_child(Challenger.new(foe[0], won))
+	_root.move_child(_root.get_child(-1), v.get_parent().get_index())
+	var body := UiKit.hbox(36)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+	var left := UiKit.vbox(8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 2.5
+	body.add_child(left)
+	left.add_child(Challenger.Draw.new(run))
+	var col := UiKit.vbox(2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_END
+	body.add_child(col)
+	if over:
+		col.add_child(UiKit.label("Bạn vô địch!" if won else Lang.t("Bạn dừng bước ở %s") % Lang.t(Cup.ROUNDS[run["round"]]).to_lower(), 26, UiKit.GOLD, UiKit.HEAD))
+	var top := UiKit.hbox(12)
+	col.add_child(top)
+	top.add_child(UiKit.label(foe[0].to_upper(), 50, UiKit.IVORY, UiKit.LOUD))
+	if met[0] + met[1] > 0:
+		top.add_spacer(false)
+		var so_far := UiKit.label(Lang.t("Bạn %d – %d") % [met[0], met[1]], 26, UiKit.RED if met[1] > met[0] else UiKit.IVORY, UiKit.HEAD)
+		so_far.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(so_far)
+	var words := Rivals.greeting(foe[0], met) if not over else Rivals.pick(Rivals.OUT if won else Rivals.THROUGH, met[0] + met[1])
+	var say := UiKit.label("\u201c%s\u201d" % words, 23, UiKit.IVORY, UiKit.SAY)
+	col.add_child(say)
+	Challenger.speak(say)
+	col.add_child(_gap(6))
+	var id := Rivals.cue_of(foe[0], run["cup"], run["round"])
+	col.add_child(Challenger.Brought.new(id, 300.0))
+	var prize: bool = run["round"] == 2 and Cup.wins(run["cup"]) == 0
+	col.add_child(UiKit.label(Lang.t("Cơ %s %d\u00a0sao, hạ được là của bạn" if prize else "Cơ %s %d\u00a0sao") % [CueParts.name_of(id), CueParts.stars_of(id)], 18, UiKit.GOLD if prize else UiKit.DIM))
+	col.add_child(_gap(8))
+	if over:
+		col.add_child(UiKit.primary("Các giải đấu", func():
 			Cup.leave()
 			cups()))
 		return
-	var foe := Cup.opponent()
-	var foot := UiKit.hbox(12)
-	v.add_child(foot)
-	var go := UiKit.primary(Lang.t("%s: gặp %s (%s)") % [Lang.t(Cup.ROUNDS[run["round"]]), foe[0], Lang.t(AiPlayer.NAMES[foe[1] - 1]).to_lower()], func():
+	col.add_child(UiKit.primary("Vào trận", func():
 		choose_table({
 			"mode": "cup", "hall": cup["hall"], "race": cup["race"], "ai": [0, foe[1]],
-			"names": [GameSettings.read("match/name1"), foe[0]],
-		}, bracket))
-	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(go)
-	_confirmed(foot, "Bỏ giải", func():
+			"names": [GameSettings.read("match/name1"), foe[0]], "cue": id,
+		}, bracket)))
+	_confirmed(left, "Bỏ giải", func():
 		Cup.leave()
 		cups())
-
-
-func _match_box(run: Dictionary, m: Array) -> Control:
-	var box := PanelContainer.new()
-	var mine: bool = not m.is_empty() and m[0] == 0
-	box.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW).flat().framed(UiKit.GOLD if mine else Color.TRANSPARENT))
-	box.custom_minimum_size = Vector2(250, 72)
-	var col := UiKit.vbox(0)
-	box.add_child(col)
-	for side in 2:
-		var h := UiKit.hbox()
-		col.add_child(h)
-		var who := "…"
-		var score := ""
-		var lost := false
-		if not m.is_empty():
-			who = GameSettings.read("match/name1") if m[side] == 0 else run["people"][m[side]][0]
-			score = str(m[2 + side]) if m[2 + side] >= 0 else ""
-			lost = m[2 + side] < m[3 - side]
-		var l := UiKit.label(who, 19, UiKit.DIM if lost or m.is_empty() else UiKit.IVORY)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(l)
-		h.add_child(UiKit.label(score, 21, UiKit.DIM if lost else UiKit.GOLD, UiKit.LOUD))
-	return box
 
 
 ## A button that acts on its second press.

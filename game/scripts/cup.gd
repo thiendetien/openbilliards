@@ -142,6 +142,11 @@ static func opponent() -> Array:
 	return run["people"][run["rounds"][run["round"]][0][1]]
 
 
+## How it has gone with them so far: [matches won, matches lost, who won the last (0: the player)].
+static func met(who: String) -> Array:
+	return (_file().get_value("met", who, [0, 0, 0]) as Array).duplicate()
+
+
 ## The player's match is over. The others play theirs; returns true for the title.
 static func report(mine: int, theirs: int) -> bool:
 	var run := current()
@@ -149,6 +154,11 @@ static func report(mine: int, theirs: int) -> bool:
 	var matches: Array = run["rounds"][run["round"]]
 	matches[0][2] = mine
 	matches[0][3] = theirs
+	var foe: String = run["people"][matches[0][1]][0]
+	var before := met(foe)
+	before[0 if mine > theirs else 1] += 1
+	before[2] = 0 if mine > theirs else 1
+	_file().set_value("met", foe, before)
 	var through := [0 if mine > theirs else matches[0][1]]
 	for m in matches.slice(1):
 		# the stronger goes through, so each round is as hard as the cup says
