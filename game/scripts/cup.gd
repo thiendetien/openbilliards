@@ -49,7 +49,7 @@ static func wins(cup: int) -> int:
 
 
 static func open(cup: int) -> bool:
-	return cup == 0 or wins(cup - 1) > 0
+	return cup == 0 or wins(cup - 1) > 0 or Wallet.full
 
 
 ## The cup that gives this prize, -1 when it is free from the start.

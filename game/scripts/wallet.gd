@@ -20,6 +20,8 @@ const PACK := ["bronze_drum", "abalone", "carved"]      # cues that no coins buy
 
 static var path := "user://wallet.cfg"   # scripts that try things point this elsewhere
 static var _cfg: ConfigFile
+# For trying things out (tools/trial.mjs, --full): everything is theirs. Never in a build that is given away.
+static var full := OS.has_feature("editor") and "--full" in OS.get_cmdline_user_args()
 
 
 static func file() -> ConfigFile:
@@ -102,6 +104,8 @@ static func save() -> void:
 
 
 static func coins() -> int:
+	if full:
+		return 99999
 	return file().get_value("coins", "have", GIFT)
 
 
@@ -162,6 +166,8 @@ static func price(kind: String, id: String) -> int:
 
 
 static func owned(kind: String, id: String) -> bool:
+	if full:
+		return true
 	if price(kind, id) > 0:
 		return file().get_value("bought", kind + "_" + id, false)
 	return Cup.owned(kind, id) and not (kind == "cue" and id in PACK)

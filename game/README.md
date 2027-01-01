@@ -106,6 +106,8 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 - Nút mỗi bên gộp thành một khối liền (`scripts/tool_block.gd`; ô trên iPhone nhỏ hơn iPad), hai hàng luôn đủ ô. Trong trận bốn ô, được đặt bi hay đẩy bi thì nút đó thay chỗ Tua; luyện tập tám ô.
 
 Cài đặt → Kiểu đánh → *Thanh lực* là chế độ dễ. Test thao tác: `godot --path game --script res://tests/touch_test.gd -- --device=ipad --mode=practice` (và `--device=iphone`).
+Chơi thử với mọi thứ đã mở: nhấp đúp `ChoiThuFull.bat` (`tools/trial.mjs`): nick thử đã đăng nhập vào máy chủ chạy trên máy này, lưu riêng ở `%USERPROFILE%\BidaSimThu`, không đụng nick thật. Mở hai lần thì có hai nick để đánh Online với nhau. `--full` không có tác dụng trong bản xuất.
+
 Chơi thử bản cảm ứng trên PC: nhấp đúp `ChoiThuCamUng.bat` (hoặc thêm `-- --device=ipad`, `-- --device=iphone`): cửa sổ đúng tỉ lệ máy, chuột thay ngón tay (cửa sổ iPhone phóng giao diện 1,15 lần như máy thật, `UiKit.fit_phone`; thông báo lỗi và lượt trên iPhone hiện đúng chỗ bảng điểm để không che bi), lăn chuột thay chụm hai ngón, cài đặt lưu riêng.
 
 Tự kiểm tra điều khiển PC: `godot --path game -- --selftest` (đẩy cơ) và `-- --selftest --drag` (kéo-thả).

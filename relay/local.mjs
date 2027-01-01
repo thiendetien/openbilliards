@@ -237,7 +237,7 @@ server.on("upgrade", async (req, wire) => {
 });
 
 const port = Number(process.argv[2] ?? 8787);
-server.listen(port, () => {
+server.listen(port, process.env.BIDA_HOST, () => {   // (BIDA_HOST=127.0.0.1: for this computer only)
   console.log(`Trên máy này:  ws://127.0.0.1:${port}`);
   for (const a of Object.values(networkInterfaces()).flat()) {
     if (a.family === "IPv4" && !a.internal) console.log(`Cùng Wi-Fi:    ws://${a.address}:${port}`);
