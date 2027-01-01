@@ -78,6 +78,7 @@ func enter(id: String) -> void:
 func dress(id: String) -> void:
 	var cloth: Color = ClothPicker.COLORS[ClothPicker.index_of(id)][2]
 	TableBuilder.set_cloth_color(cloth)
+	BallTextures.shadow().set_shader_parameter("cloth_tint", cloth)
 	mirror(cloth)
 
 
@@ -141,5 +142,6 @@ func mirror(cloth: Color) -> void:
 		var m: ShaderMaterial = n.material_override
 		m.set_shader_parameter("balls", at)
 		m.set_shader_parameter("lies", lies)
+		m.set_shader_parameter("paint", main.ball_ids)
 		m.set_shader_parameter("count", at.size())
 		m.set_shader_parameter("cloth_tint", cloth)

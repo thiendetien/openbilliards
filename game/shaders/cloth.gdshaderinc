@@ -9,6 +9,9 @@ uniform float gain = 1.0;         // the screen brightness of a cloth in full li
 uniform float pool = 0.0;         // how much the light gathers in the middle of the table, 0: even all over
 uniform float sheen = 0.0;        // how much of the lamp shows in the nap where the eye skims over it
 uniform float uneven = 0.0;       // how much the nap lies this way and that
+#ifdef ULTRA
+uniform sampler2D fibres : filter_linear_mipmap_anisotropic, repeat_enable;      // tools/fibres.py
+#endif
 uniform sampler2D nap : filter_linear_mipmap, repeat_enable;
 uniform float fill = 0.0;         // light from all round the hall, for one whose lamps only reach the bed
 #endif
@@ -56,6 +59,10 @@ void fragment() {
 	float skim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
 	skim *= skim * skim;
 	ALBEDO = (ALBEDO * (0.95 + 0.30 * skim) + vec3(0.003 + 0.011 * skim)) * gain;
+#ifdef ULTRA
+	float hair = texture(fibres, at.xz / 0.080).r * 0.6 + texture(fibres, mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * at.xz / 0.131).r * 0.4 - 0.5;
+	ALBEDO *= max(1.0 + hair * (1.7 + 2.2 * skim), 0.0);
+#endif
 	if (uneven > 0.0) {
 		float lie = texture(nap, at.xz * vec2(7.0, 5.0)).r * 0.5 + texture(nap, at.zx * vec2(19.0, 23.0)).r * 0.5 - 0.5;
 		ALBEDO *= 1.0 + uneven * lie * (0.6 + 1.4 * skim);

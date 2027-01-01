@@ -911,7 +911,7 @@ func settings(from: Callable) -> void:
 					GameSettings.write("online/blocked", [])
 					settings(from))
 		"look":
-			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]])
+			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]] + ([] if GameSettings.mobile() else [["ultra", "Ultra"]]))
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
 			_slider(v, "Cỡ bi khi ngắm", "video/aim_zoom", 1.0, 3.0 if UiKit.phone() else 2.0, 0.1, "%.0f%%", 100.0)
 			_choice(v, "Cảnh quay mở đầu", "video/intro", [[true, "Bật"], [false, "Tắt"]])

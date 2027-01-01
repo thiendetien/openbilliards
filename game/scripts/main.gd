@@ -255,6 +255,7 @@ func _ready() -> void:
 	table_half = Vector2(table["width"], table["length"]) * 0.5
 	if _films() and args.get("mode", "") == "":
 		_film_hall = FILM_HALL
+	get_tree().root.size_changed.connect(func(): GameSettings.apply_graphics(get_viewport(), env, lamp) if env else null)
 	_hall_id = _hall_wanted()
 	table_model = _load_table_model()
 	await _reach(0.15)
@@ -564,7 +565,8 @@ func _mirror_hall(id: String) -> void:
 		m.set_shader_parameter("hall_half", HALF[id])
 		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
 		m.set_shader_parameter("shades", id in SHADES)
-		Look.ball(m, _all_balls.find(n))
+		var i := _all_balls.find(n)
+		Look.ball(m, i, _all_shadows[i] if i < _all_shadows.size() else null)
 	Look.cloth(id)
 
 
@@ -1090,7 +1092,7 @@ func _process(delta: float) -> void:
 	_mirror_balls()
 	_pose_cue(delta)
 	var ends := cue.ends()
-	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
+	_show_cue(ends)
 	_pace()
 	# seen from above, the lamp would hide the table
 	var cam_up := kroot.to_local(cam.global_position).z
@@ -1312,6 +1314,14 @@ func _save_screenshot(path: String) -> void:
 
 
 ## Tell every ball where the others are: they mirror each other.
+## What the cue, from end to end, darkens and is mirrored in. Empty: there is none.
+func _show_cue(ends: Array) -> void:
+	var there := cue.visible and not ends.is_empty()
+	TableBuilder.set_cue(ends[0] if there else Vector3.INF, ends[1] if there else Vector3.ZERO)
+	if Look.ultra():
+		Look.cue(ball_nodes, ends if there else [Vector3(0, 100, 0), Vector3(0, 100, 1)])
+
+
 func _mirror_balls() -> void:
 	var at := PackedVector4Array()
 	var lies := PackedVector4Array()
@@ -1336,6 +1346,7 @@ func _mirror_balls() -> void:
 		m.set_shader_parameter("paint", ball_ids)
 		m.set_shader_parameter("count", at.size())
 		m.set_shader_parameter("cloth_tint", tint)
+	BallTextures.shadow().set_shader_parameter("cloth_tint", tint)
 
 
 func _apply_samples(s: PackedFloat64Array) -> void:
@@ -2180,7 +2191,7 @@ func _film_frame() -> void:
 	if _shots == null or not intro.playing():       # nothing is played in the others
 		_apply_samples(sim.rest_samples())
 		cue.visible = false
-		TableBuilder.set_cue(Vector3.INF, Vector3.ZERO)
+		_show_cue([])
 		return
 	hall.dusk(intro.house())
 	var shot := intro.shot()
@@ -2192,7 +2203,7 @@ func _film_frame() -> void:
 	if cue.visible:
 		_shots.pose(cue, shot, back, ball_r, table_half)
 	var ends := cue.ends()
-	TableBuilder.set_cue(ends[0] if cue.visible else Vector3.INF, ends[1])
+	_show_cue(ends)
 	if intro.warming() or clock == -INF:
 		return
 	if _heard != shot:

@@ -256,6 +256,7 @@ const WORDS := {
 	"Tự động": "Auto",
 	"Thấp": "Low",
 	"Cao": "High",
+	"Ultra": "Ultra",
 	"Giới hạn FPS": "FPS limit",
 	"Theo màn hình": "Match display",
 	"Cỡ bi khi ngắm": "Ball size when aiming",

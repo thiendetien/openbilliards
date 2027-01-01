@@ -106,6 +106,15 @@ const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
+## The cloth with its hairs, for the Ultra level.
+static func set_fine(on: bool) -> void:
+	for id: String in ["cloth", "lip", "cushions"]:
+		if _lit.has(id):
+			_lit[id].shader = load("res://shaders/cloth_ultra.gdshader" if on else "res://shaders/cloth_lit.gdshader")
+			if on:
+				_lit[id].set_shader_parameter("fibres", load("res://assets/table/fibres.webp"))
+
+
 static func set_look(how: Dictionary) -> void:
 	_look = how
 	for id: String in ["cloth", "lip", "cushions"]:

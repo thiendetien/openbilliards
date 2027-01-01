@@ -16,19 +16,39 @@ const BLUR := 0.11
 const BEHIND := 0.25               # the blur sets in this far behind the table [m]
 
 
+## The level for graphics cards. Its shaders are only loaded where it is on.
+static func ultra() -> bool:
+	return GameSettings.level() == "ultra"
+
+
 static func cloth(hall: String) -> void:
 	var low := GameSettings.level() == "low"
+	TableBuilder.set_fine(ultra())
 	TableBuilder.set_look({
 		"nap": CueStick.grain(), "pool": POOL.get(hall, 0.6),
 		"sheen": 0.0 if low else SHEEN.get(hall, 0.35), "uneven": 0.0 if low else UNEVEN,
 	})
-	BallTextures.shadow().set_shader_parameter("around", UNDER)
+	var sm := BallTextures.shadow()
+	sm.shader = load("res://shaders/ball_shadow_ultra.gdshader" if ultra() else "res://shaders/ball_shadow.gdshader")
+	sm.set_shader_parameter("around", UNDER)
 
 
-## `id`: of the ball.
-static func ball(m: ShaderMaterial, id: int) -> void:
+## `id`: of the ball, `dark`: its shadow.
+static func ball(m: ShaderMaterial, id: int, dark: GeometryInstance3D) -> void:
+	m.shader = load("res://shaders/ball_ultra.gdshader" if ultra() else "res://shaders/ball.gdshader")
+	if ultra():
+		var c: Color = BallTextures.CREAM if id == 0 else BallTextures.CREAM.lerp(BallTextures.COLORS[id - 8], 0.5) if id > 8 else BallTextures.COLORS[id]
+		c = c.srgb_to_linear()
+		dark.set_instance_shader_parameter("hue", Vector3(c.r, c.g, c.b))
 	m.set_shader_parameter("bounce", BOUNCE)
 	m.set_shader_parameter("stain", WHITER if id == 0 else Vector3.ONE)
+
+
+## The balls mirror the cue (Ultra only).
+static func cue(balls: Array, ends: Array) -> void:
+	for n: MeshInstance3D in balls:
+		n.material_override.set_shader_parameter("cue_tip", ends[0])
+		n.material_override.set_shader_parameter("cue_butt", ends[1])
 
 
 ## The hall out of focus, the whole table sharp wherever the camera is.
@@ -43,6 +63,7 @@ static func focus(cam: Camera3D, half: Vector2) -> void:
 		a.dof_blur_far_transition = 1.6
 		a.dof_blur_amount = BLUR
 		cam.attributes = a
+	a.dof_blur_amount = BLUR * (cam.get_viewport().scaling_3d_scale if ultra() else 1.0)      # (it counts in pixels)
 	var far := 0.0
 	for x in [-half.x, half.x]:
 		for z in [-half.y, half.y]:

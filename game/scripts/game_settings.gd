@@ -12,7 +12,7 @@ const DEFAULTS := {
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.4,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)
-	"video/graphics": "auto",      # auto | low | medium | high
+	"video/graphics": "auto",      # auto | low | medium | high | ultra
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/blur": true,            # the hall behind the table out of focus; "auto" gives it up first
 	"video/aim_zoom": 1.4,         # × the size of the balls behind the cue (more on phones/tablets, see read)
@@ -44,7 +44,9 @@ const DEFAULTS := {
 	"online/id": "",               # what I am to players who do not know me: a random number
 	"online/blocked": [],          # theirs, if I do not want to meet them again
 }
-const LEVELS := ["low", "medium", "high"]
+const LEVELS := ["low", "medium", "high", "ultra"]      # ultra: not on phones and tablets
+
+const ULTRA_LINES := 2160.0
 
 static var _cfg: ConfigFile
 static var pretend := ""          # a PC playing the part of this device (main.gd, --device)
@@ -99,6 +101,8 @@ static func mobile() -> bool:
 ## The level in force: the player's choice, or what suits this device.
 static func level() -> String:
 	var g: String = read("video/graphics")
+	if g == "ultra" and mobile():
+		return "high"
 	if g != "auto":
 		return g
 	var a: String = read("video/auto_level")
@@ -108,8 +112,14 @@ static func level() -> String:
 static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) -> void:
 	var n := LEVELS.find(level())
 	# a phone's pixels are tiny: it can render below native
-	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25])[n]
+	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25, 1.0])[mini(n, 2 if OS.has_feature("mobile") else 3)]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
+	var ultra := level() == "ultra"
+	if ultra:      # twice as fine as the screen, up to 4K
+		view.scaling_3d_scale = clampf(ULTRA_LINES / maxf(view.get_visible_rect().size.y if view is SubViewport else float(view.size.y), 1.0), 1.0, 2.0)
+	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra else Viewport.ANISOTROPY_4X
+	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_HIGH if ultra else RenderingServer.DOF_BLUR_QUALITY_MEDIUM, ultra)
+	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE if ultra else RenderingServer.DOF_BOKEH_HEXAGON)
 	env.glow_enabled = n > 0
 	BallTextures.shadow().set_shader_parameter("cast", 0.80 if n > 0 else 0.0)
 
