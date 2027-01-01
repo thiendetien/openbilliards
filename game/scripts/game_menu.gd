@@ -325,12 +325,27 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	v.add_child(foot)
 	var left := _column(foot, 1.0)
 	left.add_theme_constant_override("separation", 8)
+	_cloths(left, ClothPicker.COLORS.size(), Vector2(58, 60))
+	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
+	go.custom_minimum_size = Vector2(270, 60)
+	go.size_flags_horizontal = Control.SIZE_FILL
+	go.size_flags_vertical = Control.SIZE_SHRINK_END
+	foot.add_child(go)
+
+
+## The cloth of the table one is playing at, which lies beside it and changes at once.
+func cloths(from: Callable) -> void:
+	_cloths(_screen("Màu nỉ", from, 0.0, false), 3, Vector2(124, 66))
+
+
+## The colours, and above them the name of the one in use, or how to get the one pressed.
+func _cloths(v: Container, across: int, cell: Vector2) -> void:
 	var cloth := _heading("")
-	left.add_child(cloth)
+	v.add_child(cloth)
 	var pick := ClothPicker.new()
-	pick.across = ClothPicker.COLORS.size()
-	pick.cell = Vector2(58, 60)
-	left.add_child(pick)
+	pick.across = across
+	pick.cell = cell
+	v.add_child(pick)
 	var pick_out := func(i: int):
 		pick.select(i)
 		cloth.text = Lang.t("Màu nỉ: ") + Lang.t(ClothPicker.COLORS[i][1]).to_lower()
@@ -352,11 +367,6 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 			cloth.text = Lang.t("%s: %d xu, bấm lần nữa để mua") % [name_, cost]
 		elif Wallet.buy("cloth", id):
 			pick.picked.emit(i))
-	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
-	go.custom_minimum_size = Vector2(270, 60)
-	go.size_flags_horizontal = Control.SIZE_FILL
-	go.size_flags_vertical = Control.SIZE_SHRINK_END
-	foot.add_child(go)
 
 
 ## Words in the lower left corner of the window; gives back the first line.
@@ -879,6 +889,7 @@ func pause(kind: String) -> void:
 		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Bài khác"), "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
+	v.add_child(UiKit.button("Đổi màu nỉ", cloths.bind(pause.bind(kind)), 320))
 	if not over_net:
 		v.add_child(UiKit.button("Cửa hàng cơ", cues.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
@@ -903,8 +914,8 @@ func settings(from: Callable) -> void:
 		"play":
 			_language(v, settings.bind(from))
 			_choice(v, "Kiểu đánh", "control/style", [["stroke", "Đẩy cơ"], ["drag", "Kéo-thả"], ["slider", "Thanh lực"]])
-			_slider(v, "Tốc độ ngắm", "control/aim", 0.3, 2.5, 0.1, "%.1f", 1.0)
-			_slider(v, "Độ nhạy lực", "control/stroke", 0.5, 3.0, 0.1, "%.1f", 1.0)
+			_slider(v, "Tốc độ ngắm", "control/aim", 0.1, 2.0, 0.1, "%.1f", 1.0)
+			_slider(v, "Độ nhạy lực", "control/stroke", 0.3, 2.0, 0.1, "%.1f", 1.0)
 			var out: int = GameSettings.read("online/blocked").size()
 			if out > 0:
 				_confirmed(v, Lang.t("Bỏ chặn %d người") % out, func():
@@ -1335,7 +1346,7 @@ func _gap(h: int) -> Control:
 func _row(v: Container, title: String, c: Control) -> void:
 	var h := UiKit.hbox(14)
 	var l := UiKit.label(title, 20)
-	l.custom_minimum_size.x = 150 if in_match else 260
+	l.custom_minimum_size.x = 236 if in_match else 260
 	h.add_child(l)
 	h.add_child(c)
 	v.add_child(h)

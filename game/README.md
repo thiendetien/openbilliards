@@ -86,6 +86,7 @@ Tự kiểm tra không cần nhìn: `... --path game -- --screenshot=out.png --s
 | Rê chuột khi bi đang chạy | ngang: quay đầu nhìn quanh, dọc: nâng hạ góc nhìn |
 | Được đặt bi tự do | rê chuột để dời bi cái, giữ chuột phải (hoặc V) để xoay góc nhìn, bấm chuột trái để đặt |
 | Lăn chuột | phóng to / thu nhỏ |
+| Giữ nút giữa (hoặc K), đưa về phía lỗ, thả | gọi lỗ |
 | Tab | nháy: đổi qua lại giữa góc cơ và toàn bàn (ở toàn bàn, nhấp lên bàn để ngắm vào điểm đó). Giữ: nhìn thẳng từ trên đỉnh xuống, thả ra về góc cũ, hướng ngắm không đổi |
 | B | đặt lại bi cái khi được đặt bi tự do |
 | P | gọi đẩy bi (push-out) sau cú phá |
@@ -144,6 +145,7 @@ bằng điểm thì đánh thêm ván. Chỉ có điểm, không có tiền. Có
 **8 bi** (`eightball-v2`, tùy chọn trong `MatchFlow.EIGHT`): ăn rùa vẫn tính, riêng bi 8 phải đúng lỗ; bi 8 vào ngay cú phá là
 thắng; phá quá nhẹ thì phá lại; hết giờ ba lần liên tiếp thì thua ván. Bi vào thẳng thì khỏi gọi, trọng tài tự hiểu
 (`ai::obvious`: không dội băng, không qua bi khác). Còn lại bấm *Gọi lỗ* (`scripts/call_picker.gd`, phím K) rồi chạm bi và lỗ.
+PC: giữ nút giữa chuột (hoặc K), bàn hiện từ trên xuống, đưa chuột về phía lỗ rồi thả ra; lăn chuột đổi bi, chuột phải thôi.
 10 bi mà vào bi không gọi thì đối thủ chọn ai đánh tiếp. Các thể thức khai báo ở `MatchFlow.GAMES`.
 
 **Đánh lại** (nút, phím Z) có trong mọi chế độ luyện tập: bàn, lượt, lỗi, điểm về như trước cú đánh, và ván hay
@@ -375,7 +377,9 @@ Khác pooltool có chủ ý: cơ đứng sẵn cách bi 1,5 cm và không đòi 
 Mọi bảng, nút, thanh trượt lấy kiểu từ `scripts/ui_kit.gd`, muốn đổi màu hay font thì sửa ở đó.
 Màu lấy từ bàn bida: đá phiến (nền), lơ xanh (đang chọn), ngà (chữ), vàng bi 9 (nút chính, lượt
 đánh, kỷ lục), đỏ (lỗi). Font Barlow và Barlow Condensed, giấy phép OFL trong `assets/fonts/`.
-Phím **H** mở bảng phím điều khiển (`scripts/key_help.gd`).
+Phím **H** mở bảng điều khiển (`scripts/key_help.gd`): chỉ những gì cần, phím luyện tập và gọi lỗ chỉ hiện khi dùng được.
+
+Tốc độ chuột: số 1 trong Cài đặt là `GameSettings.AIM_UNIT` và `STROKE_UNIT`. Game đọc số đếm thô của chuột (`main.gd`, `hand_of`), nên tốc độ con trỏ của Windows và cỡ cửa sổ không ảnh hưởng.
 
 ## Đấu với bạn qua mạng
 

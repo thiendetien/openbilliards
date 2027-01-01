@@ -118,7 +118,7 @@ var _up_yaw := 0.0            # standing: from which side, and how steeply down
 var _up_pitch := UP_PITCH
 var up_zoom := 1.0            # standing: × the distance that just shows the whole table
 var touch_ui := false
-var help_label: Control
+var help_label: KeyHelp
 var _stroke_acc := 0.0
 ## turns a ball mesh so one of its number spots (mesh +X) faces up
 var CUE_DOTS := Quaternion(Vector3.BACK, 0.6) * Quaternion(Vector3.RIGHT, 0.45) * Quaternion(Vector3.UP, -PI * 0.25)
@@ -135,6 +135,7 @@ var last_shot_text := ""
 # "stroke": pull back + push (sim) · "drag": pull back + release (easy) · "slider": power bar + button
 var shoot_style := "stroke"
 var aim_sens := 1.0
+const HAND := 0.8              # (as it was in a window 900 high)
 var aim_zoom := 1.0             # a longer lens behind the cue: a screen is smaller than what the eye sees at a table
 var _hint := ""
 var _hint_until := 0.0
@@ -862,10 +863,10 @@ func _set_cloth(index: int) -> void:
 func _apply_settings() -> void:
 	GameSettings.apply_volume()
 	GameSettings.apply_graphics(get_viewport(), env, lamp)
-	aim_sens = GameSettings.read("control/aim")
+	aim_sens = GameSettings.read("control/aim") * GameSettings.aim_unit()
 	aim_zoom = GameSettings.read("video/aim_zoom")
 	marks.refresh()
-	stroke_pad.sensitivity = GameSettings.read("control/stroke")
+	stroke_pad.sensitivity = GameSettings.read("control/stroke") * GameSettings.STROKE_UNIT
 	shoot_style = GameSettings.read("control/style")
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
@@ -1413,6 +1414,8 @@ func _cue_pos() -> Vector2:
 func _mode_hint() -> String:
 	if online.status() != "":
 		return online.status()
+	if picker.visible:
+		return picker.hint()
 	if Time.get_ticks_msec() / 1000.0 < _hint_until:
 		return _hint
 	if _from_top():
@@ -1434,8 +1437,6 @@ func _mode_hint() -> String:
 		return Lang.t("Đặt bi cái (%s): rê chuột, bấm chuột trái để đặt. Giữ chuột phải: xoay góc nhìn. Tab: %s") % [where, Lang.t("toàn bàn") if aim_view else Lang.t("góc cơ")]
 	if state == State.EDIT:
 		return Lang.t("Kéo bi để xếp")
-	if picker.visible:
-		return picker.hint()
 	if ai.step != AiPlayer.Step.IDLE:
 		return ai.hint()
 	if state == State.WAIT or state == State.MENU:
@@ -1457,7 +1458,7 @@ func _keys_now() -> String:
 		if flow != null and flow.can_push():
 			lines.append(Lang.t("P: thôi đẩy bi") if flow.push else Lang.t("P: gọi đẩy bi"))
 		if flow != null and flow.may_call():
-			lines.append(Lang.t("K: gọi lỗ") if flow.called.is_empty() else Lang.t("K: bỏ gọi lỗ"))
+			lines.append(Lang.t("Nút giữa chuột hoặc K: gọi lỗ") if flow.called.is_empty() else Lang.t("K: bỏ gọi lỗ"))
 		if marks.allowed():
 			lines.append(Lang.t("D: điểm chết"))
 			lines.append(Lang.t("G: tia laser"))
@@ -1485,18 +1486,22 @@ func _at_the_cue() -> bool:
 
 ## Tab is held: the table straight from above, only for as long as that.
 func _from_top() -> bool:
-	return _tab_at >= 0 and not state in [State.REPLAY, State.EDIT, State.MENU]
+	return (_tab_at >= 0 or (picker != null and picker.sweeping())) and not state in [State.REPLAY, State.EDIT, State.MENU]
 
 
 ## The table lies across the screen, the way round that is nearer to the view it is seen in now.
 func _press_tab() -> void:
 	if _stroking or state == State.EDIT:
 		return
+	lie_across()
+	_tab_at = Time.get_ticks_msec()
+
+
+func lie_across() -> void:
 	if _at_the_cue():
 		_top_yaw = -PI * 0.5 if cos(phi) > 0.2 else PI * 0.5
 	else:
 		_top_yaw = PI * 0.5 if sin(cam_yaw) >= 0.0 else -PI * 0.5
-	_tab_at = Time.get_ticks_msec()
 
 
 ## After a tap the view changes over; after holding it goes back to what it was.
@@ -1631,6 +1636,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev is InputEventKey:
 			replay.key(ev)
 		return
+	if picker.sweeping():
+		picker.sweep(ev)
+		return
 	if ev is InputEventKey:
 		_on_key(ev)
 		return
@@ -1655,6 +1663,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_zoom(0.92)
 		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(1.08)
+		elif ev.pressed and ev.button_index == MOUSE_BUTTON_MIDDLE:
+			picker.toggle()
 		elif ev.button_index == MOUSE_BUTTON_LEFT:
 			if not aim_view:
 				if ev.pressed and state == State.AIM:
@@ -1874,7 +1884,7 @@ func _on_key(ev: InputEventKey) -> void:
 			if not ev.echo:   # (a held key keeps repeating)
 				_press_tab()
 		KEY_H:
-			help_label.visible = not help_label.visible
+			help_label.flip(shoot_style, flow != null and flow.game != "nine", marks.allowed())
 		KEY_C:
 			var next := (cloth_index + 1) % ClothPicker.COLORS.size()
 			while not ClothPicker.unlocked(next):
@@ -1887,13 +1897,9 @@ func _on_key(ev: InputEventKey) -> void:
 			_apply_settings()
 			_flash(Lang.t("Kiểu đánh: ") + (Lang.t("kéo-thả (kéo về rồi thả chuột)") if shoot_style == "drag" else Lang.t("đẩy cơ (kéo về rồi đẩy ra)")))
 		KEY_BRACKETLEFT:
-			stroke_pad.sensitivity = max(0.5, stroke_pad.sensitivity - 0.1)
-			GameSettings.write("control/stroke", stroke_pad.sensitivity)
-			_flash(Lang.t("Độ nhạy lực %.1f") % stroke_pad.sensitivity)
+			_set_stroke(-0.1)
 		KEY_BRACKETRIGHT:
-			stroke_pad.sensitivity = min(3.0, stroke_pad.sensitivity + 0.1)
-			GameSettings.write("control/stroke", stroke_pad.sensitivity)
-			_flash(Lang.t("Độ nhạy lực %.1f") % stroke_pad.sensitivity)
+			_set_stroke(0.1)
 		KEY_LEFT:
 			phi += deg_to_rad(0.05) * (10.0 if ev.shift_pressed else 1.0)
 			_aim_changed()
@@ -1918,7 +1924,8 @@ func _on_key(ev: InputEventKey) -> void:
 			if state == State.AIM:
 				_toggle_push()
 		KEY_K:
-			picker.toggle()
+			if not ev.echo:
+				picker.toggle()
 		KEY_D:
 			marks.flip("spot")
 		KEY_G:
@@ -1936,6 +1943,13 @@ func _on_key(ev: InputEventKey) -> void:
 				_rerack()
 		KEY_F3:
 			show_stats = not show_stats
+
+
+func _set_stroke(by: float) -> void:
+	var v := clampf(snappedf(GameSettings.read("control/stroke") + by, 0.1), 0.3, 2.0)
+	GameSettings.write("control/stroke", v)
+	stroke_pad.sensitivity = v * GameSettings.STROKE_UNIT
+	_flash(Lang.t("Độ nhạy lực %.1f") % v)
 
 
 func _look_ahead() -> void:
@@ -1958,8 +1972,14 @@ func _finger_gain(px: float) -> float:
 	return lerpf(0.12, 1.0, smoothstep(40.0, 600.0, _finger_speed))
 
 
+## How far the hand has moved the mouse: what the mouse itself counts. Neither the pointer speed
+## of the system (a captured mouse is read raw) nor the size of the window has a part in it.
+static func hand_of(ev: InputEventMouseMotion) -> Vector2:
+	return ev.screen_relative * HAND if ev.screen_relative != Vector2.ZERO else ev.relative      # (made up by a script)
+
+
 func _on_motion(ev: InputEventMouseMotion) -> void:
-	var r := ev.relative
+	var r := hand_of(ev)
 	var balls_run := aim_view and not watching and (state == State.PLAYBACK or state == State.WAIT)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
@@ -2786,12 +2806,12 @@ func _place_input(ev: InputEvent) -> bool:
 			return false
 		if Input.is_key_pressed(KEY_V) or ev.button_mask & MOUSE_BUTTON_MASK_RIGHT:   # walk round the ball
 			if aim_view:
-				phi -= ev.relative.x * 0.004
-				_tilt_place(ev.relative.y * 0.003)
+				phi -= hand_of(ev).x * 0.004
+				_tilt_place(hand_of(ev).y * 0.003)
 			else:
-				cam_yaw -= ev.relative.x * 0.004
+				cam_yaw -= hand_of(ev).x * 0.004
 			return true
-		_push_ball(ev.relative)
+		_push_ball(hand_of(ev))
 		return true
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

@@ -10,7 +10,7 @@ const DEFAULTS := {
 	"sound/volume": 0.8,
 	"sound/ui": true,              # buttons (ui_sound.gd)
 	"control/aim": 1.0,            # × mouse / finger aiming speed
-	"control/stroke": 1.4,         # × hand speed → cue speed
+	"control/stroke": 1.0,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)
 	"video/graphics": "auto",      # auto | low | medium | high | ultra
 	"video/auto_level": "",        # what "auto" settled on for this device
@@ -48,6 +48,10 @@ const LEVELS := ["low", "medium", "high", "ultra"]      # ultra: not on phones a
 
 const ULTRA_LINES := 2160.0
 
+# What 1.0 on the two sliders comes to. (Until 2027-01-01 they showed the bare factors: _rescale.)
+const AIM_UNIT := 0.6              # with a mouse; a finger: 1
+const STROKE_UNIT := 1.0 / 0.7
+
 static var _cfg: ConfigFile
 static var pretend := ""          # a PC playing the part of this device (main.gd, --device)
 
@@ -56,7 +60,22 @@ static func _file() -> ConfigFile:
 	if _cfg == null:
 		_cfg = ConfigFile.new()
 		_cfg.load(_path())   # a missing file just leaves the defaults
+		_rescale()
 	return _cfg
+
+
+## A file from before the sliders were renumbered: the hand must not notice.
+static func _rescale() -> void:
+	if _cfg.get_value("control", "scale", 0) == 1:
+		return
+	for k: Array in [["aim", aim_unit()], ["stroke", STROKE_UNIT]]:
+		if _cfg.has_section_key("control", k[0]):
+			_cfg.set_value("control", k[0], clampf(snappedf(_cfg.get_value("control", k[0]) / k[1], 0.1), 0.1, 2.0))
+	_cfg.set_value("control", "scale", 1)
+
+
+static func aim_unit() -> float:
+	return 1.0 if mobile() else AIM_UNIT
 
 
 static func read(key: String, missing: Variant = null) -> Variant:
