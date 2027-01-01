@@ -25,7 +25,7 @@ When you download the game from the App Store or TestFlight, Apple processes dat
 
 6. Deleting your data
 If you are signed in, open Settings, Account and choose Delete account: the data on the server, the Firebase account and the progress on that device are deleted. Signing out only clears the progress from the device and does not delete the account.
-Open Statistics and choose Clear statistics to delete your match figures. Deleting the game from your device deletes everything it has stored there, but not your account.
+Deleting the game from your device deletes everything it has stored there, but not your account.
 
 7. Children
 The game asks nobody for personal information, children included. Children should ask an adult before signing in or playing online, above all in open rooms.

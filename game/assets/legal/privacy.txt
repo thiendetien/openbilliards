@@ -25,7 +25,7 @@ Khi bạn tải game từ App Store hoặc TestFlight, Apple xử lý dữ liệ
 
 6. Xóa dữ liệu
 Đã đăng nhập thì vào Cài đặt, Tài khoản, chọn Xóa tài khoản: dữ liệu trên máy chủ, tài khoản Firebase và tiến trình trên máy đó bị xóa. Đăng xuất chỉ xóa tiến trình trên máy, không xóa tài khoản.
-Vào Thống kê, chọn Xóa thống kê để xóa số liệu trận đấu. Xóa game khỏi thiết bị là xóa toàn bộ dữ liệu đã lưu trên máy, không xóa tài khoản.
+Xóa game khỏi thiết bị là xóa toàn bộ dữ liệu đã lưu trên máy, không xóa tài khoản.
 
 7. Trẻ em
 Game không hỏi thông tin cá nhân của bất kỳ ai, kể cả trẻ em. Trẻ em nên hỏi người lớn trước khi đăng nhập hoặc chơi online, nhất là trong phòng công khai.

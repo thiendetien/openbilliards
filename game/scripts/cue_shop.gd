@@ -9,6 +9,7 @@ extends HBoxContainer
 
 signal changed                     # another cue is in use
 signal to_cups                     # the player wants to go and win this one
+signal to_goals                    # or to see what else there are coins for
 
 # where the camera looks: metres from the tip, how much it sees (1: all of the cue, as
 # large as fits), and from how far to the side (+ from the butt) [rad]
@@ -134,6 +135,11 @@ func _ready() -> void:
 	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stars.draw.connect(func(): UiKit.stars(_stars, Vector2(10, 16), CueParts.stars_of(_seen), 9.0))
 	named.add_child(_stars)
+	if with_cups:
+		named.add_spacer(false)
+		var goals := UiKit.button("Mục tiêu", to_goals.emit, 130, 44)
+		goals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		named.add_child(goals)
 	_about = UiKit.label("", 19, UiKit.DIM)
 	col.add_child(_about)
 	_story = UiKit.label("", 19, UiKit.IVORY)

@@ -326,7 +326,6 @@ func _ready() -> void:
 				"settings": menu.settings(menu.home)
 				"pause": menu.pause("free")
 				"drills": menu.practice()
-				"stats": menu.statistics()
 				"cups": menu.cups()
 				"bracket": menu.bracket()
 				"cues": menu.cues(menu.home)

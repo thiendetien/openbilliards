@@ -163,6 +163,7 @@ chính viên bi đó, chĩa thẳng về lỗ. PC: phím D, G. Hiện một tron
 
 ## Thống kê
 
+Không còn trang để xem (chủ dự án bỏ), nhưng vẫn đếm: xu và mục tiêu cần, sau này rank dùng được.
 `scripts/stats.gd`, chỉ tính các trận đấu với máy (hai người chơi và luyện tập không tính),
 lưu ở `user://stats.cfg`. Tỉ lệ vào bi = số cú có bi vào lỗ hợp lệ / số cú đánh, không kể cú
 phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lượt đầu tiên mình đứng bàn.
@@ -449,7 +450,7 @@ Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm
 - `scripts/captcha.gd`: mã năm ký tự trên năm viên bi, phải gõ đúng mới xóa được tài khoản. Chống bấm nhầm, không phải lớp bảo mật.
 - `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày. Đủ xu thì vào Cửa hàng mua, không có "nhắm cây". Xu không bao giờ được đem cược.
 - `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.
-- `scripts/goals.gd` (xem ở Thống kê, nút Mục tiêu; không để ở trang chính): luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.
+- `scripts/goals.gd` (xem ở Cửa hàng, nút Mục tiêu; không để ở trang chính): luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.
 - `scripts/cue_log.gd`: mỗi cây cơ nhớ số ván thắng, lượt dài nhất và giải đã vô địch; 10, 50, 150 ván thắng thì thêm một vạch vàng.
 - `scripts/purse_view.gd`: cách vẽ đồng xu, thanh tiến độ, và phần thưởng trong bảng hết ván.
 
@@ -499,7 +500,7 @@ lúc Export:
 
 ## Menu kiểu ô hình
 
-Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; bốn thẻ ở trên cùng (Chơi, Cửa hàng, Thống kê, Cài đặt).
+Mỗi việc là một ô có hình, việc hay dùng nhất ô to nhất; ba thẻ ở trên cùng (Chơi, Cửa hàng, Cài đặt).
 Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi tên, bên phải là bàn thật. Chỗ đó là một lỗ thủng trên
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.

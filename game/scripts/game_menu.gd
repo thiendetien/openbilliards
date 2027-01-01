@@ -17,7 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 
 const RACES := [3, 5, 7, 9]
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
-const BEHIND := {"home": "play", "cues": "shop", "stats": "stats", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
+const BEHIND := {"home": "play", "cues": "shop", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
 	"Chơi online": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
@@ -169,12 +169,12 @@ func home() -> void:
 		t.big = 32 if UiKit.phone() else 38
 
 
-## The three goals, each to be changed for another. Reached from the statistics.
+## The three goals, each to be changed for another. Reached from the shop.
 func goals() -> void:
 	in_match = false
 	var cols := UiKit.hbox(20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page("Mục tiêu", statistics).add_child(cols)
+	_page("Mục tiêu", cues.bind(home)).add_child(cols)
 	var v := _column(cols, 1.0)
 	_still(cols, "goals")
 	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.IVORY))
@@ -821,62 +821,6 @@ func _confirmed(v: Container, text: String, act: Callable) -> void:
 	v.add_child(b)
 
 
-func statistics() -> void:
-	var v := _inner(_page("Bida Sim", home, "stats"), false, "stats")
-	var first := UiKit.hbox()
-	v.add_child(first)
-	var about := UiKit.label("Tính các trận đấu với máy.", 19, UiKit.DIM)
-	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	first.add_child(about)
-	first.add_child(UiKit.button("Mục tiêu", goals, 150, 44))
-	var top := UiKit.hbox(0)
-	v.add_child(top)
-	for f in [
-		[Lang.t("Tỉ lệ vào bi"), Stats.rate("pots", "shots")],
-		[Lang.t("Tỉ lệ thắng trận"), Stats.rate("won", "matches")],
-		[Lang.t("Dọn bàn một lượt"), str(Stats.n("run_outs"))],
-		[Lang.t("Chuỗi thắng dài nhất"), str(Stats.n("best_streak"))],
-	]:
-		var c := UiKit.vbox(-6)
-		c.custom_minimum_size.x = 176
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.add_child(UiKit.label(f[1], 76, UiKit.GOLD if f[1] != "–" and f[1] != "0" else UiKit.DIM, UiKit.LOUD))
-		c.add_child(UiKit.label(f[0], 18))
-		top.add_child(c)
-	v.add_child(_gap(8))
-	var cols := UiKit.hbox(40)
-	v.add_child(cols)
-	var racks := Stats.n("racks")
-	var games := [
-		[Lang.t("Trận thắng"), "%d / %d" % [Stats.n("won"), Stats.n("matches")]],
-		[Lang.t("Ván thắng"), "%d / %d" % [Stats.n("racks_won"), racks]],
-		[Lang.t("Chuỗi thắng hiện tại"), str(Stats.n("streak"))],
-		[Lang.t("Phá rồi dọn luôn"), str(Stats.n("break_runs"))],
-		[Lang.t("Nhiều bi nhất một lượt"), str(Stats.n("best_run"))],
-		[Lang.t("Phá có bi vào lỗ"), Stats.rate("break_pots", "breaks")],
-		[Lang.t("Lỗi mỗi ván"), "%.1f" % (float(Stats.n("fouls")) / racks) if racks > 0 else "–"],
-	]
-	var levels := []
-	for i in AiPlayer.NAMES.size():
-		levels.append([Lang.t(AiPlayer.NAMES[i]), "%d / %d" % [Stats.n("won_%d" % (i + 1)), Stats.n("matches_%d" % (i + 1))]])
-	for list in [[Lang.t("Ván và trận"), games], [Lang.t("Thắng theo trình độ máy"), levels]]:
-		var col := UiKit.vbox(5)
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cols.add_child(col)
-		col.add_child(_heading(list[0]))
-		for f in list[1]:
-			var h := UiKit.hbox()
-			h.custom_minimum_size.x = 340
-			var l := UiKit.label(f[0], 19, UiKit.DIM)
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			h.add_child(l)
-			h.add_child(UiKit.label(f[1], 21, UiKit.IVORY, UiKit.HEAD))
-			col.add_child(h)
-	_confirmed(v, "Xóa thống kê", func():
-		Stats.reset()
-		statistics())
-
-
 ## `kind`: "match", "free" practice or a "drill".
 func pause(kind: String) -> void:
 	in_match = true
@@ -961,7 +905,7 @@ func _account(v: Container) -> void:
 		v.add_child(b)
 	match account.state:
 		Account.OUT:
-			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để giữ xu, cơ, cúp và thống kê. Đổi máy hay cài lại game vẫn còn."))
+			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để giữ xu, cơ và cúp. Đổi máy hay cài lại game vẫn còn."))
 			press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
 			say.call(Lang.t("Không đăng nhập vẫn chơi được đủ, mọi thứ chỉ nằm trên máy này."), 19, UiKit.DIM)
 			say.call(Lang.t("Game lấy tên và ảnh Google để hiện ở góc menu của bạn, người chơi khác không thấy. Game không lấy email."), 19, UiKit.DIM)
@@ -999,7 +943,7 @@ func _account(v: Container) -> void:
 			say.call(Lang.t("Đăng xuất thì máy này trở về như mới, đồ của bạn vẫn nằm trong tài khoản."), 19, UiKit.DIM)
 			v.add_child(_gap(6))
 			press.call(UiKit.button("Xóa tài khoản", deleting, 170, 52))
-			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được."), 19, UiKit.DIM)
+			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ và cúp, không lấy lại được."), 19, UiKit.DIM)
 	if account.trouble != "":
 		say.call(account.trouble, 20, Color("ff7a66"))
 
@@ -1013,7 +957,7 @@ func deleting() -> void:
 		l.custom_minimum_size.x = 600
 		v.add_child(l)
 		return l
-	say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được."), 22, UiKit.IVORY)
+	say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ và cúp, không lấy lại được."), 22, UiKit.IVORY)
 	var puzzle := Captcha.new()
 	puzzle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(puzzle)
@@ -1101,6 +1045,7 @@ func cues(from: Callable) -> void:
 	shop.with_cups = not in_match
 	shop.changed.connect(settings_changed.emit)
 	shop.to_cups.connect(cups)
+	shop.to_goals.connect(goals)
 	v.add_child(shop)
 
 
@@ -1137,7 +1082,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		head.add_child(logo)
 		head.add_child(_gap(0))
-		for i in [["home", "Chơi", home], ["cues", "Cửa hàng", cues.bind(home)], ["stats", "Thống kê", statistics], ["settings", "Cài đặt", settings.bind(home)]]:
+		for i in [["home", "Chơi", home], ["cues", "Cửa hàng", cues.bind(home)], ["settings", "Cài đặt", settings.bind(home)]]:
 			var b := UiKit.button(Lang.t(i[1]).to_upper(), i[2] if i[0] != tab else Callable(), 0, 50, "TabOn" if i[0] == tab else "Tab")
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(b)

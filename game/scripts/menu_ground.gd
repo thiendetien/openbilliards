@@ -14,7 +14,6 @@ const PICTURES := {
 	"online": [preload("res://assets/menu/back_online.webp"), Color("e8eee8")],
 	"cups": [preload("res://assets/menu/back_cups.webp"), Color("e8eee8")],
 	"shop": [preload("res://assets/menu/back_shop.webp"), Color("e8eee8")],
-	"stats": [preload("res://assets/menu/back_stats.webp"), Color("e8eee8")],
 	"settings": [preload("res://assets/menu/back_settings.webp"), Color("e8eee8")],
 }
 const SPECKS := 64
