@@ -185,6 +185,12 @@ blender -b --python game/tools/blender/trophy.py -- marks out
 
 Cơ xếp từ 1 đến 10 sao (`CueParts.CUES`). Càng nhiều sao thì đầu ngọn càng nhẹ, đánh áp phê càng ít bạt. Lực và áp phê cây nào cũng như nhau.
 
+## Tiếng trên iPad và điện thoại
+
+Loa nhỏ gần như không phát được dưới 300 Hz, mà băng, bi rơi và tiếng lăn nằm gần hết ở đó. `python game/tools/small_speakers.py`
+làm từ chính các bản thu đó ra `assets/sfx/small/` (thêm họa âm để tai tự nghe ra tiếng trầm); `sound_bank.gd` dùng chúng khi `GameSettings.mobile()`,
+qua bus `Hand` (nén, nâng tiếng nhỏ), tiếng lăn to hơn (`ROLL_SMALL`). Đổi tiếng bi thì chạy lại. PC không đổi gì.
+
 ## Tiếng ngoài tiếng bi
 
 `scripts/ui_sound.gd` tự nghe mọi nút trong game (loại nút quyết định tiếng; meta `sfx` để đổi, "" để tắt) và có

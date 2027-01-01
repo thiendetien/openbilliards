@@ -137,7 +137,7 @@ static func apply_volume() -> void:
 	var v: float = read("sound/volume")
 	AudioServer.set_bus_mute(0, v < 0.01)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v / 0.64, 0.0001)))   # 0.8 = as mixed
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(sfx()), linear_to_db(maxf(read("sound/sfx"), 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(sfx()), linear_to_db(maxf(read("sound/sfx") * (2.0 if mobile() else 1.0), 0.0001)))
 
 
 ## The bus of every sound but the music.
@@ -145,6 +145,10 @@ static func sfx() -> StringName:
 	if AudioServer.get_bus_index(&"SFX") < 0:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, &"SFX")
+		if mobile():                # half is as mixed there, above it is louder: nothing may crackle
+			var limit := AudioEffectHardLimiter.new()
+			limit.ceiling_db = -0.5
+			AudioServer.add_bus_effect(0, limit)
 	return &"SFX"
 
 

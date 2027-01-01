@@ -21,8 +21,10 @@ const KINDS := [
 	["break", 4, [0], [], 6.5, 1.1],
 ]
 const ROLL_LEVEL := 0.033      # the cloth stays well under the hits
+const ROLL_SMALL := 0.10       # the same on the speaker of a phone or a tablet, where all the deep half of it is lost
 const VOICES := 20
 const BUS := "Table"
+const HAND := "Hand"           # all of the table on such a speaker
 
 var _clips := []
 var _gully: Array[AudioStream] = []
@@ -35,14 +37,16 @@ var played := 0
 
 
 func _ready() -> void:
+	if GameSettings.mobile():
+		_in_hand()
 	_room()
 	for k in KINDS:
 		var list: Array[AudioStream] = []
 		for i in k[1]:
-			list.append(load("res://assets/sfx/%s.wav" % ("thud" if k[0] == "thud" else "%s-%02d" % [k[0], i])))
+			list.append(_clip("thud" if k[0] == "thud" else "%s-%02d" % [k[0], i]))
 		_clips.append(list)
 	for i in range(4, 7):
-		_gully.append(load("res://assets/sfx/pocket-%02d.wav" % i))
+		_gully.append(_clip("pocket-%02d" % i))
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		# a table is small: the direction is what matters, not the distance
@@ -54,13 +58,45 @@ func _ready() -> void:
 		add_child(p)
 		_voices.append(p)
 	_roll = AudioStreamPlayer.new()
-	var loop: AudioStreamWAV = load("res://assets/sfx/roll.wav").duplicate()
+	var loop: AudioStreamWAV = _clip("roll").duplicate()
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = int(loop.get_length() * loop.mix_rate)
 	_roll.stream = loop
 	_roll.volume_db = -80
-	_roll.bus = GameSettings.sfx()
+	_roll.bus = _out()
 	add_child(_roll)
+
+
+## A deep sound has overtones of its own for small speakers (tools/small_speakers.py).
+static func _clip(named: String) -> AudioStream:
+	var small := "res://assets/sfx/small/%s.wav" % named
+	return load(small if GameSettings.mobile() and ResourceLoader.exists(small) else "res://assets/sfx/%s.wav" % named)
+
+
+## Where the table is heard.
+static func _out() -> StringName:
+	return HAND if AudioServer.get_bus_index(HAND) >= 0 else GameSettings.sfx()
+
+
+## A small speaker has no power to spare: what is soft comes up, what is loud stays where it is.
+func _in_hand() -> void:
+	if AudioServer.get_bus_index(HAND) >= 0:
+		return
+	GameSettings.sfx()
+	var at := AudioServer.bus_count
+	AudioServer.add_bus(at)
+	AudioServer.set_bus_name(at, HAND)
+	AudioServer.set_bus_send(at, GameSettings.sfx())
+	var press := AudioEffectCompressor.new()
+	press.threshold = -26.0
+	press.ratio = 2.5
+	press.gain = 8.0
+	press.attack_us = 2000.0
+	press.release_ms = 120.0
+	AudioServer.add_bus_effect(at, press)
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -0.5
+	AudioServer.add_bus_effect(at, limit)
 
 
 ## The hall answers softly, and a break's many clicks at once must not crackle.
@@ -71,7 +107,7 @@ func _room() -> void:
 	var at := AudioServer.bus_count
 	AudioServer.add_bus(at)
 	AudioServer.set_bus_name(at, BUS)
-	AudioServer.set_bus_send(at, GameSettings.sfx())
+	AudioServer.set_bus_send(at, _out())
 	var hall := AudioEffectReverb.new()
 	hall.room_size = 0.55
 	hall.damping = 0.55
@@ -110,7 +146,7 @@ func advance(t: float, rolling: float) -> void:
 	while _at < _cues.size() and _cues[_at] <= t:
 		_play(int(_cues[_at + 1]), _cues[_at + 2], Vector3(_cues[_at + 3], _cues[_at + 4], 0.03))
 		_at += 5
-	var want: float = ROLL_LEVEL * clampf(rolling / 6.0, 0.0, 1.0)
+	var want: float = (ROLL_SMALL if GameSettings.mobile() else ROLL_LEVEL) * clampf(rolling / 6.0, 0.0, 1.0)
 	_roll.volume_db = linear_to_db(maxf(lerpf(db_to_linear(_roll.volume_db), want, 0.25), 0.0001))
 
 
@@ -128,7 +164,7 @@ func _play(kind: int, s: float, at: Vector3) -> void:
 	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
 	var gain: float = k[4] * pow(maxf(s, 0.05), k[5])
 	# rubber under cloth is dry: the hall would draw every touch out
-	_voice(clip, gain, at, 0.0, GameSettings.sfx() if kind == CUSHION else BUS)
+	_voice(clip, gain, at, 0.0, _out() if kind == CUSHION else BUS)
 	played += 1
 
 
