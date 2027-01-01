@@ -13,7 +13,6 @@ const UNDER := 0.60                # the wide dark round the foot of a ball
 const BOUNCE := 1.9                # how much of its colour the cloth throws up at a ball
 const WHITER := Vector3(0.99, 1.04, 1.22)      # the cue ball: new, not old ivory
 const BLUR := 0.11
-const BACKDROP := 1.4              # × that looks the same on the coarser picture of backdrop.gd
 const BEHIND := 0.25               # the blur sets in this far behind the table [m]
 const FADES := 1.6                 # and is whole after that much more
 
@@ -90,7 +89,7 @@ static func focus(cam: Camera3D, half: Vector2) -> void:
 	for x in [-half.x, half.x]:
 		for z in [-half.y, half.y]:
 			far = maxf(far, (Vector3(x, 0, z) - cam.global_position).dot(-cam.global_basis.z))
-	if Backdrop.ask(cam, far + BEHIND, FADES, BLUR * BACKDROP):
+	if Backdrop.ask(cam, far + BEHIND, FADES):
 		cam.attributes = null
 		return
 	var a := cam.attributes as CameraAttributesPractical
