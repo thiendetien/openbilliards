@@ -149,7 +149,7 @@ export function goes(k, seat, now) {
 export function judge(k, now) {
   if (k.over) return;
   if (!k.sat[0] || !k.sat[1]) {
-    if (now >= k.at + COME_MS) k.over = { why: "absent", won: -1 };
+    if (now >= k.at + COME_MS) k.over = { why: "absent", won: k.sat[0] ? 0 : k.sat[1] ? 1 : -1 };   // (who came has won)
     return;
   }
   const [a, b] = k.away, first = a && b ? Math.min(a, b) : a || b;

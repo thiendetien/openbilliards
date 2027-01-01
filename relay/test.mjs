@@ -101,7 +101,9 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
   k = two(), k.away[1] = at, goes(k, 0, at + 30_000), judge(k, at + 60_000);
   ok("who walks out has lost, unless the other went first", walked && over(k, { why: "left", won: 0 }));
   k = two(), k.sat[1] = false, judge(k, at + 30_000);
-  ok("one never came: nobody", over(k, { why: "absent", won: -1 }));
+  ok("one never came: the other has won", over(k, { why: "absent", won: 0 }));
+  k = two(), k.sat = [false, false], judge(k, at + 30_000);
+  ok("neither came: nobody", over(k, { why: "absent", won: -1 }));
 }
 
 // ---- over the wire
