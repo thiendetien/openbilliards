@@ -25,6 +25,7 @@ static func cloth(hall: String) -> void:
 	var low := GameSettings.level() == "low"
 	TableBuilder.set_fine(ultra())
 	TableBuilder.set_look({
+		"line_of": float(maxi(ClothPicker.HALLS.keys().find(hall), 0)),      # its name on the cushions
 		"nap": CueStick.grain(), "pool": POOL.get(hall, 0.6),
 		"sheen": 0.0 if low else SHEEN.get(hall, 0.35), "uneven": 0.0 if low else UNEVEN,
 	})

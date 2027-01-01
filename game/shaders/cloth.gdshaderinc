@@ -29,10 +29,12 @@ const float CHALK = 0.06;           // how much of it is left on the cloth
 uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float worn = 0.0;
 
-// Our name on the face of the cushions, the side towards the balls (tools/cloth_print.py).
+// The name of the hall on the face of the cushions, the side towards the balls (tools/cloth_print.py).
 uniform sampler2D words : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float printed = 0.0;        // how strong the ink is, 0: none
 uniform vec3 ink = vec3(0.0);
+uniform float line_of = 0.0;        // which of the LINES it is
+const float LINES = 6.0;
 const vec2 WORDS = vec2(0.240, 0.030);      // [m]
 const float WORDS_AT = 0.0195;      // the middle of them above the bed; the nose is at 0.0365
 const float ON_LONG = 0.93;         // how far from the middle of the table along the long rails
@@ -70,7 +72,7 @@ void fragment() {
 		along -= long_rail ? sign(along) * ON_LONG : ON_SHORT;
 		vec2 q = vec2(along, WORDS_AT - at.y) / WORDS + 0.5;
 		vec2 in_it = step(vec2(0.0), q) * step(q, vec2(1.0));
-		ALBEDO = mix(ALBEDO, ink, printed * texture(words, q).r * in_it.x * in_it.y);
+		ALBEDO = mix(ALBEDO, ink, printed * texture(words, vec2(q.x, (q.y + line_of) / LINES)).r * in_it.x * in_it.y);
 	}
 #ifdef LIT
 	// the nap: hairs standing up catch the light where the eye skims over them

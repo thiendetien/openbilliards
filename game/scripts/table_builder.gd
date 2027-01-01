@@ -107,7 +107,7 @@ static var _tint := Color(0.3, 0.3, 0.3)
 const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 8, "BS_Side": 5}
 const PRINT := 0.95              # how strong the name on the cushions is
 const INK := Vector3(0.012, 0.012, 0.014)
-const CHALKY := Vector3(0.50, 0.50, 0.50)
+const CHALKY := Vector3(0.20, 0.20, 0.20)
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
@@ -224,7 +224,7 @@ static func set_cloth_color(color: Color) -> void:
 	for m: ShaderMaterial in _lit.values():
 		m.set_shader_parameter("cloth_bounce", color)
 		m.set_shader_parameter("tint", color)
-	if _lit.has("cushions"):      # black ink on a light cloth, white on a dark one
+	if _lit.has("cushions"):      # black ink on a light cloth, grey on a dark one
 		_lit["cushions"].set_shader_parameter("ink", INK if color.get_luminance() > 0.24 else CHALKY)
 		_lit["cushions"].set_shader_parameter("printed", PRINT)
 		_lit["cushions"].set_shader_parameter("words", preload("res://assets/table/print.webp"))
