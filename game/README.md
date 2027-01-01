@@ -405,6 +405,7 @@ Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm
   Chỉ lưu và nhận khi đang ở menu, không đụng vào giữa trận. Đăng xuất thì máy trở về như mới.
 
 - `scripts/nick.gd`: tên khi chơi mạng, chỉ a-z và 0-9, 3 tới 16 ký tự. Hỏi một lần (`GameMenu.naming`): lần đăng nhập đầu, hoặc lần đầu mở Đấu qua mạng nếu không đăng nhập. Sau đó không đổi được; đã đăng nhập thì tên trong tài khoản được giữ.
+- `scripts/captcha.gd`: mã năm ký tự trên năm viên bi, phải gõ đúng mới xóa được tài khoản. Chống bấm nhầm, không phải lớp bảo mật.
 - `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày. Đủ xu thì vào Cửa hàng mua, không có "nhắm cây". Xu không bao giờ được đem cược.
 - `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.
 - `scripts/goals.gd` (xem ở Thống kê, nút Mục tiêu; không để ở trang chính): luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.

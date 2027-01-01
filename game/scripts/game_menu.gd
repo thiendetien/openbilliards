@@ -920,10 +920,52 @@ func _account(v: Container) -> void:
 			_confirmed(v, Lang.t("Đăng xuất"), account.sign_out)
 			say.call(Lang.t("Đăng xuất thì máy này trở về như mới, đồ của bạn vẫn nằm trong tài khoản."), 19, UiKit.DIM)
 			v.add_child(_gap(6))
-			_confirmed(v, Lang.t("Xóa tài khoản"), account.delete)
+			press.call(UiKit.button("Xóa tài khoản", deleting, 170, 52))
 			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được."), 19, UiKit.DIM)
 	if account.trouble != "":
 		say.call(account.trouble, 20, Color("ff7a66"))
+
+
+## The account goes only after its captcha has been typed: nobody gets there by a slip.
+func deleting() -> void:
+	var v := _screen("Xóa tài khoản", settings.bind(home), 0.35, false, "Quay lại", "about")
+	var say := func(text: String, size: int, color: Color) -> Label:
+		var l := UiKit.label(text, size, color)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 600
+		v.add_child(l)
+		return l
+	say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và thống kê, không lấy lại được."), 22, UiKit.IVORY)
+	var puzzle := Captcha.new()
+	puzzle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(puzzle)
+	var hint: Label = say.call(Lang.t("Gõ năm ký tự trên các bi để xóa."), 19, UiKit.DIM)
+	var row := UiKit.hbox(12)
+	v.add_child(row)
+	var e := Nick.field()
+	e.custom_minimum_size = Vector2(200, 54)
+	row.add_child(e)
+	var go := UiKit.button("Xóa hẳn", Callable(), 200, 54)
+	go.disabled = true
+	row.add_child(go)
+	row.add_child(UiKit.button("Đổi mã khác", func():
+		puzzle.anew()
+		e.text = ""
+		go.disabled = true, 180, 54))
+	e.text_changed.connect(func(_t): go.disabled = e.text.length() != Captcha.LONG)
+	var act := func():
+		if go.disabled:
+			return
+		if puzzle.solved(e.text):
+			settings(home)
+			account.delete()
+			return
+		puzzle.anew()
+		e.text = ""
+		go.disabled = true
+		hint.text = Lang.t("Chưa đúng, thử mã mới nhé.")
+	go.pressed.connect(act)
+	e.text_submitted.connect(func(_t): act.call())
 
 
 ## Before the first game on a phone or tablet. There is no way round it.
