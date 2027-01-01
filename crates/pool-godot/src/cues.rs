@@ -25,11 +25,13 @@ const FLAT: f64 = 5.0;
 /// The highest a tip goes, just inside the miscue ring [R].
 const TOP: f64 = 0.6;
 /// A full-length cue is twice as heavy as a jump cue: it runs on after the hit and holds the
-/// ball down, the more so the steeper it stands. Up to the first angle [deg] the ball comes off
-/// the bed freely, from the second on only this share of its bounce is left. (The kernel
-/// strikes in an instant and knows nothing of it: there the heavier cue hopped higher.)
-/// Estimated from play, where a full cue gets over a ball only when flat and hard, from afar.
-const HELD: (f64, f64, f64) = (20.0, 45.0, 0.3);
+/// ball down, the more so the steeper it stands. `(angle [deg], the share of its bounce off the
+/// bed that is left)`, straight lines between. (The kernel strikes in an instant and knows nothing
+/// of it: there the heavier cue hopped higher, and a draw shot from near a rail, the butt up
+/// 10 to 20 degrees, flew higher than a ball.) A level cue is left alone: what the cloth does to those
+/// strokes was fitted without this. Estimated from play, where a full cue gets over a ball only
+/// with 30 degrees and a hard stroke, and a hard draw shot over the rail hops by a centimetre or two.
+const HELD: [(f64, f64); 4] = [(4.0, 1.0), (9.0, 0.56), (30.0, 0.56), (45.0, 0.3)];
 
 /// What the parts of a playing cue change about a shot. The default is `Cue::Play` itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,9 +118,10 @@ impl Cue {
         if self == Self::Jump {
             return 1.0;
         }
-        let (free, held, left) = HELD;
-        let x = ((theta.to_degrees() - free) / (held - free)).clamp(0.0, 1.0);
-        1.0 - (1.0 - left) * x * x * (3.0 - 2.0 * x)
+        let deg = theta.to_degrees().clamp(HELD[0].0, HELD[3].0);
+        let k = HELD[1..3].iter().filter(|p| deg > p.0).count();
+        let (from, to) = (HELD[k], HELD[k + 1]);
+        from.1 + (to.1 - from.1) * (deg - from.0) / (to.0 - from.0)
     }
 
     /// The shot, struck with this cue by a hand moving at `s.v0`.

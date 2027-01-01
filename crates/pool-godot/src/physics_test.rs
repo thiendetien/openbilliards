@@ -588,6 +588,8 @@ fn a_full_cue_jumps_worse_than_the_jump_cue() {
     }
     assert!(height(Cue::Play, 5.0, 40.0) < 2.0 * R);   // not over a ball
     assert!(height(Cue::Play, 5.0, 30.0) > 2.0 * R);   // flat and hard it still goes
+    assert!(height(Cue::Play, 6.0, 13.0) < 0.022);     // a hard draw shot over the rail: a hop, no jump
+    assert!(height(Cue::Play, 6.0, 20.0) < 2.0 * R);
 }
 
 #[test]
