@@ -6,13 +6,13 @@ class_name PurseView
 extends RefCounted
 
 
+const COIN := preload("res://assets/still/coin.webp")
+
+
 ## A coin: the diamond of a rail on brass.
 static func coin(on: CanvasItem, at: Vector2, r: float, dim := false) -> void:
-	var gold := UiKit.GOLD.darkened(0.45) if dim else UiKit.GOLD
-	on.draw_circle(at, r, gold.darkened(0.45), true, -1.0, true)
-	on.draw_circle(at, r * 0.88, gold, true, -1.0, true)
-	on.draw_arc(at, r * 0.68, 0, TAU, 28, gold.darkened(0.35), maxf(r * 0.12, 1.0), true)
-	on.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r * 0.44), at + Vector2(r * 0.26, 0), at + Vector2(0, r * 0.44), at + Vector2(-r * 0.26, 0)]), gold.darkened(0.55))
+	RenderingServer.canvas_item_set_default_texture_filter(on.get_canvas_item(), RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+	on.draw_texture_rect(COIN, Rect2(at - Vector2(r, r) * 1.1, Vector2(r, r) * 2.2), false, Color(0.55, 0.55, 0.55) if dim else Color.WHITE)
 
 
 ## A number with a coin after it, its right end at `right`, on the line `y`.

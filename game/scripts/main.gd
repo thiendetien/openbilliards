@@ -644,7 +644,8 @@ func _build_hud() -> void:
 			intro.loop(reel))
 	menu.online.connect(func(what: String, code: String):
 		match what:
-			"host": online.host(GameSettings.read("online/open"))
+			"host": online.host()
+			"table": online.host(code.get_slice("/", 0), int(code.get_slice("/", 1)))
 			"join": online.join(code)
 			"cancel": online.leave()
 		)
@@ -2563,12 +2564,13 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 	if flow.paid(r) != "":
 		how += "\n" + flow.paid(r)
 	var line := "%s\n%s  %d – %d  %s" % [how, flow.names[0], flow.score[0], flow.score[1], flow.names[1]]
+	var mine: bool = flow.ai[r["winner"]] == 0 and flow.remote != r["winner"]
 	var again := [Lang.t("Xem cú cuối"), func(): replay.open(_rack_over.bind(r, true))]
 	if online.playing():
 		var done := flow.match_winner() >= 0
 		if not seen:
 			earnings.net_rack((champion if done else int(r["winner"])) == 0, done)
-		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]], PurseView.earned(earnings))
+		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]], PurseView.earned(earnings), mine)
 		return
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()
@@ -2580,11 +2582,11 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 			title = Lang.t("Vô địch %s") % cup
 			if Cup.wins(run["cup"]) == 1:
 				line += Lang.t("\nPhần thưởng: %s. Cơ lấy ở Cửa hàng%s") % [Cup.prizes(run["cup"]), Lang.t(", nỉ chọn lúc vào bàn") if Cup.CUPS[run["cup"]].has("cloths") else ""]
-		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again], PurseView.earned(earnings))
+		ui.ask(title, line, [[Lang.t("Xem nhánh đấu"), _to_bracket], again], PurseView.earned(earnings), mine)
 	elif flow.match_winner() >= 0:
-		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings))
+		ui.ask(Lang.t("%s thắng trận") % w, line, [[Lang.t("Đấu lại"), _rematch], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings), mine)
 	else:
-		ui.ask(Lang.t("%s thắng ván") % w, line, [[Lang.t("Ván tiếp theo"), _start_rack], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings))
+		ui.ask(Lang.t("%s thắng ván") % w, line, [[Lang.t("Ván tiếp theo"), _start_rack], again, [Lang.t("Về menu"), go_home]], PurseView.earned(earnings), mine)
 
 
 func _to_bracket() -> void:

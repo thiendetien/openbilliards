@@ -11,7 +11,7 @@ signal quit_to_home
 signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
-signal online(what: String, code: String)   # "host", "join" a room, or "cancel" (online.gd)
+signal online(what: String, code: String)   # "host" or "join" a room, a "table" of a hall, or "cancel" (online.gd)
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
@@ -121,7 +121,11 @@ func home() -> void:
 ## The three goals, each to be changed for another.
 func goals() -> void:
 	in_match = false
-	var v := _slope(_page("Mục tiêu", home), 16)
+	var cols := UiKit.hbox(20)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page("Mục tiêu", home).add_child(cols)
+	var v := _column(cols, 1.0)
+	_still(cols, "goals")
 	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.DIM))
 	var list := Goals.open()
 	for i in list.size():
@@ -148,12 +152,12 @@ func versus() -> void:
 		}.merged(chosen_game())))
 
 
-## Where the balls are in the picture of each game (tools/menu_pictures.gd), in shares of it.
+## Where the balls are in the picture of each game (tools/blender/stills.py prints them), in shares of it.
 const BALLS := {
-	"nine": Rect2(0.31, 0.20, 0.45, 0.48),
-	"den": Rect2(0.32, 0.39, 0.36, 0.19),
-	"ten": Rect2(0.30, 0.22, 0.54, 0.46),
-	"eight": Rect2(0.31, 0.23, 0.55, 0.46),
+	"nine": Rect2(0.37, 0.27, 0.29, 0.37),
+	"den": Rect2(0.27, 0.36, 0.46, 0.27),
+	"ten": Rect2(0.37, 0.25, 0.42, 0.37),
+	"eight": Rect2(0.36, 0.27, 0.44, 0.36),
 }
 
 
@@ -346,29 +350,53 @@ func _name_tile(title: String, key: String) -> PanelContainer:
 	return p
 
 
-## Somebody on their own device: open a room, take a seat in an open one, or type the code of a
-## friend's. `error`: why it did not work a moment ago.
+## Somebody on their own device: the halls, where one sits down at a table. `error`: why it did
+## not work a moment ago.
 func friends(error := "") -> void:
 	in_match = false
+	GameSettings.write("online/secs", Online.wanted_secs())
 	var v := _page("Đấu qua mạng", home)
 	if error != "":
 		v.add_child(UiKit.label(error, 21, Color("ff7a66")))
-	var cols := UiKit.hbox(16)
+	var halls := TableHall.new()
+	var head := UiKit.hbox(14)
+	v.add_child(head)
+	var tabs := PanelContainer.new()
+	UiKit.segments(tabs, TableHall.NAMES.keys().map(func(h): return [h, Lang.t(TableHall.NAMES[h])]), TableHall.hall, halls.go_to, 190, 50)
+	tabs.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tabs)
+	head.add_spacer(false)
+	head.add_child(UiKit.label("Tên bạn", 21, UiKit.IVORY, UiKit.HEAD))
+	var name_ := _typed("match/name1", 16)
+	name_.custom_minimum_size = Vector2(190, 50 if UiKit.touch else 44)
+	name_.add_theme_font_override("font", UiKit.HEAD)
+	name_.add_theme_font_size_override("font_size", 23)
+	head.add_child(name_)
+	head.add_child(UiKit.button("Phòng có mã", by_code, 170))
+	head.add_child(UiKit.primary("Chơi ngay", halls.play_now, 190))
+	v.add_child(halls)
+	halls.sit.connect(func(code): online.emit("join", code))
+	halls.take.connect(func(hall_, n): online.emit("table", "%s/%d" % [hall_, n]))
+
+
+## With somebody one knows: my own room, or the code of theirs.
+func by_code() -> void:
+	in_match = false
+	var v := _page("Phòng có mã", friends)
+	var cols := UiKit.hbox(20)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
-	var left := _column(cols, 1.35)
-	var who := _name_tile("Tên của bạn", "match/name1")
-	who.size_flags_vertical = Control.SIZE_FILL
-	left.add_child(who)
-	_open_rooms(left)
-	left.add_child(UiKit.primary("Tạo phòng", new_room))
+	var left := _column(cols, 1.25)
+	var make := MenuTile.new("Tạo phòng", "Bạn nhận một mã năm số, gửi cho người muốn đánh cùng", "res://assets/menu/hotseat.webp", new_room)
+	make.big = 40
+	left.add_child(make)
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("234354"), Color("10222d"), Slant.BLUE, 0.62, 26).even())
 	cols.add_child(card)
 	var right := Slant.Column.new(10)
 	card.add_child(right)
-	right.add_child(UiKit.label("Vào bằng mã phòng", 34, UiKit.IVORY, UiKit.TITLE))
+	right.add_child(UiKit.label("Vào phòng của bạn bè", 34, UiKit.IVORY, UiKit.TITLE))
 	var code := CodeSlots.new()
 	right.add_child(code)
 	var join := func():
@@ -397,47 +425,6 @@ func friends(error := "") -> void:
 	_root.set_meta("digits", press)
 
 
-## The rooms anybody may walk into, as they come and go.
-func _open_rooms(into: Container) -> void:
-	var card := PanelContainer.new()
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Color("1b3444"), Color("0f1f29"), Slant.BLUE, 0.5, 20).even())
-	into.add_child(card)
-	var col := Slant.Column.new(6)
-	card.add_child(col)
-	col.add_child(UiKit.label("Phòng đang chờ người", 28, UiKit.IVORY, UiKit.TITLE))
-	var note := UiKit.label("Đang tìm phòng…", 19, UiKit.DIM)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size.x = 380      # (measured without a width it would be as tall as the page)
-	col.add_child(note)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	var list := UiKit.vbox(0)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var lobby := Lobby.new()
-	var shown := [[]]
-	lobby.listed.connect(func(rooms: Variant):
-		note.visible = rooms == null or rooms.is_empty()
-		note.text = Lang.t("Không lấy được danh sách phòng, kiểm tra mạng.") if rooms == null else Lang.t("Chưa có phòng nào. Tạo phòng cho mọi người vào, ai mở game cũng thấy.")
-		var now: Array = [] if rooms == null else rooms
-		if now == shown[0]:
-			return
-		shown[0] = now
-		for old in list.get_children():
-			old.queue_free()
-		for r: Dictionary in now:
-			var clock := Lang.t("mỗi cú %d giây") % r["secs"] if r["secs"] > 0 else Lang.t("không giới hạn giờ")
-			var far := (Lang.t("%d điểm") if r["game"] == "den" else Lang.t("%d ván")) % r["race"]
-			var line := _line(r["name"], "%s, %s, %s" % [Lang.t(MatchFlow.GAMES[r["game"]]["name"]), far, clock], Lang.t("Vào"), UiKit.GOLD,
-				func(): online.emit("join", r["code"]), 0, 64)
-			line.mouse_filter = Control.MOUSE_FILTER_PASS      # (so that the list can be dragged)
-			list.add_child(line))
-	card.add_child(lobby)
-
-
 ## The code of a room as it is typed: a place for each digit, the next one lit.
 class CodeSlots extends Control:
 	const MOST := 5
@@ -464,7 +451,7 @@ class CodeSlots extends Control:
 
 func new_room() -> void:
 	GameSettings.write("online/secs", Online.wanted_secs())
-	_setup("Tạo phòng", friends, [OptionTile.new("Ai vào được", "online/open", [[false, "Bạn có mã"], [true, "Mọi người"]]), OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
+	_setup("Tạo phòng", by_code, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
 		new_room, Lang.t("Mở phòng"), func(): online.emit("host", ""))
 
 
@@ -499,18 +486,28 @@ func dialling() -> void:
 
 
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
-func room(code: String, guest := false, for_all := false) -> void:
+## `hall_`: it is for everybody, at table `n` there.
+func room(code: String, guest := false, hall_ := "", n := 0) -> void:
 	if guest:
 		var w := _room_screen(Lang.t("Phòng %s") % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
 		return
-	var v := _room_screen("Phòng của bạn")
-	v.add_child(UiKit.label("Phòng đang hiện cho mọi người, bạn bè vào bằng mã này" if for_all else "Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
-	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.TITLE))
 	var copy := UiKit.button("Chép mã", Callable(), 320)
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(code)
 		copy.text = Lang.t("Đã chép"))
+	if hall_ != "":
+		var t := _room_screen(Lang.t("Bàn của bạn"))
+		t.add_child(UiKit.label(Lang.t(TableHall.NAMES[hall_]), 24, UiKit.DIM, UiKit.HEAD))
+		t.add_child(UiKit.label(Lang.t("Bàn %d") % n if n > 0 else "…", 96, UiKit.GOLD, UiKit.TITLE))
+		t.add_child(UiKit.label("Đang chờ người ngồi vào, có người là bắt đầu.", 21, UiKit.IVORY))
+		t.add_child(_gap(8))
+		t.add_child(UiKit.label(Lang.t("Rủ bạn bè thì gửi mã %s") % code, 21, UiKit.DIM))
+		t.add_child(copy)
+		return
+	var v := _room_screen("Phòng của bạn")
+	v.add_child(UiKit.label("Đưa mã này cho bạn của bạn", 22, UiKit.DIM))
+	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.TITLE))
 	v.add_child(copy)
 	v.add_child(_gap(8))
 	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
@@ -543,7 +540,7 @@ func about_stranger(from: Callable) -> void:
 func _room_screen(title: String) -> VBoxContainer:
 	var v := _screen(title, func():
 		online.emit("cancel", "")
-		friends(), 0.35, true, Lang.t("Hủy"))
+		friends(), 0.35, true, Lang.t("Hủy"), "wait")
 	return v
 
 
@@ -552,7 +549,7 @@ func practice() -> void:
 	var v := _slope(_page("Luyện tập", home), 14)
 	var top := UiKit.hbox(14)
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	top.size_flags_stretch_ratio = 4.0
+	top.size_flags_stretch_ratio = 1.15
 	v.add_child(top)
 	var free := MenuTile.new("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "res://assets/menu/free.webp", func(): choose_table({"mode": "practice"}, practice))
 	var solo := MenuTile.new("9 bi một mình", "Đủ luật, hết bàn càng ít lượt càng tốt", "res://assets/menu/solo.webp", func(): choose_table({"mode": "solo", "game": "nine"}, practice))
@@ -562,6 +559,7 @@ func practice() -> void:
 		pair[0].fact = Lang.t("Kỷ lục %d lượt") % rec_solo if rec_solo > 0 else ""
 	for b: MenuTile in [free, solo, ten]:
 		b.big = 36
+		b.focus = Vector2(0.5, 0.34)          # (where the tile is low: the balls under the words)
 		b.custom_minimum_size.y = 120
 		top.add_child(b)
 	var set_ := UiKit.hbox(14)        # (the two aids: aim_marks.gd)
@@ -578,9 +576,10 @@ func practice() -> void:
 			row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			v.add_child(row)
 		var rec := Practice.best(d["id"])
-		var b := MenuTile.new(d["name"], d["about"], "", func(): play.emit({"mode": "practice", "drill": d["id"]}))
+		var b := MenuTile.new(d["name"], d["about"], "res://assets/drills/%s.webp" % d["id"], func(): play.emit({"mode": "practice", "drill": d["id"]}))
 		b.big = 25
 		b.small = 16
+		b.focus = Vector2(0.62, 0.25)
 		b.note = "%d / %d" % [rec, Practice.top_score(d)]
 		b.custom_minimum_size.y = 104
 		row.add_child(b)
@@ -714,7 +713,7 @@ func _confirmed(v: Container, text: String, act: Callable) -> void:
 
 
 func statistics() -> void:
-	var v := _inner(_page("Bida Sim", home, "stats"))
+	var v := _inner(_page("Bida Sim", home, "stats"), false, "stats")
 	v.add_child(UiKit.label("Tính các trận đấu với máy.", 19, UiKit.DIM))
 	var top := UiKit.hbox(0)
 	v.add_child(top)
@@ -725,13 +724,13 @@ func statistics() -> void:
 		[Lang.t("Chuỗi thắng dài nhất"), str(Stats.n("best_streak"))],
 	]:
 		var c := UiKit.vbox(-6)
-		c.custom_minimum_size.x = 240
+		c.custom_minimum_size.x = 176
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.add_child(UiKit.label(f[1], 76, UiKit.GOLD if f[1] != "–" and f[1] != "0" else UiKit.DIM, UiKit.TITLE))
 		c.add_child(UiKit.label(f[0], 18))
 		top.add_child(c)
 	v.add_child(_gap(8))
-	var cols := UiKit.hbox(48)
+	var cols := UiKit.hbox(40)
 	v.add_child(cols)
 	var racks := Stats.n("racks")
 	var games := [
@@ -753,7 +752,7 @@ func statistics() -> void:
 		col.add_child(_heading(list[0]))
 		for f in list[1]:
 			var h := UiKit.hbox()
-			h.custom_minimum_size.x = 450
+			h.custom_minimum_size.x = 340
 			var l := UiKit.label(f[0], 19, UiKit.DIM)
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			h.add_child(l)
@@ -786,7 +785,7 @@ func pause(kind: String) -> void:
 
 
 func settings(from: Callable) -> void:
-	var v := _screen("Cài đặt", from, 0.55, false) if in_match else _inner(_page("Bida Sim", home, "settings"))
+	var v := _screen("Cài đặt", from, 0.55, false) if in_match else _inner(_page("Bida Sim", home, "settings"), false, _tab if _tab in ["account", "about"] else "settings")
 	v.custom_minimum_size.x = 700
 	var tabs := PanelContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -879,12 +878,15 @@ func _account(v: Container) -> void:
 
 ## Before the first game on a phone or tablet. There is no way round it.
 func consent() -> void:
-	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "")
+	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "", "about")
 	_language(v, consent)
 	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy email."),
 			Lang.t("Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ."),
 			Lang.t("Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
-		v.add_child(UiKit.label(t, 22))
+		var l := UiKit.label(t, 22)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 700
+		v.add_child(l)
 	v.add_child(_gap(6))
 	for p in [["privacy", Lang.t("Chính sách quyền riêng tư")], ["terms", Lang.t("Điều khoản sử dụng")]]:
 		var b := UiKit.button(Lang.t("Đọc %s") % Lang.t(p[1]).to_lower(), func(): _read(p[1], Legal.page(p[0]), consent), 420, 56)
@@ -944,6 +946,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/menu_back.gdshader")
 	m.set_shader_parameter("lean", Slant.LEAN)
+	m.set_shader_parameter("wall", preload("res://assets/menu/ground.webp"))
 	ground.material = m
 	ground.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ground.theme = UiKit.theme()
@@ -1029,8 +1032,8 @@ func _slope(page: VBoxContainer, gap: int) -> VBoxContainer:
 
 
 ## A dark card over the rest of a page, for words and numbers. `middle`: a few things in the
-## middle of it.
-func _inner(page: VBoxContainer, middle := false) -> VBoxContainer:
+## middle of it. `still`: a picture beside it (Still).
+func _inner(page: VBoxContainer, middle := false, still := "") -> VBoxContainer:
 	var v := UiKit.vbox()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var card := PanelContainer.new()
@@ -1048,15 +1051,31 @@ func _inner(page: VBoxContainer, middle := false) -> VBoxContainer:
 		clear.add_theme_constant_override(side, 40)
 	card.add_child(clear)
 	clear.add_child(v)
-	page.add_child(card)
+	if still == "":
+		page.add_child(card)
+		return v
+	var row := UiKit.hbox(20)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(row)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(card)
+	_still(row, still)
 	return v
+
+
+func _still(row: Container, what: String) -> void:
+	var s := Still.new(what)
+	s.custom_minimum_size.x = 210
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_stretch_ratio = 1.3 if what == "wait" else 0.72
+	row.add_child(s)
 
 
 ## In a match a fresh sheet down the left side, its edge a rail of the table, with a title
 ## and a way back; else a page. `narrow`: a short list of buttons.
-func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back := "Quay lại") -> VBoxContainer:
+func _screen(title: String, back_to: Callable, dim := 0.35, narrow := true, back := "Quay lại", still := "") -> VBoxContainer:
 	if not in_match:
-		return _inner(_page(title, back_to, "", false, back), narrow)
+		return _inner(_page(title, back_to, "", false, back), narrow, still)
 	close()
 	_back = back_to
 	var shade := ColorRect.new()
@@ -1194,7 +1213,7 @@ func _slider(v: Container, title: String, key: String, lo: float, hi: float, ste
 	s.max_value = hi
 	s.step = step
 	s.value = GameSettings.read(key)
-	s.custom_minimum_size = Vector2(340 if in_match else 520, 44)
+	s.custom_minimum_size = Vector2(340 if in_match else 400, 44)
 	s.focus_mode = Control.FOCUS_NONE
 	var val := UiKit.label(fmt % (s.value * mul), 22, UiKit.IVORY, UiKit.HEAD)
 	val.custom_minimum_size.x = 56

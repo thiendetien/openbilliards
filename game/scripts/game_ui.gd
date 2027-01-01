@@ -73,11 +73,15 @@ func hush() -> void:
 
 
 ## A modal question. `choices` = [[text, callable], ...]; the first is the main one.
-## `more`: something to show between the words and the buttons.
-func ask(title: String, text: String, choices: Array, more: Control = null) -> void:
+## `more`: something to show between the words and the buttons. `won`: with a picture over it all.
+func ask(title: String, text: String, choices: Array, more: Control = null, won := false) -> void:
 	close_dialog()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var v := UiKit.vbox(16)
+	if won:
+		var art := Still.new("win")
+		art.custom_minimum_size = Vector2(460, 120 if UiKit.phone() else 190)
+		v.add_child(art)
 	var head := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)

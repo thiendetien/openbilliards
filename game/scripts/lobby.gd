@@ -1,59 +1,99 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# lobby.gd — playing with people one does not know: the list of open rooms (asked for as long
-# as this node is in the tree), names that are not fit to be shown, players one has blocked,
-# and reports to whoever runs the relay (relay/README.md).
-# There are no accounts. A player is a random number their device has made up (me()), told to
+# lobby.gd — playing with people one does not know: the tables of the halls as they fill and
+# empty (the relay tells, for as long as this node is in the tree), names that are not fit to be
+# shown, players one has blocked, and reports to whoever runs the relay (relay/README.md).
+# There are no accounts here. A player is a random number their device has made up (me()), told to
 # others only in open rooms.
 class_name Lobby
 extends Node
 
-signal listed(rooms: Variant)      # an Array of {code, name, game, race, secs}; null: could not be had
+signal changed
 
-const EVERY := 6.0                 # [s]
+const AGAIN := [2.0, 5.0, 15.0]    # dialled again after so long, the last one for ever [s]
+const MOST_TABLES := 1000
 const REASONS := [["name", "Tên bậy bạ"], ["cheat", "Nghi gian lận"], ["spoil", "Cố tình phá trận"]]
 const MOST := 200                  # blocked players kept, the latest
 
 static var _bad := PackedStringArray()
-var _http := HTTPRequest.new()
+var there := false                 # I know what goes on in the halls
+var lost := false                  # ... and cannot be told at the moment
+var size := {"plain": 0, "club": 0}
+var _tables := {"plain": {}, "club": {}}   # number → {game, race, secs, id, name}, and `code` or {id2, name2, s}
+var _link := NetLink.new()
+var _wait := 0.0
+var _tries := 0
 
 
-func _ready() -> void:
-	_http.timeout = 8.0
-	_http.body_size_limit = 1 << 16
-	_http.request_completed.connect(_came)
-	add_child(_http)
-	_ask()
+func _exit_tree() -> void:
+	_link.hang_up()
 
 
-func _ask() -> void:
-	if _http.request("%s/list/%d" % [_site(), Online.VERSION]) != OK:
-		_came(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+## What is at a table: empty, {name, ...}; only {name, id} if I have blocked who waits there.
+func at(hall: String, n: int) -> Dictionary:
+	return _tables[hall].get(n, {})
 
 
-func _came(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	var json := JSON.new()     # (parse_string would log an error for an old relay's plain text)
-	var good := result == HTTPRequest.RESULT_SUCCESS and status == 200 and json.parse(body.get_string_from_utf8()) == OK and json.data is Array
-	listed.emit(_rooms(json.data) if good else null)
-	get_tree().create_timer(EVERY).timeout.connect(_ask)
+func _process(delta: float) -> void:
+	if _link.state == NetLink.DOWN:
+		_wait -= delta
+		if _wait <= 0.0:
+			_wait = AGAIN[mini(_tries, AGAIN.size() - 1)]
+			_tries += 1
+			_link.dial("%s/hall/%d" % [Online.relay(), Online.VERSION])
+	var news := false
+	for m in _link.poll(delta):
+		news = _heard(m) or news
+	if _link.state == NetLink.DOWN and not lost and _tries > 0:
+		lost = true
+		news = true
+	if news:
+		changed.emit()
+
+
+func _heard(m: Dictionary) -> bool:
+	if m.get("t") != "hall" or not m.get("tables") is Array or not m.get("size") is Dictionary:
+		return false
+	if m.get("first") == true:
+		_tables = {"plain": {}, "club": {}}
+	there = true
+	lost = false
+	_tries = 0
+	for hall: String in size:
+		size[hall] = clampi(int(Online._num(m["size"], hall)), 0, MOST_TABLES)
+	for t: Variant in m["tables"]:
+		if t is Dictionary and _tables.has(t.get("hall")):
+			var n := int(Online._num(t, "n"))
+			var what := _table(t)
+			if n < 1 or n > MOST_TABLES or what.is_empty():
+				_tables[t["hall"]].erase(n)
+			else:
+				_tables[t["hall"]][n] = what
+	return true
+
+
+## Only what makes sense; empty: nobody is there.
+static func _table(t: Dictionary) -> Dictionary:
+	if not t.get("name") is String or not MatchFlow.GAMES.has(t.get("game")):
+		return {}
+	var id := str(t.get("id")).left(32)
+	var out := {"id": id, "name": shown(Online._name(t["name"])), "game": t["game"],
+		"race": clampi(int(Online._num(t, "race")), 1, 100), "secs": clampi(int(Online._num(t, "secs")), 0, 600)}
+	if t.get("name2") is String:
+		var s: Array = t["s"] if t.get("s") is Array and t["s"].size() == 2 else [0, 0]
+		out.merge({"id2": str(t.get("id2")).left(32), "name2": shown(Online._name(t["name2"])), "s": s.map(func(x): return clampi(int(x), 0, 999) if x is float or x is int else 0)})
+		return out
+	var code := str(t.get("code"))
+	if blocked(id):
+		return {"id": id, "name": Lang.t("Đã chặn")}
+	if code.length() != 5 or not code.is_valid_int():
+		return {}
+	out["code"] = code
+	return out
 
 
 static func _site() -> String:
 	return Online.relay().replace("wss://", "https://").replace("ws://", "http://")
-
-
-## Only what makes sense, and nobody who is blocked.
-static func _rooms(list: Array) -> Array:
-	var out := []
-	for r: Variant in list.slice(0, 50):
-		if not r is Dictionary or not MatchFlow.GAMES.has(r.get("game")):
-			continue
-		var code := str(r.get("code"))
-		if code.length() != 5 or not code.is_valid_int() or blocked(str(r.get("id"))):
-			continue
-		out.append({"code": code, "name": shown(Online._name(r.get("name"))), "game": r["game"],
-			"race": clampi(int(Online._num(r, "race")), 1, 100), "secs": clampi(int(Online._num(r, "secs")), 0, 600)})
-	return out
 
 
 # ---- who is who --------------------------------------------------------------------

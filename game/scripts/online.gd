@@ -9,13 +9,14 @@
 # apart. `n` counts these states: after a break in the line the higher one is right.
 # Friends trust each other: a game for points would need a referee nobody can tamper with.
 #
-# A room is for whoever has its code, or open: then it is on a list that everybody sees (lobby.gd).
+# A room is for whoever has its code, or open: then it is a table in a hall that everybody sees (lobby.gd).
 # Strangers do not trust each other: there each side works out the other's shot for itself, balls and
 # rules, and the match stops where the two do not agree (_honest). So nobody may strike before the
 # other has all that went before ("got"). It does not notice a program that aims for its player,
 # nor a host who sets up a rack to their liking.
 #
-#   open   (to the relay) put my room on the list
+#   open   (to the relay) put my room in a hall, at this table; it answers `table`: which it is
+#   score  (to the relay) how the two stand, for those who look on from the hall
 #   hello  who I am, what I play with; the host also says which game it is
 #   aim    the shooter's cue as it moves, to look at only: rounded, and only when it has changed
 #   shot   the stroke, and the table it starts from if that is not the one of the last state.
@@ -29,11 +30,11 @@
 class_name Online
 extends Node
 
-const VERSION := 9             # of these messages: both sides must have the same
+const VERSION := 10            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
-const LIST_EVERY := 300.0      # my open room is put on the list again [s] (the relay forgets it after 15 min)
+const LIST_EVERY := 300.0      # my table is told of again [s] (the relay forgets it after 15 min)
 const HERE_EVERY := 5.0        # never quiet for longer than this [s]
 const SILENT := 14.0           # the friend has been: gone, though the relay may not know it yet
 const AIM_EVERY := 0.2         # (these are most of what a match sends)
@@ -60,6 +61,9 @@ var open := false              # this room is, or was, for everybody
 var stranger := ""             # there: who the other one is (Lobby.me)
 var friend_cue := CueParts.PLAIN
 var link := NetLink.new()
+var _hall := "plain"           # where my open room is to be ...
+var _table := 0                # ... and at which table; 0: any
+var _told := []                # the score, as the hall knows it
 var _path := ""
 var _seat := 0
 var _code := ""
@@ -111,8 +115,12 @@ static func relay() -> String:
 
 
 # ---- the room -------------------------------------------------------------------
-func host(for_all: bool) -> void:
-	open = for_all
+## `hall`: for everybody, at table `n` there if it is free.
+func host(hall := "", n := 0) -> void:
+	open = hall != ""
+	_hall = hall
+	_table = n
+	_told = []
 	_enter("/new")
 
 
@@ -161,17 +169,25 @@ func _say(what: Dictionary) -> void:
 	link.send(what)
 
 
-## My room, for the list.
+## The game at my table. In the plain hall it is always 9-ball.
+func _mine() -> Dictionary:
+	var game := GameMenu.chosen_game()
+	if open and _hall == "plain":
+		game.merge({"game": "nine", "race": GameSettings.read("match/race")}, true)
+	return game
+
+
+## My table, for the hall.
 func _advertise() -> void:
 	_listed = 0.0
-	var game := GameMenu.chosen_game()
-	_say({"t": "open", "v": VERSION, "id": Lobby.me(), "name": GameSettings.read("match/name1"), "game": game["game"], "race": game["race"], "secs": wanted_secs()})
+	var game := _mine()
+	_say({"t": "open", "v": VERSION, "id": Lobby.me(), "name": GameSettings.read("match/name1"), "game": game["game"], "race": game["race"], "secs": wanted_secs(), "hall": _hall, "table": _table})
 
 
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_say({"t": "hello", "again": again, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"cue": CueParts.chosen(), "game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
+		"cue": CueParts.chosen(), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
@@ -185,7 +201,7 @@ func _meet(m: Dictionary) -> void:
 		if Lobby.blocked(stranger):
 			_say({"t": "bye"})
 			if _seat == 0:
-				host(true)     # another room, without them
+				host(_hall, _table)     # another room, without them
 			else:
 				_stop(Lang.t("Bạn đã chặn người trong phòng này"))
 			return
@@ -193,7 +209,7 @@ func _meet(m: Dictionary) -> void:
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
-	var rules: Dictionary = m if _seat == 1 else {"game": GameMenu.chosen_game(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
+	var rules: Dictionary = m if _seat == 1 else {"game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
 	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
 	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true}
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
@@ -218,7 +234,7 @@ func _meet(m: Dictionary) -> void:
 # ---- what comes in -----------------------------------------------------------------
 func _heard(m: Dictionary) -> void:
 	var t := str(m.get("t", ""))
-	if not t in ["room", "peer", "no"]:   # the friend's own words
+	if not t in ["room", "peer", "no", "table"]:   # the friend's own words
 		_quiet = 0.0
 		_here = true
 	match t:
@@ -230,12 +246,20 @@ func _heard(m: Dictionary) -> void:
 				open = m.get("open") == true
 			_joined(m.get("peer") == true)
 			if phase == Phase.ROOM and not _here:
-				main.menu.room(_code, _seat == 1, open)
+				main.menu.room(_code, _seat == 1, _hall if open else "")
 				if open and _seat == 0:
 					_advertise()
+		"table":
+			if open and _seat == 0 and m.get("hall") in TableHall.NAMES:
+				_table = int(_num(m, "n"))
+				_hall = m["hall"]
+				if phase == Phase.ROOM and _table < 1:
+					_stop(Lang.t("Sảnh này vừa hết bàn, thử lại sau ít phút"))
+				elif phase == Phase.ROOM and not _here:
+					main.menu.room(_code, false, _hall, _table)
 		"peer":
 			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true:   # came and went: nobody else can sit there now
-				host(true)
+				host(_hall, _table)
 				return
 			_joined(m.get("on") == true)
 		"no":
@@ -300,10 +324,14 @@ func _process(delta: float) -> void:
 	if phase == Phase.OFF:
 		return
 	_hold_the_line(minf(delta, 1.0))
-	if phase != Phase.PLAY:
-		_listed += delta
-		if open and _seat == 0 and not _here and _listed > LIST_EVERY and link.state == NetLink.UP:
+	_listed += delta
+	if open and _seat == 0 and link.state == NetLink.UP:
+		if _listed > LIST_EVERY:
 			_advertise()
+		elif phase == Phase.PLAY and main.flow.score != _told:
+			_told = main.flow.score.duplicate()
+			_say({"t": "score", "s": _told})
+	if phase != Phase.PLAY:
 		return
 	var state: int = main.state
 	if state != main.State.PLAYBACK:

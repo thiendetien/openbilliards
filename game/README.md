@@ -370,6 +370,9 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
 - Mạng yếu: cơ đang ngắm chỉ gửi khi có thay đổi (chậm quá 600 ms thì gửi thưa hơn), im 10 giây thì tự nối lại, cú đánh
   lỡ lúc rớt mạng được gửi lại để bên kia vẫn xem được. Một trận đo được khoảng 0,5 KB/giây mỗi máy.
 - Bạn bè tin nhau thì được. Đánh rank thì **phải** có máy chủ tự chạy lõi và làm trọng tài, đừng dùng cách này.
+- Người lạ gặp nhau ở **sảnh** (`table_hall.gd`, `lobby.gd`): mỗi bàn một hình, nhìn là biết thể thức, ai đang ngồi, tỉ số.
+  Sảnh thường chỉ 9 bi, 50 bàn, gần đầy thì mở thêm; Sảnh Câu lạc bộ đủ thể thức, luôn còn bàn. Sảnh Câu lạc bộ đang mở cho
+  tất cả. Khi bán gói thì chỉ người mua mở được bàn ở đó, và **máy chủ** phải kiểm tra việc này.
 - Hai máy phải cùng `Online.VERSION` và cùng phiên bản lõi. Đổi tin nhắn hay cách đánh thì tăng `VERSION`.
 
 Game nối tới `Online.RELAY`, đang chạy trên Cloudflare (đưa bản mới lên: xem `relay/README.md`). Muốn thử với máy chủ trên máy tính
@@ -455,5 +458,6 @@ Nút và ô là hình bình hành nghiêng nhẹ, mép trên và mép dưới ph
 là một số, `Slant.LEAN` (0.0875: cạnh đứng 85 độ; `GameMenu._page` đưa nó cho `menu_back.gdshader`). `Slant.Box` là mặt nút
 trong theme, `Slant.Shine` là vệt sáng khi rê và bấm, `Slant.Column` xếp các hàng lệch dần để mép thẳng một đường.
 
-Hình trong `assets/menu/` chụp từ chính bi, cơ, phòng của game bằng `tools/menu_pictures.gd` (tên hình sau `--` để chụp
-lại vài cái), cúp vàng dựng bằng `tools/blender/trophy.py`. Chụp xong chạy `--import`.
+Hình trong `assets/menu/`, `seats/` (bàn trong sảnh), `drills/` (bài tập), `still/` (hình cạnh các trang, đồng xu) render bằng
+`tools/blender/stills.py`, mặt bi lấy từ game bằng `tools/ball_paint.gd`; cách chạy ghi ở đầu hai file. Cúp vàng: `tools/blender/trophy.py`.
+Render xong chạy `--import`. Nó in ra chỗ bi nằm trong hình của mỗi thể thức, chép vào `BALLS` trong `game_menu.gd`.
