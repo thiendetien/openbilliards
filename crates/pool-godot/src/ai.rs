@@ -244,13 +244,18 @@ const AT_THE_POCKET: f64 = 0.3;
 /// A ball that runs along a rail may graze it: how far it may turn there [rad].
 const GRAZE: f64 = 0.35;
 
+/// The pocket `ball` went into, whichever way.
+pub fn pocket_of(rec: &ShotRecord, ball: u8) -> Option<usize> {
+    rec.events.iter().find_map(|e| match e.kind {
+        EventKind::BallPocket { ball: b, pocket } if b.0 == ball => Some(usize::from(pocket)),
+        _ => None,
+    })
+}
+
 /// The pocket `ball` went into straight off the cue ball: no bank, no other ball on the way,
 /// for either. Nobody has to call such a shot. None: it stayed up, or went in some other way.
 pub fn obvious(rec: &ShotRecord, ball: u8) -> Option<usize> {
-    let pocket = rec.events.iter().find_map(|e| match e.kind {
-        EventKind::BallPocket { ball: b, pocket } if b.0 == ball => Some(usize::from(pocket)),
-        _ => None,
-    })?;
+    let pocket = pocket_of(rec, ball)?;
     let hole = rec.initial.table.pockets.get(pocket)?.center;
     let hole = (hole.x, hole.y);
     let from = balls(&rec.initial).iter().find(|b| b.0 == ball)?.1;

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# call_picker.gd — "Gọi lỗ": tap the pocket (10-ball: the ball first, if it is not the lowest) that
+# call_picker.gd — "Gọi lỗ": tap the pocket (10-ball and 3-6-9: the ball first, if it is not the lowest) that
 # the coming shot is meant for. Only for banks, combinations and the like: a ball that goes
 # straight in needs no call (PoolSim.obvious_pocket). It tells the referee and shows no way there.
 class_name CallPicker
@@ -34,7 +34,7 @@ func toggle() -> void:
 		flow.called = {}
 		main.ui.announce(Lang.t("Bỏ gọi lỗ"))
 	else:
-		_ball = flow.on_ball() if flow.on_ball() > 0 else 8
+		_ball = flow.callable_balls()[0]
 		_pockets = JSON.parse_string(main.sim.table_json())["pockets"]
 		_was_aim_view = main.aim_view
 		main._set_aim_view(false)
@@ -51,7 +51,7 @@ func close() -> void:
 
 
 func hint() -> String:
-	return Lang.t("Chạm bi, rồi chạm lỗ định đánh vào") if main.flow.game == "ten" else Lang.t("Chạm lỗ định đánh bi 8 vào")
+	return Lang.t("Chạm bi, rồi chạm lỗ định đánh vào") if main.flow.game != "eight" else Lang.t("Chạm lỗ định đánh bi 8 vào")
 
 
 func _process(_delta: float) -> void:
@@ -72,7 +72,7 @@ func _ball_at(id: int) -> Vector2:
 
 
 func _balls() -> Array:
-	return main.flow.on_table().map(func(b): return int(b)) if main.flow.game == "ten" else [8]
+	return main.flow.callable_balls()
 
 
 func _draw() -> void:

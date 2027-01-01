@@ -34,6 +34,7 @@ const DEFAULTS := {
 	"match/points": 20,            # den_369.gd: how far a match goes, what the 9 is worth, the 9 on a foul
 	"match/nine": 3,
 	"match/strict": false,
+	"match/lift": true,            # a 3, 6 or 9 potted by luck comes back up
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",

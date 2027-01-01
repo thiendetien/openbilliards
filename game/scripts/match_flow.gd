@@ -52,6 +52,7 @@ var game := "nine"          # of GAMES; "den": 9-ball for points (den_369.gd)
 var called := {}            # {ball, pocket} for the coming shot, if it was called (call_picker.gd)
 var nine := 3               # den: what the 9 is worth
 var strict := false         # den: the 9 on a foul loses the rack
+var lift := true            # den: a 3, 6 or 9 that went in by luck comes back up and pays nothing
 var done := false           # this rack is over
 var race := 5               # racks to win; den: points
 var names := [Lang.t("Người chơi 1"), Lang.t("Người chơi 2")]
@@ -83,6 +84,7 @@ func play_as(cfg: Dictionary) -> void:
 	race = clampi(int(cfg.get("race", 0)), 0, 100)
 	nine = clampi(int(cfg.get("nine", 3)), 3, 4)
 	strict = cfg.get("strict") == true
+	lift = cfg.get("lift") == true
 
 
 ## Alone: where the fewest visits of this game are kept (GameSettings).
@@ -93,7 +95,7 @@ func record_key() -> String:
 ## How far it goes, in words.
 func target() -> String:
 	if game == "den":
-		return Lang.t("Đánh đền tới %d điểm") % race
+		return Lang.t("Đánh đền tới %d điểm") % race + (Lang.t(", bi rùa nhặt lên") if lift else "")
 	return ("" if game == "nine" else Lang.t(GAMES[game]["name"]) + ", ") + (Lang.t("Đua %d ván") if game == "nine" else Lang.t("đua %d ván")) % race
 
 
@@ -181,16 +183,51 @@ func _on_eight() -> bool:
 	return not is_break() and (on_table().all(func(b): return b >= 8) or on_table().all(func(b): return b <= 8))
 
 
-## A shot that can be called: every one in 10-ball, the 8 in 8-ball.
+## A shot that can be called: every one in 10-ball, the 8 in 8-ball, the balls that pay in 3-6-9.
 func may_call() -> bool:
-	return not is_break() and not push and asked() == "" and (game == "ten" or (game == "eight" and _on_eight()))
+	return not is_break() and not push and asked() == "" and (game == "ten" or (game == "eight" and _on_eight()) or (game == "den" and lift))
+
+
+## The balls a call can be for, the likeliest first.
+func callable_balls() -> Array:
+	var up := on_table().map(func(b): return int(b))
+	if game == "eight":
+		return [8]
+	if game == "den":
+		up = up.filter(func(b): return Den369.worth(b, nine) > 0)
+	up.sort()
+	return up
+
+
+## 3-6-9: which of the balls that pay went in by luck. Meant was what was called, and the lowest
+## ball when it went straight in. On the break, on a push out and on a foul nothing is lifted.
+func _lucky(j: Dictionary, breaking: bool, pushed: bool) -> Array:
+	if game != "den" or not lift or breaking or pushed or j.has("error") or not j["fouls"].is_empty():
+		return []
+	var c := called
+	return j["pocketed"].map(func(b): return int(b)).filter(func(b):
+		if Den369.worth(b, nine) == 0:
+			return false
+		if c.get("ball", 0) == b:
+			return sim.pocket_of(b) != c["pocket"]
+		return sim.obvious_pocket(b) < 0)
+
+
+## The rack goes on with `back` up again, for seat `next`.
+func _lift(back: Array, next: int) -> void:
+	for id: int in back:
+		sim.spot_ball(id)
+	var up := on_table().map(func(b): return int(b)) + back.filter(func(b): return not on_table().has(float(b)))
+	up.sort()
+	_take('{"phase":"play","shooter":%d,"breaker":%d,"onTable":[%s],"consecutiveFouls":{"1":%d,"2":%d},"pendingDecision":null,"foulContext":null,"result":null}' % [
+		next + 1, int(view["breaker"]), ",".join(up.map(func(b): return str(b))), fouls_of(0), fouls_of(1)])
 
 
 ## What the rules hear about the shot just played. What went in plainly was meant to.
 func _call() -> String:
 	if push:
 		return '{"kind":"push"}'
-	if not may_call():
+	if not may_call() or game == "den":     # (9-ball knows no calls: _lucky)
 		return "null"
 	var c := called
 	if c.is_empty():
@@ -215,7 +252,7 @@ func goal() -> Dictionary:
 		return {"first": _mine() + ([8] if may else []), "keep": _mine(), "money": 8, "money_on": may, "rotation": false, "called": true}
 	if game == "ten":
 		return {"first": [on_ball()], "keep": [on_ball()], "money": 10, "money_on": on_ball() == 10, "rotation": true, "called": true}
-	return {"first": [on_ball()], "keep": on_table(), "money": 9, "money_on": true, "rotation": true}
+	return {"first": [on_ball()], "keep": on_table(), "money": 9, "money_on": true, "rotation": true, "called": game == "den" and lift}
 
 
 func can_push() -> bool:
@@ -231,12 +268,13 @@ func fouls_of(seat: int) -> int:
 
 
 ## Judge the shot just played and commit it to the table. Returns
-## {fouls: [codes], potted: [ids], respot: [ids], hand: bool, ask: bool, winner: seat or -1, by: code}.
+## {fouls: [codes], potted: [ids], lifted: [ids, 3-6-9: potted by luck and back up], respot: [ids], hand: bool, ask: bool, winner: seat or -1, by: code}.
 func settle() -> Dictionary:
 	var seat := shooter()
 	var breaking := is_break()
 	var pushed := push
 	var j: Dictionary = JSON.parse_string(sim.rules_judge(ruleset, state, _call()))
+	var lifted := _lucky(j, breaking, pushed)
 	sim.commit_shot()
 	push = false
 	called = {}
@@ -264,6 +302,12 @@ func settle() -> Dictionary:
 	if j["terminal"] != null:
 		out["winner"] = int(j["terminal"]["winner"]) - 1
 		out["by"] = j["terminal"]["reason"]
+	out["lifted"] = lifted
+	if not lifted.is_empty():
+		out["potted"] = out["potted"].filter(func(b): return not b in lifted)
+		if out["winner"] < 0 or 9 in lifted:    # (else the rack is won anyway)
+			_lift(lifted, seat if not out["potted"].is_empty() else 1 - seat)
+			out.merge({"winner": -1, "by": "", "respot": lifted}, true)
 	if game == "den":
 		Den369.settle(out, seat, breaking, pushed, nine, strict)
 	_count(out)

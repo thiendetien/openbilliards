@@ -2496,9 +2496,13 @@ func go_on(r: Dictionary, seat: int) -> void:
 		if flow.fouls_of(1 - flow.shooter()) == 2:
 			sub += Lang.t(". %s đã 2 lỗi liên tiếp, thêm lỗi nữa là thua ván") % who
 		ui.announce(Lang.t("Lỗi: ") + ", ".join(why), sub, true, 3.5)
-	elif not r["potted"].is_empty():
+	elif not (r["potted"].is_empty() and r.get("lifted", []).is_empty()):
 		var ids: Array = r["potted"].map(func(b): return str(b))
-		ui.announce(Lang.t("Vào bi ") + ", ".join(ids) + ("" if paid == "" else ": " + paid), Lang.t("%s đánh tiếp") % next if next == who else Lang.t("Lượt của %s") % next)
+		var back := ", ".join(r.get("lifted", []).map(func(b): return str(b)))       # 3-6-9: potted by luck
+		var what := Lang.t("Ăn rùa bi %s, nhặt lên") % back
+		if not ids.is_empty():
+			what = Lang.t("Vào bi ") + ", ".join(ids) + ("" if paid == "" else ": " + paid) + ("" if back == "" else Lang.t(". Bi %s ăn rùa, nhặt lên") % back)
+		ui.announce(what, Lang.t("%s đánh tiếp") % next if next == who else Lang.t("Lượt của %s") % next)
 	else:
 		ui.announce(Lang.t("Lượt của %s") % next)
 	var share := flow.new_groups()

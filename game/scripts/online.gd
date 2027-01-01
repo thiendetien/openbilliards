@@ -30,7 +30,7 @@
 class_name Online
 extends Node
 
-const VERSION := 10            # of these messages: both sides must have the same
+const VERSION := 11            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -211,7 +211,7 @@ func _meet(m: Dictionary) -> void:
 		friend = Lang.t("Đối thủ")
 	var rules: Dictionary = m if _seat == 1 else {"game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
 	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
-	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true}
+	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true}
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
 	_exts = clampi(int(_num(rules, "exts")), 0, 5)
 	_n = 0
@@ -745,6 +745,7 @@ static func _result(v: Variant) -> Dictionary:
 		"fouls": (r["fouls"] as Array).filter(func(c): return MatchFlow.FOULS.has(c)) if r.get("fouls") is Array else [],
 		"potted": balls.call("potted"),
 		"respot": balls.call("respot"),
+		"lifted": balls.call("lifted"),
 		"hand": r.get("hand") == true,
 		"ask": r.get("ask") == true,
 		"winner": clampi(int(_num(r, "winner")), -1, 1) if r.has("winner") else -1,

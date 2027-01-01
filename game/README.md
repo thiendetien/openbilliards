@@ -132,8 +132,9 @@ tính trước cú vào lỗ qua băng (`lucky`), và mỗi băng bi cái chạm
 lục ít lượt nhất. `MatchFlow.solo` trả lượt về cho người chơi sau mỗi cú; không có đẩy bi (cần đối thủ).
 10 bi vẫn phải gọi lỗ; bi vào mà không gọi thì nằm luôn dưới lỗ và tốn một lượt. Mỗi thể thức một kỷ lục riêng.
 
-**Đánh đền 3-6-9** (`scripts/den_369.gd`): luật 9 bi, nhưng tính điểm: bi 3 ăn 1, bi 6 ăn 2, bi 9 ăn 3 (chọn được 4), ăn rùa
-cũng tính. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm; ba lỗi liên tiếp thì mất ván và đền bi 9. Vào bi 9 ngay cú phá ăn
+**Đánh đền 3-6-9** (`scripts/den_369.gd`): luật 9 bi, nhưng tính điểm: bi 3 ăn 1, bi 6 ăn 2, bi 9 ăn 3 (chọn được 4).
+**Ăn rùa** bi 3, 6, 9 (tùy chọn `lift`, mặc định "Nhặt lên"): bi đặt lại, không có điểm, chỉ đánh tiếp nếu còn bi khác vào. Không phải rùa là bi nhỏ nhất vào thẳng,
+hoặc bi đã gọi vào đúng lỗ đã gọi (cộng bi, đánh băng); cú phá và cú đẩy bi không xét. Chọn "Tính điểm" thì rùa cũng ăn. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm; ba lỗi liên tiếp thì mất ván và đền bi 9. Vào bi 9 ngay cú phá ăn
 trọn cả ba. Phạm lỗi mà rơi bi 9: đặt lại, hoặc thua ván và đền bi 9 (tùy chọn). Hết ván mà có người đủ điểm thì xong trận,
 bằng điểm thì đánh thêm ván. Chỉ có điểm, không có tiền. Có ở đấu máy, hai người một máy và chơi mạng.
 

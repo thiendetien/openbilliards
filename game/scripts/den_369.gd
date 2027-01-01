@@ -1,9 +1,11 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # den_369.gd — "đánh đền 3-6-9", as 9-ball is played in Vietnamese pool halls: the same rules, but
-# the 3, the 6 and the 9 are worth points. Potted cleanly, lucky or not, they pay the shooter; the
-# 3 or the 6 going down on a foul pays the other one instead. Points only, never money.
+# the 3, the 6 and the 9 are worth points. Potted cleanly they pay the shooter; the 3 or the 6 going
+# down on a foul pays the other one instead. Points only, never money.
 #
+#   one of them by luck        back on its spot, pays nothing, and the turn goes on only if another ball
+#                              went in (MatchFlow.lift, _lucky); or it counts like any other, as they agree
 #   the 9 on the break         all three at once
 #   the 9 on a foul            back on its spot; "strict": the rack is lost and the 9 paid
 #   three fouls in a row       the rack is lost and the 9 paid

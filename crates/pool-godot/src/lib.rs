@@ -382,6 +382,12 @@ impl PoolSim {
         self.record.as_ref().and_then(|r| ai::obvious(r, ball as u8)).map_or(-1, |k| k as i64)
     }
 
+    /// The pocket `ball` went into in the last shot, whichever way (before commit_shot). -1: it did not.
+    #[func]
+    fn pocket_of(&self, ball: i64) -> i64 {
+        self.record.as_ref().and_then(|r| ai::pocket_of(r, ball as u8)).map_or(-1, |k| k as i64)
+    }
+
     /// Judge the last shot (before commit_shot). `call` is JSON, "null" for none.
     #[func]
     fn rules_judge(&self, ruleset: GString, state: GString, call: GString) -> GString {

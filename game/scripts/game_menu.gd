@@ -225,7 +225,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	var game: String = GameSettings.read("match/game")
 	var kind := OptionTile.new("Thể thức", "match/game", [["nine", "9 bi"], ["den", "Đánh đền 3-6-9"], ["ten", "10 bi"], ["eight", "8 bi"]], {
 		"nine": Lang.t("Đánh từ bi nhỏ, bi 9 vào lỗ là thắng ván."),
-		"den": Lang.t("Bi 3 ăn 1 điểm, bi 6 ăn 2. Phạm lỗi mà rơi bi 3, 6 thì đối thủ được điểm."),
+		"den": Lang.t("Bi 3 ăn 1 điểm, bi 6 ăn 2, phạm lỗi thì đền. Cộng bi hay đánh băng thì bấm Gọi lỗ trước."),
 		"ten": Lang.t("Bi 10 vào cuối cùng là thắng. Đánh băng hay bi đẩy bi thì bấm Gọi lỗ trước."),
 		"eight": Lang.t("Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8."),
 	}[game], "res://assets/menu/%s.webp" % game)
@@ -241,6 +241,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	if game == "den":
 		tiles.append(OptionTile.new("Bi 9 ăn", "match/nine", Den369.NINES.map(func(n): return [n, Lang.t("%d điểm") % n])))
 		tiles.append(OptionTile.new("Lỗi mà rơi bi 9", "match/strict", [[false, "Đặt lại bi 9"], [true, "Thua ván"]]))
+		tiles.append(OptionTile.new("Ăn rùa bi 3, 6, 9", "match/lift", [[true, "Nhặt lên"], [false, "Tính điểm"]]))
 	for i in range(0, tiles.size(), 2):
 		var row := UiKit.hbox(10)
 		row.custom_minimum_size.y = 104
@@ -1344,7 +1345,7 @@ func _row(v: Container, title: String, c: Control) -> void:
 static func chosen_game() -> Dictionary:
 	var den: bool = GameSettings.read("match/game") == "den"
 	return {"game": GameSettings.read("match/game"), "race": GameSettings.read("match/points" if den else "match/race"),
-		"nine": GameSettings.read("match/nine"), "strict": GameSettings.read("match/strict")}
+		"nine": GameSettings.read("match/nine"), "strict": GameSettings.read("match/strict"), "lift": GameSettings.read("match/lift")}
 
 
 ## Buttons of which one is on, bound to a setting. `options` = [[value, text], ...].
