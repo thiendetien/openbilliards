@@ -898,6 +898,12 @@ func pause(kind: String) -> void:
 	v.add_child(UiKit.button("Rời phòng" if over_net else "Về menu chính", func(): quit_to_home.emit(), 320))
 
 
+## Something this page shows has been changed by a key.
+func refresh() -> void:
+	if _root and _root.has_meta("again"):
+		_root.get_meta("again").call()
+
+
 func settings(from: Callable) -> void:
 	var v := _screen("Cài đặt", from, 0.55, false) if in_match else _inner(_page("Bida Sim", home, "settings"), false, _tab if _tab in ["account", "about"] else "settings")
 	v.custom_minimum_size.x = 700
@@ -922,6 +928,9 @@ func settings(from: Callable) -> void:
 					GameSettings.write("online/blocked", [])
 					settings(from))
 		"look":
+			_root.set_meta("again", settings.bind(from))
+			if not GameSettings.mobile():
+				_choice(v, "Màn hình", "video/screen", [["full", "Toàn màn hình"], ["window", "Cửa sổ"]])
 			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]] + ([] if GameSettings.mobile() else [["ultra", "Ultra"]]))
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
 			_slider(v, "Cỡ bi khi ngắm", "video/aim_zoom", 1.0, 3.0 if UiKit.phone() else 2.0, 0.1, "%.0f%%", 100.0)

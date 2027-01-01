@@ -380,6 +380,8 @@ Màu lấy từ bàn bida: đá phiến (nền), lơ xanh (đang chọn), ngà (
 đánh, kỷ lục), đỏ (lỗi). Font Barlow và Barlow Condensed, giấy phép OFL trong `assets/fonts/`.
 Phím **H** mở bảng điều khiển (`scripts/key_help.gd`): chỉ những gì cần, phím luyện tập và gọi lỗ chỉ hiện khi dùng được.
 
+Toàn màn hình hay cửa sổ (chỉ PC): Cài đặt → Hình và tiếng, hoặc F11, Alt+Enter (`GameSettings.apply_screen`).
+
 Tốc độ chuột: số 1 trong Cài đặt là `GameSettings.AIM_UNIT` và `STROKE_UNIT`. Game đọc số đếm thô của chuột (`main.gd`, `hand_of`), nên tốc độ con trỏ của Windows và cỡ cửa sổ không ảnh hưởng.
 
 ## Đấu với bạn qua mạng

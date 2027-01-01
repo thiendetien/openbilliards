@@ -236,6 +236,7 @@ func _ready() -> void:
 		UiKit.fit_phone(get_window(), DEVICES[GameSettings.pretend][0])
 
 	if not (_tested or args.has("screenshot") or args.has("selftest") or args.has("autoshoot")):
+		GameSettings.apply_screen(get_window())
 		curtain = Curtain.new()
 		add_child(curtain)
 	await _reach(0.05)
@@ -865,6 +866,8 @@ func _set_cloth(index: int) -> void:
 ## Bring everything in line with GameSettings.
 func _apply_settings() -> void:
 	GameSettings.apply_volume()
+	if not _tested:
+		GameSettings.apply_screen(get_window())
 	GameSettings.apply_graphics(get_viewport(), env, lamp)
 	aim_sens = GameSettings.read("control/aim") * GameSettings.aim_unit()
 	aim_zoom = GameSettings.read("video/aim_zoom")
@@ -1686,6 +1689,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 ## A finger that came down on the table belongs to it until it is lifted, whatever it
 ## slides over; buttons and sheets take theirs before this (_unhandled_input).
 func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not GameSettings.mobile() and (ev.keycode == KEY_F11 or (ev.alt_pressed and ev.keycode in [KEY_ENTER, KEY_KP_ENTER])):
+		get_viewport().set_input_as_handled()
+		if not ev.echo:
+			GameSettings.write("video/screen", "window" if GameSettings.full_screen(get_window()) else "full")
+			GameSettings.apply_screen(get_window())
+			if menu:
+				menu.refresh()
+		return
 	if not touch_ui:
 		return
 	if ev is InputEventScreenTouch and not ev.pressed:

@@ -12,6 +12,7 @@ const DEFAULTS := {
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.0,         # × hand speed → cue speed
 	"control/style": "stroke",     # stroke | drag | slider (drag on phones/tablets, see read)
+	"video/screen": "window",      # window | full (PC only)
 	"video/graphics": "auto",      # auto | low | medium | high | ultra
 	"video/auto_level": "",        # what "auto" settled on for this device
 	"video/blur": true,            # the hall behind the table out of focus; "auto" gives it up first
@@ -53,6 +54,7 @@ const AIM_UNIT := 0.6              # with a mouse; a finger: 1
 const STROKE_UNIT := 1.0 / 0.7
 
 static var _cfg: ConfigFile
+static var _was := []             # the window before it filled the screen: size, place, mode
 static var pretend := ""          # a PC playing the part of this device (main.gd, --device)
 
 
@@ -105,6 +107,30 @@ static func write(key: String, value: Variant) -> void:
 		_file().set_value("video", "auto_level", "")
 		_file().set_value("video", "blur", true)
 	_file().save(_path())
+
+
+static func full_screen(w: Window) -> bool:
+	return w.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+## The whole screen or a window, as chosen.
+static func apply_screen(w: Window) -> void:
+	var full: bool = read("video/screen") == "full"
+	if mobile() or DisplayServer.get_name() == "headless" or full == full_screen(w):
+		return
+	if full:
+		_was = [w.size, w.position, w.mode]
+		w.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+		return
+	w.mode = Window.MODE_WINDOWED
+	if _was.is_empty():                # it has been full from the start: most of the screen, in its middle
+		var room := DisplayServer.screen_get_usable_rect(w.current_screen)
+		var large := Vector2i(Vector2(16, 9) * minf(room.size.x / 16.0, room.size.y / 9.0) * 0.8)
+		_was = [large, room.position + (room.size - large) / 2, Window.MODE_WINDOWED]
+	w.size = _was[0]
+	w.position = _was[1]
+	if _was[2] == Window.MODE_MAXIMIZED:
+		w.mode = Window.MODE_MAXIMIZED
 
 
 static func apply_volume() -> void:
