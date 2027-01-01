@@ -19,8 +19,8 @@ float dice(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
 
 void vertex() {
 	float n = float(INSTANCE_ID) + 1.0;
-	float near = pow(dice(n), 2.2);                          // few are near, and those are large
-	float r = mix(0.0035, 0.034, near) * size.y;
+	float near = pow(dice(n), 3.2);                          // few are near, and those are large
+	float r = mix(0.0014, 0.082, near) * size.y;
 	float t = TIME * moves + dice(n * 3.1) * 300.0;
 	float fast = mix(0.35, 1.0, near);
 	vec2 way = vec2(dice(n * 1.7), dice(n * 2.3))
@@ -32,8 +32,8 @@ void vertex() {
 	place = way * size + VERTEX * r;
 	VERTEX = place;
 	float flicker = 0.5 + 0.5 * sin(t * (0.35 + 0.4 * dice(n * 9.1)));
-	glow = mix(0.34, 0.085, sqrt(near)) * mix(0.15, 1.0, flicker * flicker);
-	soft = mix(0.55, 0.16, near);
+	glow = mix(0.36, 0.050, pow(near, 0.22)) * mix(0.15, 1.0, flicker * flicker);
+	soft = mix(0.60, 0.09, near);
 }
 
 void fragment() {

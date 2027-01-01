@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Bida Sim fork authors.
 //
 // menu_back.gdshader — the ground of a page of the menu: a photograph out of focus
-// (tools/blender/menu_pictures.py) that drifts very slowly, and a window in it where the table shows.
+// (tools/blender/menu_grounds.py) that drifts very slowly, and a window in it where the table shows.
 shader_type canvas_item;
 
 uniform vec2 size = vec2(1280.0, 720.0);
@@ -21,8 +21,8 @@ void fragment() {
 	vec3 c = mix(texture(last, at).rgb, texture(wall, at).rgb, fresh);
 	// a wide light wanders over it, as from a lamp that swings a little
 	vec2 lamp = vec2(0.5 + 0.32 * sin(t * 0.13 + 0.6), 0.30 + 0.12 * sin(t * 0.17));
-	c *= 0.86 + 0.34 * exp(-4.5 * dot(UV - lamp, UV - lamp));
-	c *= 1.0 - 0.22 * pow(abs(UV.y - 0.5) * 2.0, 2.0);
+	c *= 0.93 + 0.16 * exp(-4.5 * dot(UV - lamp, UV - lamp));
+	c *= 1.0 - 0.10 * pow(abs(UV.y - 0.5) * 2.0, 2.0);
 	c += (fract(52.9829 * fract(dot(FRAGCOORD.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;   // no bands
 	vec2 q = abs(p - window.xy - window.zw * 0.5) - window.zw * 0.5;
 	COLOR = vec4(c, max(q.x, q.y) < 0.0 && window.z > 0.0 ? 0.0 : 1.0);

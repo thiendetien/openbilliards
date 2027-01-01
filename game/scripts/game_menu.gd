@@ -83,8 +83,8 @@ func home() -> void:
 		return
 	account.look()
 	var v := _page("Bida Sim", Callable(), "home")
-	var rows := _rest(v, 12)
-	var top := UiKit.hbox(12)
+	var rows := _rest(v, 8)
+	var top := UiKit.hbox(8)
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.size_flags_stretch_ratio = 1.9
 	rows.add_child(top)
@@ -95,7 +95,7 @@ func home() -> void:
 	first.focus = Vector2(0.5, 0.62)
 	first.size_flags_stretch_ratio = 1.65
 	top.add_child(first.arrive(0.0))
-	var side := UiKit.vbox(12)
+	var side := UiKit.vbox(8)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(side)
 	var net := MenuTile.new("Đấu qua mạng", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
@@ -110,7 +110,7 @@ func home() -> void:
 	cup.calm = true
 	cup.fact = "%s: %s" % [Lang.t(Cup.CUPS[on[0]]["name"]), Lang.t(Cup.ROUNDS[Cup.run_of(on[0])["round"]]).to_lower()] if on.size() == 1 else Lang.t("%d / %d cúp") % [won, Cup.CUPS.size()]
 	side.add_child(cup.arrive(0.10))
-	var low := UiKit.hbox(12)
+	var low := UiKit.hbox(8)
 	low.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(low)
 	low.add_child(MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat).arrive(0.15))
@@ -122,7 +122,7 @@ func home() -> void:
 	low.add_child(shop.arrive(0.25))
 	for t: MenuTile in [net, cup, low.get_child(0), drill, shop]:
 		t.big = 32 if UiKit.phone() else 38
-	var three := UiKit.hbox(12)
+	var three := UiKit.hbox(8)
 	rows.add_child(three)
 	for g in Goals.open():
 		three.add_child(PurseView.Goal.new(g, goals))
@@ -136,7 +136,7 @@ func goals() -> void:
 	_page("Mục tiêu", home).add_child(cols)
 	var v := _column(cols, 1.0)
 	_still(cols, "goals")
-	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.DIM))
+	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.IVORY))
 	var list := Goals.open()
 	for i in list.size():
 		var row := UiKit.hbox(16)
@@ -599,7 +599,7 @@ func cups() -> void:
 	var v := _page("Giải đấu", home)
 	var head := UiKit.hbox(14)
 	v.add_child(head)
-	var about := UiKit.label("Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.", 19, UiKit.DIM)
+	var about := UiKit.label("Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.", 19, UiKit.IVORY)
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	about.clip_text = true
 	head.add_child(about)
@@ -1010,11 +1010,11 @@ func _fit_page(hold: MarginContainer) -> void:
 	var room := hold.get_viewport_rect().size
 	var s := 1.0
 	for i in 2:
-		var air := Vector2.ZERO if UiKit.phone() else room * Vector2(0.06, 0.065)   # (the picture behind shows round it)
+		var air := Vector2.ZERO if UiKit.phone() else room * Vector2(0.075, 0.075)   # (the picture behind shows round it)
 		var side := int(maxf(maxf(36.0, air.x), UiKit.safe_inset().x + 8.0) / s)
 		hold.add_theme_constant_override("margin_left", side)
 		hold.add_theme_constant_override("margin_right", side)
-		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.7)) / s))
+		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.6)) / s))
 		hold.add_theme_constant_override("margin_bottom", int(maxf(maxf(22.0, air.y), UiKit.safe_inset().y) / s))
 		var need := hold.get_combined_minimum_size()
 		s = minf(1.0, minf(room.x / need.x, room.y / need.y) * s if i == 1 and s < 1.0 else minf(room.x / need.x, room.y / need.y))

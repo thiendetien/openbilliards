@@ -38,8 +38,8 @@ static func shadow(ci: RID, r: Rect2) -> void:
 	if _under == null:
 		_under = StyleBoxFlat.new()
 		_under.draw_center = false
-		_under.shadow_color = Color(0, 0, 0, 0.42)
-		_under.shadow_size = 22
+		_under.shadow_color = Color(0, 0, 0, 0.24)
+		_under.shadow_size = 12
 	_under.draw(ci, r)
 
 

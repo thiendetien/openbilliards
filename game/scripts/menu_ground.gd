@@ -7,15 +7,15 @@ class_name MenuGround
 extends ColorRect
 
 const PICTURES := {
-	"play": [preload("res://assets/menu/back_play.webp"), Color("ffe2b4")],
-	"versus": [preload("res://assets/menu/back_versus.webp"), Color("b9dcff")],
-	"online": [preload("res://assets/menu/back_online.webp"), Color("c8f0e0")],
-	"cups": [preload("res://assets/menu/back_cups.webp"), Color("ffc98c")],
-	"shop": [preload("res://assets/menu/back_shop.webp"), Color("ffe6c4")],
-	"stats": [preload("res://assets/menu/back_stats.webp"), Color("ffd6b0")],
-	"settings": [preload("res://assets/menu/back_settings.webp"), Color("b9dcff")],
+	"play": [preload("res://assets/menu/back_play.webp"), Color("e8eee8")],
+	"versus": [preload("res://assets/menu/back_versus.webp"), Color("e8eee8")],
+	"online": [preload("res://assets/menu/back_online.webp"), Color("e8eee8")],
+	"cups": [preload("res://assets/menu/back_cups.webp"), Color("e8eee8")],
+	"shop": [preload("res://assets/menu/back_shop.webp"), Color("e8eee8")],
+	"stats": [preload("res://assets/menu/back_stats.webp"), Color("e8eee8")],
+	"settings": [preload("res://assets/menu/back_settings.webp"), Color("e8eee8")],
 }
-const SPECKS := 34
+const SPECKS := 64
 const TURN := 0.055                 # of the page: how far turning one carries the nearest dust
 
 static var _last := ""              # the picture of the page before this one

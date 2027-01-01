@@ -38,7 +38,7 @@ func _ready() -> void:
 	var left := UiKit.vbox(8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(left)
-	_note = UiKit.label("Đang vào sảnh…", 20, UiKit.DIM)
+	_note = UiKit.label("Đang vào sảnh…", 20, UiKit.IVORY)
 	left.add_child(_note)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

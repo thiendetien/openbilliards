@@ -127,6 +127,9 @@ func _words_under(ci: RID, r: Rect2) -> void:
 	var px := 22 if big >= 50 else small
 	var wide := UiKit.SAY.get_string_size(fact, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 3).x if fact != "" else 0.0
 	var says := about
+	while fact != "" and px > 15 and UiKit.SAY.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room - wide - 16.0:
+		px -= 1                            # (rather a little smaller than not at all)
+		wide = UiKit.SAY.get_string_size(fact, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 3).x
 	if fact != "" and UiKit.SAY.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room - wide - 16.0:
 		says = ""
 	var high := 0.0
@@ -173,7 +176,7 @@ func _words_over() -> void:
 	var y := pad + big * 0.85
 	draw_string(UiKit.LOUD, Vector2(pad, y), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, px, UiKit.DIM if disabled else UiKit.IVORY)
 	draw_multiline_string(UiKit.BODY, Vector2(pad, y + small + 9), about, HORIZONTAL_ALIGNMENT_LEFT, size.x - pad * 2.0, small, -1, Color(UiKit.DIM if disabled else UiKit.IVORY, 0.86))
-	draw_string(UiKit.SAY, Vector2(pad, size.y - 16), fact, HORIZONTAL_ALIGNMENT_LEFT, size.x - pad * 2.0, 27, UiKit.DIM if disabled else UiKit.GOLD)
+	draw_string(UiKit.SAY, Vector2(pad, size.y - 16), fact, HORIZONTAL_ALIGNMENT_LEFT, -1, mini(27, int(27.0 * (size.x - pad * 2.0) / maxf(UiKit.SAY.get_string_size(fact, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x, 1.0))), UiKit.DIM if disabled else UiKit.GOLD)
 
 
 func _stand(ci: RID, r: Rect2) -> void:
