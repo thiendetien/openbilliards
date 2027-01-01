@@ -23,6 +23,7 @@ const DEFAULTS := {
 	"table/hall": "studio",        # studio: studio.gd | street: street.gd | hanoi: hanoi.gd | emerald: emerald.gd | red: theatre.gd | club: club.gd
 	"game/lang": "vi",             # vi | en (lang.gd)
 	"game/legal": 0,               # which version of the terms was agreed to (legal.gd)
+	"game/film_seen": false,       # the opening film has run to its end once: from then on it can be skipped
 	"game/prepared": false,        # has been started once: the shaders are compiled (curtain.gd)
 	"practice/spot": false,        # practice only (aim_marks.gd): the dead spot on the ball
 	"practice/laser": false,       # and the line that cuts it towards the pocket

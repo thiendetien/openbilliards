@@ -121,6 +121,7 @@ var _reel := ""
 var _take := 0
 var _at := 0.0                    # into this take [s]
 var _loops := false
+var whole := false               # this one is watched to its end: nothing skips it
 var _pressed := false            # a tap that began during the film
 var _far := 9.4
 var _black: ColorRect
@@ -253,6 +254,7 @@ func _start(reel: String, loops: bool, far: float) -> void:
 	_take = 0
 	_at = 0.0
 	_pressed = false
+	whole = false
 	_warm.clear()
 	_measure()
 	_black.modulate.a = 1.0
@@ -562,7 +564,7 @@ func _along(points: Array, share: float) -> Vector3:
 
 func _input(ev: InputEvent) -> void:
 	get_viewport().set_input_as_handled()     # nothing reaches the table meanwhile
-	if warming():
+	if warming() or whole:
 		return
 	if ev is InputEventKey:
 		if ev.is_pressed() and not ev.is_echo():

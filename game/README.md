@@ -233,7 +233,7 @@ hình học của lõi, hai bàn cùng kích thước. Dựng lại bằng `blen
 trong `shaders/table.gdshader`. Phin xếp bi: `scripts/rack_film.gd` + `shaders/rack_film.gdshader`.
 
 Máy quay phim là `scripts/intro.gd`: mỗi cảnh (`TAKES`) có đường đi, ống kính, chỗ lấy nét; ghép lại thành cuộn (`REELS`):
-mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua, tắt ở Cài đặt → Hình và tiếng.
+mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua (riêng phim mở game: lần đầu phải xem hết, `game/film_seen`), tắt ở Cài đặt → Hình và tiếng.
 Xóa phông tắt ở mức đồ họa Thấp.
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 

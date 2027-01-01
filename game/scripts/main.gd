@@ -2143,8 +2143,11 @@ func _open() -> void:
 		TableBuilder.set_gloss(0.0)
 		hall.dusk(1.0)
 		_shots = null
+		if intro.whole:
+			GameSettings.write("game/film_seen", true)
 		go_home()
 	intro.play("opening", HALL_DEPTH[_hall_id])
+	intro.whole = not GameSettings.read("game/film_seen")
 
 
 ## The camera of the film, its focus, and the balls when the film has the break in it.
