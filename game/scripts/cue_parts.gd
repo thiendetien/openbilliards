@@ -32,6 +32,7 @@ const CUES := [
 	["gold", "Hắc kim", "carbon", BRASS, 9],
 	["dragon", "Rồng lửa", "curly", BRASS, 10],
 ]
+const WOUND := ["ebony", "night", "gold"]      # with linen round the handle, the others have leather or none
 const SHAFTS := {                  # to look at only
 	"maple": "Ngọn gỗ phong", "curly": "Ngọn phong vân sóng", "ash": "Ngọn tần bì", "roasted": "Ngọn phong nung",
 	"spliced": "Ngọn phong ghép 8 mảnh", "forged": "Ngọn carbon vân đá", "carbon": "Ngọn carbon dệt",

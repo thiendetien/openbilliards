@@ -68,6 +68,7 @@ var apart := false             # taken apart at the joint: "play" is then the sh
 var _cues := {}                 # play, break, jump (as in cues.rs): MeshInstance3D
 var _dressed := ""
 var _kind := "play"
+var _round := {}
 var _tint := Color(0.3, 0.3, 0.3)
 
 
@@ -137,12 +138,34 @@ func _turn(pieces: Array, from := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/cue.gdshader")
 	m.set_shader_parameter("grain", grain())
 	m.set_shader_parameter("cloth_tint", _tint)
 	mi.material_override = m
+	_finish(m)
 	add_child(mi)
 	return mi
+
+
+## What stands round it (the Ultra level mirrors that): hall, balls... as the balls have it.
+func surround(what: Dictionary) -> void:
+	_round.merge(what, true)
+	for k in _cues:
+		_finish(_cues[k].material_override)
+
+
+func _finish(m: ShaderMaterial) -> void:
+	m.shader = load("res://shaders/cue_ultra.gdshader" if Look.ultra() else "res://shaders/cue.gdshader")
+	if not Look.ultra():
+		return
+	m.set_shader_parameter("timber", load(TableBuilder.FINE + "wood.webp"))
+	m.set_shader_parameter("hide", load(TableBuilder.FINE + "leather.webp"))
+	for k: String in _round:
+		m.set_shader_parameter(k, _round[k])
+
+
+## About the colour of its shaft, as a ball mirrors it.
+func front() -> Vector3:
+	return Vector3(0.05, 0.052, 0.058) if _kind == "play" and CueParts.cue(_dressed)["shaft"] in ["forged", "carbon"] else Vector3(0.62, 0.46, 0.28)
 
 
 ## The cloth shines up at the cue.
@@ -200,6 +223,8 @@ func dress(id: String) -> void:
 		for part in ["shaft", "fore", "wrap", "sleeve", "ring"]:
 			m.set_shader_parameter(part + "_art", load(CueParts.picture(part, shaft if part == "shaft" else id)))
 		m.set_shader_parameter("shaft_gloss", 0.8 if shaft in ["forged", "carbon"] else 0.55)
+		m.set_shader_parameter("wooden", 0.0 if shaft in ["forged", "carbon"] else 1.0)
+		m.set_shader_parameter("thread", 1.0 if id in CueParts.WOUND else 0.0)
 	take(_kind)
 
 

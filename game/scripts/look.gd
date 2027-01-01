@@ -46,8 +46,9 @@ static func ball(m: ShaderMaterial, id: int, dark: GeometryInstance3D) -> void:
 
 
 ## The balls mirror the cue (Ultra only).
-static func cue(balls: Array, ends: Array) -> void:
+static func cue(balls: Array, ends: Array, front := Vector3(0.62, 0.46, 0.28)) -> void:
 	for n: MeshInstance3D in balls:
+		n.material_override.set_shader_parameter("cue_front", front)
 		n.material_override.set_shader_parameter("cue_tip", ends[0])
 		n.material_override.set_shader_parameter("cue_butt", ends[1])
 

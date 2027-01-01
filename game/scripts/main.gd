@@ -569,6 +569,9 @@ func _mirror_hall(id: String) -> void:
 		var i := _all_balls.find(n)
 		Look.ball(m, i, _all_shadows[i] if i < _all_shadows.size() else null)
 	Look.cloth(id)
+	if cue:
+		cue.surround({"hall": BallTextures.hall(id), "hall_half": HALF[id], "ring_lamp": not id in OWN_LAMP, "shades": id in SHADES,
+			"paints": (_all_balls[0].material_override as ShaderMaterial).get_shader_parameter("paints") if _all_balls else null})
 	if hall is Hall:
 		hall.fine(Look.ultra())
 
@@ -1322,7 +1325,7 @@ func _show_cue(ends: Array) -> void:
 	var there := cue.visible and not ends.is_empty()
 	TableBuilder.set_cue(ends[0] if there else Vector3.INF, ends[1] if there else Vector3.ZERO)
 	if Look.ultra():
-		Look.cue(ball_nodes, ends if there else [Vector3(0, 100, 0), Vector3(0, 100, 1)])
+		Look.cue(ball_nodes, ends if there else [Vector3(0, 100, 0), Vector3(0, 100, 1)], cue.front())
 
 
 func _mirror_balls() -> void:
@@ -1341,6 +1344,8 @@ func _mirror_balls() -> void:
 	_lying = lies
 	_mirrored_cloth = tint
 	cue.set_cloth(tint)
+	if Look.ultra():
+		cue.surround({"balls": at, "lies": lies, "paint": ball_ids, "count": at.size()})
 	TableBuilder.set_liner_balls(at)
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
