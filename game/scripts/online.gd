@@ -728,11 +728,8 @@ static func _num(m: Dictionary, key: String) -> float:
 
 
 static func _name(v: Variant) -> String:
-	var out := ""
-	for c in str(v).left(16):
-		out += c if c.unicode_at(0) >= 32 else ""
-	out = out.strip_edges()
-	return out if v is String and out != "" else Lang.t("Người chơi")
+	var who := Nick.clean(v) if v is String else ""
+	return who if who != "" else Lang.t("Người chơi")
 
 
 static func _cue(v: Variant) -> String:

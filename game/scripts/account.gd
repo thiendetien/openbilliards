@@ -66,6 +66,11 @@ func lapsed() -> bool:
 	return state != IN and _cfg.get_value("me", "who", "") != ""
 
 
+## In, what the account holds has come, and there is no name for others to see in it yet.
+func nameless() -> bool:
+	return state == IN and saved_at() != "" and Nick.mine() == ""
+
+
 ## Their name at Google, "" when it has not been told. Shown on this device only.
 func called() -> String:
 	return _cfg.get_value("me", "name", "")
@@ -353,7 +358,7 @@ func _wipe() -> void:
 	Cup.wipe()
 	for key in _records():
 		GameSettings.write(key, 0)
-	GameSettings.write("match/name1", GameSettings.DEFAULTS["match/name1"])
+	GameSettings.write(Nick.KEY, GameSettings.DEFAULTS[Nick.KEY])
 	CueParts.choose(CueParts.PLAIN)
 
 
@@ -375,14 +380,13 @@ static func gather() -> Dictionary:
 	var best := {}
 	for key in _records():
 		best[key] = GameSettings.read(key, 0)
-	var called: String = GameSettings.read("match/name1")
 	var out := {
 		"stats": _section(Stats._file(), "stats"),
 		"won": _section(Cup._file(), "won"),
 		"runs": _section(Cup._file(), "runs"),
 		"cues": _section(Wallet.file(), "cues"),
 		"goals": _section(Wallet.file(), "goals"),
-		"me": {"name": "" if called == Lang.t(GameSettings.DEFAULTS["match/name1"]) else called, "cue": CueParts.chosen()},
+		"me": {"name": Nick.mine(), "cue": CueParts.chosen()},
 		"best": best,
 	}
 	return whole(JSON.parse_string(JSON.stringify(out)))
@@ -398,8 +402,8 @@ static func put(all: Dictionary) -> void:
 	Stats._file().save(Stats.path)
 	Cup._file().save(Cup.path)
 	Wallet.save()
-	if all["me"]["name"] != "":
-		GameSettings.write("match/name1", all["me"]["name"])
+	if Nick.ok(all["me"].get("name")):
+		GameSettings.write(Nick.KEY, all["me"]["name"])
 	CueParts.choose(all["me"]["cue"])
 	for key in _records():
 		GameSettings.write(key, all["best"].get(key, 0))
@@ -429,7 +433,7 @@ static func merge(base: Dictionary, mine: Dictionary, theirs: Dictionary) -> Dic
 		"runs": by.call("runs", func(_k, b, m, t): return _changed(b, m, t)),
 		"cues": by.call("cues", func(_k, b, m, t): return _each(b if b is Dictionary else {}, m if m is Dictionary else {}, t if t is Dictionary else {}, _cue)),
 		"goals": by.call("goals", func(key, b, m, t): return _sum(b, m, t) if key == "done" else _changed(b, m, t)),
-		"me": by.call("me", func(_k, b, m, t): return _changed(b, m, t)),
+		"me": by.call("me", func(key, b, m, t): return t if key == "name" and Nick.ok(t) else _changed(b, m, t)),
 		"best": by.call("best", func(key, b, m, t): return _least(m, t) if key.begins_with("solo/") else _best(b, m, t)),
 	}
 

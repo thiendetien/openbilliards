@@ -33,7 +33,12 @@ var _pressed := Vector2.INF         # where the finger came down beside the shee
 func _init() -> void:
 	layer = 10
 	account.free = func() -> bool: return is_open() and not in_match
-	account.changed.connect(func(): if _on("account"): settings(home))
+	account.changed.connect(func():
+		if _on("account"):
+			if account.nameless():     # the first time they are in
+				naming(settings.bind(home))
+			else:
+				settings(home))
 	account.arrived.connect(func():
 		if not ClothPicker.unlocked(ClothPicker.index_of(GameSettings.read("table/cloth"))):
 			cloth_picked.emit(0)
@@ -82,6 +87,9 @@ func home() -> void:
 		consent()
 		return
 	account.look()
+	if account.nameless():
+		naming(home)
+		return
 	var v := _page("Bida Sim", Callable(), "home")
 	var rows := _rest(v, 8)
 	var top := UiKit.hbox(8)
@@ -333,11 +341,12 @@ func _caption(on: Control, title: String, about: String) -> Label:
 
 
 func hotseat() -> void:
-	_setup("Hai người một máy", home, [_name_tile("Người thứ nhất", "match/name1"), _name_tile("Người thứ hai", "match/name2")], hotseat, "Vào bàn", func():
+	_setup("Hai người một máy", home, [_name_tile("Người thứ nhất", true), _name_tile("Người thứ hai", false)], hotseat, "Vào bàn", func():
 		play.emit({"mode": "hotseat", "names": [GameSettings.read("match/name1"), GameSettings.read("match/name2")]}.merged(chosen_game())))
 
 
-func _name_tile(title: String, key: String) -> PanelContainer:
+## `mine`: the player's own name, which stays as it is.
+func _name_tile(title: String, mine: bool) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -346,18 +355,70 @@ func _name_tile(title: String, key: String) -> PanelContainer:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	p.add_child(col)
 	col.add_child(UiKit.label(title, 21, UiKit.IVORY, UiKit.HEAD))
-	var e := _typed(key, 16)
-	e.custom_minimum_size = Vector2(0, 50 if UiKit.touch else 44)
-	e.add_theme_font_override("font", UiKit.HEAD)
-	e.add_theme_font_size_override("font_size", 24)
+	if mine:
+		var l := UiKit.label(GameSettings.read(Nick.KEY), 26, UiKit.GOLD, UiKit.HEAD)
+		l.custom_minimum_size.y = 50 if UiKit.touch else 44
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		col.add_child(l)
+		return p
+	var e := Nick.field(GameSettings.read("match/name2") if Nick.clean(GameSettings.read("match/name2")) == GameSettings.read("match/name2") else "")
+	e.placeholder_text = Lang.t(GameSettings.DEFAULTS["match/name2"])
+	e.text_changed.connect(func(_t): GameSettings.write("match/name2", e.text if e.text != "" else GameSettings.DEFAULTS["match/name2"]))
 	col.add_child(e)
 	return p
+
+
+## The name others see, asked for once: the first time one is signed in, or else the first time
+## one goes to play online. `back`: where one can go instead, if anywhere.
+func naming(then: Callable, back := Callable()) -> void:
+	in_match = false
+	var v := _screen("Chọn tên của bạn", back, 0.35, false, "Quay lại", "about")
+	var say := func(text: String, size: int, color: Color) -> Label:
+		var l := UiKit.label(text, size, color)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 600
+		v.add_child(l)
+		return l
+	say.call(Lang.t("Người chơi khác thấy tên này khi đấu qua mạng. Chỉ chọn một lần, sau này không đổi được."), 22, UiKit.IVORY)
+	var e := Nick.field()
+	e.placeholder_text = "a-z, 0-9"
+	e.custom_minimum_size = Vector2(420, 60)
+	e.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	e.add_theme_font_size_override("font_size", 32)
+	v.add_child(e)
+	var hint: Label = say.call(Lang.t("Chữ a-z và số 0-9, từ %d tới %d ký tự.") % [Nick.LEAST, Nick.MOST], 19, UiKit.DIM)
+	var sure := [false]
+	var go := UiKit.primary("Lấy tên này", Callable(), 420)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	go.disabled = true
+	v.add_child(go)
+	e.text_changed.connect(func(_t):
+		sure[0] = false
+		go.text = Lang.t("Lấy tên này")
+		go.disabled = not (Nick.ok(e.text) and Nick.decent(e.text))
+		hint.text = Lang.t("Tên này không dùng được, chọn tên khác nhé.") if Nick.ok(e.text) and not Nick.decent(e.text) else Lang.t("Chữ a-z và số 0-9, từ %d tới %d ký tự.") % [Nick.LEAST, Nick.MOST])
+	var take := func():
+		if go.disabled:
+			return
+		if not sure[0]:
+			sure[0] = true
+			go.text = Lang.t("Bấm lần nữa để lấy tên %s") % e.text
+			return
+		GameSettings.write(Nick.KEY, e.text)
+		account.sync()
+		then.call()
+	go.pressed.connect(take)
+	e.text_submitted.connect(func(_t): take.call())
+	e.grab_focus.call_deferred()
 
 
 ## Somebody on their own device: the halls, where one sits down at a table. `error`: why it did
 ## not work a moment ago.
 func friends(error := "") -> void:
 	in_match = false
+	if Nick.mine() == "":
+		naming(friends, home)
+		return
 	GameSettings.write("online/secs", Online.wanted_secs())
 	var v := _page("Đấu qua mạng", home)
 	if error != "":
@@ -371,11 +432,8 @@ func friends(error := "") -> void:
 	head.add_child(tabs)
 	head.add_spacer(false)
 	head.add_child(UiKit.label("Tên bạn", 21, UiKit.IVORY, UiKit.HEAD))
-	var name_ := _typed("match/name1", 16)
-	name_.custom_minimum_size = Vector2(190, 50 if UiKit.touch else 44)
-	name_.add_theme_font_override("font", UiKit.HEAD)
-	name_.add_theme_font_size_override("font_size", 23)
-	head.add_child(name_)
+	head.add_child(UiKit.label(Nick.mine(), 23, UiKit.GOLD, UiKit.HEAD))
+	head.add_child(_gap(0))
 	head.add_child(UiKit.button("Phòng có mã", by_code, 170))
 	head.add_child(UiKit.primary("Chơi ngay", halls.play_now, 190))
 	v.add_child(halls)
@@ -457,18 +515,6 @@ func new_room() -> void:
 	GameSettings.write("online/secs", Online.wanted_secs())
 	_setup("Tạo phòng", by_code, [OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS), OptionTile.new("Thêm giờ mỗi ván", "online/exts", Online.EXTS)],
 		new_room, Lang.t("Mở phòng"), func(): online.emit("host", ""))
-
-
-## A text field bound to a setting; empty is the default again.
-func _typed(key: String, most: int) -> LineEdit:
-	var e := LineEdit.new()
-	e.text = GameSettings.read(key)
-	e.max_length = most
-	e.custom_minimum_size = Vector2(360, 50)
-	e.text_changed.connect(func(t: String):
-		t = t.strip_edges()
-		GameSettings.write(key, t if t != "" else GameSettings.DEFAULTS[key]))
-	return e
 
 
 ## The code can be typed on a keyboard as well.
@@ -599,12 +645,6 @@ func cups() -> void:
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	about.clip_text = true
 	head.add_child(about)
-	head.add_child(UiKit.label("Tên bạn", 21, UiKit.IVORY, UiKit.HEAD))
-	var name_ := _typed("match/name1", 16)
-	name_.custom_minimum_size = Vector2(250, 50 if UiKit.touch else 44)
-	name_.add_theme_font_override("font", UiKit.HEAD)
-	name_.add_theme_font_size_override("font_size", 23)
-	head.add_child(name_)
 	var row := UiKit.hbox(12)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
@@ -872,6 +912,8 @@ func _account(v: Container) -> void:
 			if account.called() != "":
 				words.add_child(UiKit.label(account.called(), 30, UiKit.IVORY, UiKit.HEAD))
 			words.add_child(UiKit.label("Đã đăng nhập bằng Google.", 19, UiKit.DIM))
+			if Nick.mine() != "":
+				words.add_child(UiKit.label(Lang.t("Tên khi đấu qua mạng: %s") % Nick.mine(), 19, UiKit.DIM))
 			if account.trouble == "":
 				say.call(Lang.t("Đang lưu…") if account.saved_at() == "" else Lang.t("Đã lưu lúc %s.") % account.saved_at(), 19, UiKit.DIM)
 			v.add_child(_gap(6))
