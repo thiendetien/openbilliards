@@ -68,6 +68,7 @@ var state := State.AIM
 var flow: MatchFlow            # the match being played; null: free practice
 var ai: AiPlayer
 var online: Online
+var beside := Beside.new()     # where a friend online is watched from
 var watching := false          # the computer is at the table, or a friend on another device
 var practice: Practice
 var marks: AimMarks
@@ -1137,13 +1138,16 @@ func _process(delta: float) -> void:
 	_carry_ball(delta)
 	_tilt_view(delta)
 	_stand_up(delta)
+	if _beside():
+		beside.advance(delta, _shot_center if state == State.PLAYBACK else ball_nodes[0].position, _shot_phi if state == State.PLAYBACK else phi)
 	var goal := _cam_goal()
 	if intro.rolling():
 		intro.advance(delta)
 	if intro.rolling():
 		_film_frame()
 		return
-	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
+	var haste := 3.5 if watching and online.playing() and not _from_top() else 10.0      # (to a friend and back again without a rush)
+	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-haste * delta))
 	Look.focus(cam, table_half)
 	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
@@ -1518,6 +1522,12 @@ func _at_the_cue() -> bool:
 	return aim_view and (not watching or flow == null) and not _from_top() and not state in [State.REPLAY, State.EDIT, State.MENU] and not ball_nodes.is_empty()
 
 
+## Seen from beside the friend who is about to shoot (beside.gd). The button for the whole table does that here too.
+func _beside() -> bool:
+	return online.playing() and watching and aim_view and not _from_top() and not ball_nodes.is_empty() \
+		and ((state == State.AI and online.has_cue()) or (state == State.PLAYBACK and t < Beside.STAY))
+
+
 ## Tab is held: the table straight from above, only for as long as that.
 func _from_top() -> bool:
 	return (_tab_at >= 0 or (picker != null and picker.sweeping())) and not state in [State.REPLAY, State.EDIT, State.MENU]
@@ -1645,6 +1655,9 @@ func _cam_goal() -> Transform3D:
 	if _from_top():
 		var up := -Vector3(sin(_top_yaw), 0, cos(_top_yaw))
 		return Transform3D.IDENTITY.translated(Vector3.UP * TOP * _narrow()).looking_at(Vector3.ZERO, up)
+	if _beside():
+		var v := beside.view(_narrow())
+		return Transform3D.IDENTITY.translated(kroot.to_global(v[0])).looking_at(kroot.to_global(v[1]), Vector3.UP)
 	var target := Vector3.ZERO if state in [State.MENU, State.EDIT] else kroot.to_global(Vector3(cam_at.x, cam_at.y, 0.0))
 	var pitch := cam_pitch
 	if state == State.PLACE:
@@ -1808,6 +1821,9 @@ func _one_finger(at: Vector2, by: Vector2) -> void:
 			return
 		if _holds_ball():
 			return
+		if _beside():
+			beside.turn(-by.x * 0.004)
+			return
 		cam_yaw -= by.x * 0.004
 		cam_pitch = clampf((maxf(cam_pitch, 1.1) if state == State.PLACE else cam_pitch) + by.y * 0.003, 0.15, 1.5)
 		return
@@ -1879,7 +1895,7 @@ func _two_fingers(was: Array, now: Array) -> void:
 	var f := 1.0
 	if apart > 40.0 and was[0].distance_to(was[1]) > 40.0:
 		f = was[0].distance_to(was[1]) / apart
-	if _at_the_cue():
+	if _at_the_cue() or _beside():
 		_zoom(f)
 		return
 	var held := _under(from)
@@ -2059,6 +2075,9 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		look_yaw -= r.x * 0.004
 		look_pitch = clamp(look_pitch + r.y * 0.003, -0.3, 1.2)
 		return
+	if _beside():
+		beside.turn(-r.x * 0.004)
+		return
 	if not aim_view or watching:
 		cam_yaw -= r.x * 0.004
 		cam_pitch = clamp(cam_pitch + r.y * 0.003, 0.15, 1.5)
@@ -2119,6 +2138,8 @@ func _zoom(f: float) -> void:
 		up_zoom = clampf(up_zoom * f, 0.5, 1.2)
 	elif _at_the_cue():
 		aim_back = clamp(aim_back * f, EYE_CLOSEST, EYE_FARTHEST)
+	elif _beside():
+		beside.closer(f)
 	else:
 		cam_dist = clamp(cam_dist * f, 1.0, 6.0)
 
@@ -2521,6 +2542,7 @@ func _begin_turn(h: Hand) -> void:
 	var was := watching
 	watching = flow.ai[flow.shooter()] > 0 or flow.shooter() == flow.remote
 	online.turn()
+	beside.leave()
 	_fit_cue()
 	if watching:
 		state = State.AI
