@@ -281,14 +281,16 @@ nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối.
 Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
 Phông nhòe vẽ riêng ở ít điểm ảnh hơn rồi đặt sau bàn (`scripts/backdrop.gd`), nhòe mờ dần từ giữa ra; đừng quay lại bộ nhòe của engine, nét mảnh bị tách đôi như hoa mắt (chủ dự án chê), vật liệu mới trên bàn nhớ cho một chỗ trong `Look.FIRST`: thứ nằm trước vẽ trước, không thì GPU tính màu cho cả thứ bị che.
 Nhòe bật tắt trong Cài đặt (`video/soft_hall`), bật sẵn; bật hay tắt tốn như nhau. Mức Thấp không có nhòe. Tiếng: mọi thứ trừ nhạc đi qua bus `SFX`, mặc định 50%.
-Trên điện thoại và iPad, `scripts/steady.gd` giữ 60 hình/giây: chỗ nào đuối thì bớt điểm ảnh của phần 3D từng nấc 8% (thấp nhất 68%), giữ vậy tới khi đổi phòng hay đổi mức. Đồng hồ FPS hiện "3D 84%" khi đang bớt. Ultra ở đó dùng shader `_high` (ít mẫu hơn, `Look.full()`).
+Trên điện thoại và iPad, `scripts/steady.gd` giữ 60 hình/giây: chỗ nào đuối thì bớt điểm ảnh của phần 3D từng nấc 8% (thấp nhất 68%), nhớ riêng cho từng phòng và mức tới khi tắt game. Đồng hồ FPS hiện "3D 84%" khi đang bớt. Ultra ở đó dùng shader `_high` (ít mẫu hơn, `Look.full()`).
 
 **Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ 1800 dòng rồi thu lại (màn 4K thì vẽ đúng 4K), nỉ có sợi lông (`tools/ultra_skins.py`),
 bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nhau, soi cả cây cơ. Mỗi thứ là một shader riêng (`*_ultra.gdshader`,
 chung phần `.gdshaderinc` với bản thường) nên điện thoại không phải nạp. RTX 3060, màn 1440p: khoảng 11 ms một khung hình.
 Thành bàn là gỗ có vân và lỗ thớ, kim loại xước mịn, miệng lỗ bọc da có chỉ khâu (`table_ultra.gdshader`, `liner_ultra.gdshader`).
 Cây cơ (`cue_ultra.gdshader`): thớ gỗ, chỉ quấn, da cán, kim loại tiện, soi bi và phòng; phần soi dùng chung với bi ở `mirror.gdshaderinc`.
-Mọi thứ riêng của Ultra nằm trong `assets/ultra/`. Từ 2027-01-01 bản iOS cũng có để **thử** (Cài đặt → Đồ họa → Ultra (thử), vẽ đúng cỡ màn hình, không tự chọn); nếu iPad không kham nổi thì bỏ ra lại. Cả sáu phòng có ánh sáng bàn và sàn nét gấp đôi. Sửa bàn hay phòng thì làm lại:
+Mọi thứ riêng của Ultra nằm trong `assets/ultra/`. Từ 2027-01-01 bản iOS cũng có (vẽ đúng cỡ màn hình, không tự chọn).
+
+Để trong trận không khựng, mọi thứ có thể hiện ra sau này (ba loại cơ, cơ của máy, khuôn xếp bi, chấm và laser, chữ, bảng thắng) được vẽ trước một lượt sau màn khởi động và lúc vào bàn (`_rehearse` trong `main.gd`, tối đa 1,5 giây). Thêm thứ gì chỉ hiện giữa trận thì thêm vào đó. Cả sáu phòng có ánh sáng bàn và sàn nét gấp đôi. Sửa bàn hay phòng thì làm lại:
 `BAKE_FINE=1` rồi chạy `table_light.py -- <thư mục> <bàn> <đèn>` và `<phòng>.py -- bake` (`BAKE_FINE`: chỉ nướng sàn),
 `table_light_pack.py <thư mục> <bàn>_<đèn> fine`, `studio_pack.py <thư mục> <phòng> fine`, import với mipmap bật.
 **Mức Cao** dùng lại gần hết đồ của Ultra (`Look.rich`, `Look.bright`): gỗ, da, sợi nỉ thì máy nào cũng có; bi, cơ, bóng đổ và ánh sáng nét gấp đôi

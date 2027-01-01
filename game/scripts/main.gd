@@ -291,6 +291,9 @@ func _ready() -> void:
 	_apply_settings()
 	_aim_changed()
 	cam.global_transform = _cam_goal()
+	if curtain:
+		await _reach(0.65)
+		await _rehearse()
 
 	if args.has("selftest"):
 		_selftest()
@@ -1082,6 +1085,9 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if hud == null:
 		return
+	if _rehearsing > 0:
+		_rehearse_picture(delta)
+		return
 	_let_go_of_tab()
 	if state == State.PLAYBACK and menu.is_open() and not online.playing():
 		sound.advance(t, 0.0)   # paused: the balls wait, the rumble fades
@@ -1356,7 +1362,7 @@ func _mirror_balls() -> void:
 	_mirrored_cloth = tint
 	cue.set_cloth(tint)
 	if Look.bright():
-		cue.surround({"balls": at, "lies": lies, "paint": ball_ids, "count": at.size()})
+		cue.follow({"balls": at, "lies": lies, "paint": ball_ids, "count": at.size()})
 	TableBuilder.set_liner_balls(at)
 	for n in ball_nodes:
 		var m := n.material_override as ShaderMaterial
@@ -1642,7 +1648,7 @@ func _cam_goal() -> Transform3D:
 
 # ---- input ------------------------------------------------------------------
 func _unhandled_input(ev: InputEvent) -> void:
-	if menu == null:
+	if menu == null or _rehearsing > 0:
 		return
 	if menu.is_open():
 		if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
@@ -2124,9 +2130,56 @@ func _aim_at(screen: Vector2) -> void:
 
 
 # ---- match ------------------------------------------------------------------
+const EYES := [Vector3(0.05, 0.16, 1.55), Vector3(0.9, 1.1, 2.1), Vector3(0.0, 2.9, 0.1), Vector3(-1.6, 0.8, -1.9)]   # to the balls, across the table, from above, the other way
+const REHEARSED := 1.5         # at most [s]
+var _rehearsing := 0           # pictures of it so far, counted from 1; 0: none is going on
+var _smooth := 0               # quick ones in a row
+
+
+## What a game can need later is drawn once now, behind the picture that is held or the curtain: whatever is
+## loaded, painted or compiled when it is first seen would be a hitch in the middle of a shot.
+func _rehearse() -> void:
+	for id in [online.friend_cue, CueParts.PLAIN, CueParts.chosen()]:
+		cue.dress(id)
+	var hud_was := hud_layer.visible
+	hud_layer.visible = true
+	ui.rehearse(true)
+	film.visible = true
+	_smooth = 0
+	_rehearsing = 1
+	var since := Time.get_ticks_msec()
+	while _smooth < 4 and Time.get_ticks_msec() - since < REHEARSED * 1000.0:
+		await get_tree().process_frame
+	_rehearsing = 0
+	ui.rehearse(false)
+	hud_layer.visible = hud_was
+	film.visible = false
+	cue.take(cue_id)
+	cue.visible = false
+	marks.advance(0.0)
+	_fit_cue()
+	cam.global_transform = _cam_goal()
+
+
+func _rehearse_picture(delta: float) -> void:
+	cam.look_at_from_position(EYES[_rehearsing % EYES.size()], Vector3.ZERO)
+	cam.fov = TABLE_FOV
+	cam.h_offset = 0.0
+	Look.focus(cam, table_half)
+	_mirror_balls()
+	cue.visible = true
+	cue.pose(ball_nodes[0].position, ball_r, phi, 0.1, 0.0, 0.0, 0.05)
+	cue.show_all()
+	_show_cue(cue.ends())
+	marks.show_all()
+	_smooth = _smooth + 1 if _rehearsing > EYES.size() * 2 and delta < 0.022 else 0
+	_rehearsing += 1
+
+
 func _play(cfg: Dictionary) -> void:
 	_strike_set()
 	intro.stop()
+	var waits := menu.is_open() and not _tested
 	if menu.is_open():
 		intro.hold()
 		if _hall_wanted() != _hall_id:       # this takes a moment: the button has been heard first
@@ -2134,6 +2187,8 @@ func _play(cfg: Dictionary) -> void:
 			await get_tree().process_frame
 	_set_hall()
 	menu.close()
+	if waits:
+		await _rehearse()
 	hud_layer.visible = true
 	ui.hush()
 	cam_yaw = PI * 0.5
@@ -2292,6 +2347,8 @@ func _hear_film() -> void:
 
 ## A friend has come into the room, or I into theirs. The first rack follows from online.gd.
 func start_online(names: Array, game: Dictionary, remote: int) -> void:
+	for id in [online.friend_cue, CueParts.chosen()]:      # (the rest was rehearsed at the start: nobody here can wait)
+		cue.dress(id)
 	menu.close()
 	intro.stop()
 	_strike_set()

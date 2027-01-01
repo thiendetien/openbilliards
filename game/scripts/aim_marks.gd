@@ -144,6 +144,12 @@ func _mouth(k: int) -> Vector3:
 	return main.kroot.to_global(Vector3(c["x"], c["y"], 0.02))
 
 
+## To have them drawn once before they are needed; advance() puts that right.
+func show_all() -> void:
+	for m: MeshInstance3D in [_line, _dot, _ring]:
+		m.visible = true
+
+
 func advance(delta: float) -> void:
 	var on: bool = allowed() and main.state == main.State.AIM and not main.ball_nodes.is_empty()
 	_line.visible = false

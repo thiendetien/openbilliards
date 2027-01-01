@@ -20,6 +20,10 @@ func _init(what: String) -> void:
 	resized.connect(queue_redraw)
 
 
+func picture() -> Texture2D:
+	return _picture
+
+
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var ci := get_canvas_item()

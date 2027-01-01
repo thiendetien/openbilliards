@@ -932,7 +932,7 @@ func settings(from: Callable) -> void:
 			_root.set_meta("again", settings.bind(from))
 			if not GameSettings.mobile():
 				_choice(v, "Màn hình", "video/screen", [["full", "Toàn màn hình"], ["window", "Cửa sổ"]])
-			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]] + [["ultra", "Ultra (thử)" if GameSettings.mobile() else "Ultra"]])
+			_choice(v, "Đồ họa", "video/graphics", [["auto", "Tự động"], ["low", "Thấp"], ["medium", "Vừa"], ["high", "Cao"]] + [["ultra", "Ultra"]])
 			_choice(v, "Giới hạn FPS", "video/max_fps", [[0, "Theo màn hình"], [60, "60"]])
 			_slider(v, "Cỡ bi khi ngắm", "video/aim_zoom", 1.0, 3.0 if UiKit.phone() else 2.0, 0.1, "%.0f%%", 100.0)
 			_choice(v, "Nhòe nền sau bàn", "video/soft_hall", [[true, "Bật"], [false, "Tắt"]])

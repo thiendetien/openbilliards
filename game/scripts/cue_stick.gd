@@ -67,6 +67,8 @@ static var _grain: NoiseTexture2D
 var apart := false             # taken apart at the joint: "play" is then the shaft, "rest" the butt
 var _cues := {}                 # play, break, jump (as in cues.rs): MeshInstance3D
 var _dressed := ""
+var _wardrobe := {}             # the last ones it was, by id, whole: a match goes from one to the other at every turn
+const KEPT := 3
 var _kind := "play"
 var _round := {}
 var _tint := Color(0.3, 0.3, 0.3)
@@ -147,6 +149,14 @@ func _turn(pieces: Array, from := 0.0) -> MeshInstance3D:
 	return mi
 
 
+## Where the balls are in this picture. Only that: to finish the cues anew for every picture would be a waste.
+func follow(balls: Dictionary) -> void:
+	_round.merge(balls, true)
+	for c: MeshInstance3D in _cues.values():
+		for k: String in balls:
+			c.material_override.set_shader_parameter(k, balls[k])
+
+
 ## What stands round it (mirrored where Look.bright()): hall, balls... as the balls have it.
 func surround(what: Dictionary) -> void:
 	_round.merge(what, true)
@@ -185,11 +195,28 @@ func ends() -> Array[Vector3]:
 func dress(id: String) -> void:
 	if id == _dressed:
 		return
-	_dressed = id
+	var off := {}
 	for k in ["play", "rest"]:
 		if _cues.has(k):
-			_cues[k].queue_free()
+			_cues[k].visible = false
+			off[k] = _cues[k]
 			_cues.erase(k)
+	if _dressed != "":
+		_wardrobe[_dressed] = off
+	_dressed = id
+	if _wardrobe.has(id):
+		for k in _wardrobe[id]:
+			_cues[k] = _wardrobe[id][k]
+			_finish(_cues[k].material_override)
+			_cues[k].material_override.set_shader_parameter("cloth_tint", _tint)
+		_wardrobe.erase(id)
+		take(_kind)
+		return
+	if _wardrobe.size() >= KEPT:
+		var oldest: String = _wardrobe.keys()[0]
+		for c: Node in _wardrobe[oldest].values():
+			c.queue_free()
+		_wardrobe.erase(oldest)
 	var tip := Color(0.40, 0.29, 0.21)
 	var ring: Color = CueParts.cue(id)["metal"]
 	var shaft: String = CueParts.cue(id)["shaft"]
@@ -233,6 +260,12 @@ func take(kind: String) -> void:
 	_kind = kind
 	for k in _cues:
 		_cues[k].visible = k == kind or (k == "rest" and kind == "play")
+
+
+## All of them at once, to have each drawn before it is needed; take() puts that right.
+func show_all() -> void:
+	for c: MeshInstance3D in _cues.values() + _wardrobe.values().reduce(func(all, w): return all + w.values(), []):
+		c.visible = true
 
 
 ## Taken apart: the shaft lies beside the butt, `gap` from it, their thick ends level. Both are

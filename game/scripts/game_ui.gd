@@ -39,6 +39,20 @@ func _init() -> void:
 	add_child(_banner_box)
 
 
+const LETTERS := "aàáảãạăằắẳẵặâầấẩẫậbcdđeèéẻẽẹêềếểễệghiìíỉĩịjklmnoòóỏõọôồốổỗộơờớởỡợpqrstuùúủũụưừứửữựvwxyỳýỷỹỵz0123456789–,.:!?()%°+"
+var _win: Texture2D            # kept: to load it only once the match is won would show
+
+
+## Everything it may have to say, once, behind something that hides it: a letter is painted when it is first written.
+func rehearse(on: bool) -> void:
+	close_dialog()
+	hush()
+	if on:
+		var all := LETTERS + LETTERS.to_upper()
+		ask(all, all, [[all, func(): pass], [all, func(): pass]], null, true)
+		announce(all, all, true)
+
+
 ## `bad`: a foul or a miss.
 func announce(text: String, sub := "", bad := false, secs := 2.6) -> void:
 	_banner.text = text
@@ -80,6 +94,7 @@ func ask(title: String, text: String, choices: Array, more: Control = null, won 
 	var v := UiKit.vbox(16)
 	if won:
 		var art := Still.new("win")
+		_win = art.picture()
 		art.custom_minimum_size = Vector2(460, 120 if UiKit.phone() else 190)
 		v.add_child(art)
 	var head := UiKit.label(title, 50, UiKit.IVORY, UiKit.LOUD)

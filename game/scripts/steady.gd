@@ -2,7 +2,7 @@
 #
 # steady.gd — keeps phones and tablets at their 60 pictures a second: where one falls behind (a close
 # look at many balls, a warm device), the 3D picture gets a few pixels fewer, one step at a time. It
-# stays so until the level or the hall changes: going up and down would show. Only the 3D picture:
+# stays so: going up and down would show. For each level and hall it is found once (till the game is closed). Only the 3D picture:
 # what is written and pressed stays as sharp as the screen.
 class_name Steady
 extends RefCounted
@@ -16,6 +16,7 @@ const WORTH := 1.04                # so much faster a step has to make it, or it
 static var share := 1.0            # of the pixels across that the level has (GameSettings.apply_graphics)
 
 var _for := ""                     # level and hall it was found for
+var _found := {}                   # share for each of those there have been
 var _time := 0.0
 var _count := 0
 var _bad := 0                      # looks in a row
@@ -27,13 +28,15 @@ var _done := false                 # fewer pixels do not help here: something el
 ## A picture took `delta` seconds; there should be `goal` a second. True: `share` is another now.
 func took(delta: float, goal: float, what: String) -> bool:
 	if what != _for:
-		var other := share != 1.0
+		if _for != "":
+			_found[_for] = share
 		_for = what
-		share = 1.0
+		var was := share
+		share = _found.get(what, 1.0)
 		_done = false
 		_before = 0.0
 		_start_over(2)             # a new hall: the first pictures are always slow
-		return other
+		return share != was
 	if _done or delta > 0.1:           # (a hitch is not a slow device)
 		return false
 	_time += delta
