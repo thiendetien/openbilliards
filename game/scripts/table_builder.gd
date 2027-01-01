@@ -98,7 +98,7 @@ static var _shell := {}          # what (see table.gdshaderinc): material
 static var _built: Array[Node3D] = []      # the bed and the cushions as build() made them
 static var _lit := {}            # name of a surface in lit_*.res: its material
 static var _lit_on := false
-const FINE := "res://assets/ultra/"     # only for the Ultra level, not in the app for phones
+const FINE := "res://assets/ultra/"     # for the Ultra level and, most of it, High
 static var _light := ""          # which bake the table in use has
 static var _look := {}           # of the cloth in this hall (look.gd)
 static var _tint := Color(0.3, 0.3, 0.3)
@@ -111,22 +111,23 @@ const CHALKY := Vector3(0.20, 0.20, 0.20)
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
 
 
-## The table as the Ultra level shows it. What has no finer light of its own (assets/ultra/table_*) keeps the other.
-static func set_fine(on: bool) -> void:
+## The table with the surfaces of the Ultra level. `finer`: and its light, twice as fine; what has
+## none of its own (assets/ultra/table_*) keeps the other.
+static func set_fine(on: bool, finer: bool) -> void:
 	liner_material().shader = load("res://shaders/liner_ultra.gdshader" if on else "res://shaders/liner.gdshader")
 	if on:
 		liner_material().set_shader_parameter("hide", load(FINE + "leather.webp"))
 	for id: String in _lit:
 		var m: ShaderMaterial = _lit[id]
 		var top := not LIT_WHAT.has(id)
-		m.shader = load("res://shaders/%s_%s.gdshader" % ["cloth" if top else "table", "ultra" if on else "lit"])
+		m.shader = load("res://shaders/%s.gdshader" % (("cloth_ultra" if top else "table_ultra" if Look.ultra() else "table_high") if on else "cloth_lit" if top else "table_lit"))
 		if on:
 			for what: String in ({"fibres": "fibres"} if top else {"timber": "wood", "hide": "leather"}):
 				m.set_shader_parameter(what, load(FINE + {"fibres": "fibres", "timber": "wood", "hide": "leather"}[what] + ".webp"))
 		if on and not top:
 			m.set_shader_parameter("painted", 1.0 if _light.begins_with("wedge") else 0.0)      # Emerald
 		var light := FINE + "table_%s_%s.webp" % [_light, "cloth" if top else "shell"]
-		m.set_shader_parameter("light_map", load(light) if on and ResourceLoader.exists(light) else _coarse(top))
+		m.set_shader_parameter("light_map", load(light) if finer and ResourceLoader.exists(light) else _coarse(top))
 
 
 ## The light every level has. The cloth is the same on all tables.

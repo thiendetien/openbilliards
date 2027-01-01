@@ -285,9 +285,11 @@ bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nha
 chung phần `.gdshaderinc` với bản thường) nên điện thoại không phải nạp. RTX 3060, màn 1440p: khoảng 11 ms một khung hình.
 Thành bàn là gỗ có vân và lỗ thớ, kim loại xước mịn, miệng lỗ bọc da có chỉ khâu (`table_ultra.gdshader`, `liner_ultra.gdshader`).
 Cây cơ (`cue_ultra.gdshader`): thớ gỗ, chỉ quấn, da cán, kim loại tiện, soi bi và phòng; phần soi dùng chung với bi ở `mirror.gdshaderinc`.
-Mọi thứ riêng của Ultra nằm trong `assets/ultra/`. Từ 2027-01-01 bản iOS cũng có để **thử** (Cài đặt → Đồ họa → Ultra (thử), vẽ đúng cỡ màn hình, không tự chọn); nếu iPad không kham nổi thì bỏ ra lại. Ánh sáng nét gấp đôi mới có cho Nine Ball Club, phòng khác tự dùng bản thường. Làm cho phòng khác:
-`BAKE_FINE=1` rồi chạy `table_light.py -- <thư mục> <bàn> <đèn>` và `<phòng>.py -- bake` (phòng phải có nhánh `BAKE_FINE` như `club.py`),
+Mọi thứ riêng của Ultra nằm trong `assets/ultra/`. Từ 2027-01-01 bản iOS cũng có để **thử** (Cài đặt → Đồ họa → Ultra (thử), vẽ đúng cỡ màn hình, không tự chọn); nếu iPad không kham nổi thì bỏ ra lại. Cả sáu phòng có ánh sáng bàn và sàn nét gấp đôi. Sửa bàn hay phòng thì làm lại:
+`BAKE_FINE=1` rồi chạy `table_light.py -- <thư mục> <bàn> <đèn>` và `<phòng>.py -- bake` (`BAKE_FINE`: chỉ nướng sàn),
 `table_light_pack.py <thư mục> <bàn>_<đèn> fine`, `studio_pack.py <thư mục> <phòng> fine`, import với mipmap bật.
+**Mức Cao** dùng lại gần hết đồ của Ultra (`Look.rich`, `Look.bright`): gỗ, da, sợi nỉ thì máy nào cũng có; bi, cơ, bóng đổ và ánh sáng nét gấp đôi
+chỉ trên PC, bằng shader `*_high` (cùng mã với `*_ultra`, ít mẫu hơn: `QUICK`). RTX 3060, màn 1440p, lúc ngắm: Cao cũ 1,9–2,2 ms, Cao mới 2,2–2,5 ms, Ultra 2,7 ms.
 
 Sửa phòng nào thì chụp lại ảnh của phòng đó: `tools/hall_mirrors.gd -- emerald`, rồi `tools/hall_pictures.gd -- emerald`.
 

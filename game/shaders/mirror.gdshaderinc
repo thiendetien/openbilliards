@@ -20,13 +20,23 @@ uniform bool ring_lamp = false;                 // ArenaLamp's frame, or the stu
 #include "tonemap.gdshaderinc"
 
 #ifdef ULTRA
-// One of 16 places all over the lamp.
+#ifdef QUICK                                    // the High level: fewer, and wider, pieces
+const int LAMP = 6;
+const float WIDE = 0.17;
+const float ENDS = 0.80;
+#else
+const int LAMP = 16;
+const float WIDE = 0.10;
+const float ENDS = 0.92;
+#endif
+// One of LAMP places all over the lamp.
 vec3 lamp_piece(int i) {
 	if (shades) {
-		float a = float(i) * 0.7854;
-		return vec3(cos(a) * 0.12, lamp_y, (float(i >> 3) * 2.0 - 1.0) * 0.62 + sin(a) * 0.12);
+		float a = float(i) * 2.0 * TAU / float(LAMP);
+		return vec3(cos(a) * 0.12, lamp_y, (float(i / (LAMP / 2)) * 2.0 - 1.0) * 0.62 + sin(a) * 0.12);
 	}
-	return vec3((float(i & 1) * 2.0 - 1.0) * 0.45, lamp_y, (float(i >> 1) - 3.5) / 3.5 * 0.92);
+	float half_way = float(LAMP / 2 - 1) * 0.5;
+	return vec3((float(i & 1) * 2.0 - 1.0) * 0.45, lamp_y, (float(i >> 1) - half_way) / half_way * ENDS);
 }
 
 // The lamp's light on something at w facing n, 1: right under it facing up. The balls keep it off, but not the ball at `own`.
@@ -41,7 +51,7 @@ float lamp_light(vec3 w, vec3 n, vec3 own) {
 		}
 	}
 	float sum = 0.0;
-	for (int i = 0; i < 16; i++) {
+	for (int i = 0; i < LAMP; i++) {
 		vec3 to = lamp_piece(i) - w;
 		float d2 = dot(to, to);
 		float far = sqrt(d2);
@@ -54,12 +64,12 @@ float lamp_light(vec3 w, vec3 n, vec3 own) {
 				continue;
 			}
 			float past = sqrt(max(dot(c, c) - along * along, 0.0));
-			float soft = 0.003 + 0.10 * along;
+			float soft = 0.003 + WIDE * along;
 			open *= smoothstep(radius - soft, radius + soft, past);
 		}
 		sum += max(dot(n, to) + 0.28, 0.0) / 1.28 * max(to.y, 0.0) / d2 * open;
 	}
-	return sum / 16.0 * 3.3;
+	return sum / float(LAMP) * 3.3;
 }
 
 // Does the lamp show in the direction r from w? `soft`: how blurred its edge is [m].
@@ -117,11 +127,13 @@ vec3 mirrored(vec3 w, vec3 r, vec3 c0, float spread) {
 	if (other >= 0) {
 		vec3 d = (w + r * near - balls[other].xyz) / radius;
 		float lod = log2(max(near * spread / radius * 163.0, 1.0));      // 163 texels to the radian
-#ifdef ULTRA
+#if defined(ULTRA) && !defined(QUICK)
 		vec3 there = w + r * near;
 		vec3 seen = paint_of(other, d, lod) * (0.10 + 0.95 * lamp_light(there, d, balls[other].xyz) + 0.5 * cloth * (0.5 - 0.5 * d.y));
 		seen *= mix(0.15, 1.0, smoothstep(-1.0, -0.4, d.y));
 		return mix(seen, vec3(1.6), 0.75 * lamp_seen(there, reflect(r, d)));
+#elif defined(ULTRA)
+		return mix(paint_of(other, d, lod) * mix(0.25, 1.0, smoothstep(-1.0, 0.6, d.y)), vec3(1.6), 0.75 * lamp_seen(w + r * near, reflect(r, d)));
 #else
 		return paint_of(other, d, lod) * mix(0.25, 1.0, smoothstep(-1.0, 0.6, d.y));
 #endif
@@ -133,7 +145,7 @@ vec3 mirrored(vec3 w, vec3 r, vec3 c0, float spread) {
 	if (y < 0.0) {
 		vec2 hit = w.xz + r.xz * (w.y / -r.y);
 		float d = length(hit - c0.xz) / radius;
-#ifdef ULTRA
+#if defined(ULTRA) && !defined(QUICK)
 		cloth *= mix(0.25, 1.15, lamp_light(vec3(hit.x, 0.001, hit.y), vec3(0.0, 1.0, 0.0), c0));
 #endif
 		return cloth * (1.0 - 0.92 * pow(1.0 - smoothstep(0.0, 1.12, d), 1.2));   // its own shadow

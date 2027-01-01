@@ -166,10 +166,10 @@ void fragment() {
 		float fine = 1.0 - smoothstep(0.0004, 0.0016, fwidth(p.x));      // from afar the pores are too small to be seen
 		pits = t.g;
 		float ax = texture(timber, q + vec2(0.0010, 0.0)).g - texture(timber, q - vec2(0.0010, 0.0)).g;
-		n = normalize(n - across * ax * 0.045 * fine * (1.0 - 0.7 * painted));
+		n = normalize(n - across * ax * 0.006 * fine * (1.0 - 0.7 * painted));
 		base = stain * mix(vec3(0.0040, 0.0038, 0.0040), vec3(0.0185, 0.0165, 0.0150), t.r) * (0.70 + 0.60 * t.b) * (1.0 - 0.55 * pits);
-		mirror = 0.045 * (1.0 - 0.7 * pits);
-		blur = 0.060 + 0.05 * pits + 0.02 * t.b;
+		mirror = 0.045 * (1.0 - 0.30 * pits);
+		blur = 0.100 + 0.05 * pits + 0.02 * t.b;
 	} else if (what == 7) {
 		n = pebbled(n, at, 0.55);
 		vec2 sewn = stitches(at);
@@ -239,10 +239,15 @@ void fragment() {
 	if (what == 6) {                      // brushed along the rail: what it mirrors is drawn out across it
 		float line = texture(timber, p * vec2(15.0, 0.45)).b - 0.5;
 		hall_col = vec3(0.0);
-		for (int i = -4; i <= 4; i++) {
-			vec3 m = normalize(n + across * (float(i) * 0.050 + line * 0.10));
+#ifdef QUICK
+		const int TURNS = 2;
+#else
+		const int TURNS = 4;
+#endif
+		for (int i = -TURNS; i <= TURNS; i++) {
+			vec3 m = normalize(n + across * (float(i) * 0.200 / float(TURNS) + line * 0.10));
 			vec3 q = reflect(-v, m);
-			float much = (5.0 - abs(float(i))) / 25.0;
+			float much = (float(TURNS) + 1.0 - abs(float(i))) / float((TURNS + 1) * (TURNS + 1));
 			hall_col += hall_seen(at, q, 0.08) * much;
 			if (q.y > 0.05) {
 				float off = lamp_off(at.xz + q.xz * (lamp_y - at.y) / q.y);

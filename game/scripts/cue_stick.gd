@@ -146,7 +146,7 @@ func _turn(pieces: Array, from := 0.0) -> MeshInstance3D:
 	return mi
 
 
-## What stands round it (the Ultra level mirrors that): hall, balls... as the balls have it.
+## What stands round it (mirrored where Look.bright()): hall, balls... as the balls have it.
 func surround(what: Dictionary) -> void:
 	_round.merge(what, true)
 	for k in _cues:
@@ -154,8 +154,8 @@ func surround(what: Dictionary) -> void:
 
 
 func _finish(m: ShaderMaterial) -> void:
-	m.shader = load("res://shaders/cue_ultra.gdshader" if Look.ultra() else "res://shaders/cue.gdshader")
-	if not Look.ultra():
+	m.shader = Look.shader("cue", Look.bright())
+	if not Look.bright():
 		return
 	m.set_shader_parameter("timber", load(TableBuilder.FINE + "wood.webp"))
 	m.set_shader_parameter("hide", load(TableBuilder.FINE + "leather.webp"))

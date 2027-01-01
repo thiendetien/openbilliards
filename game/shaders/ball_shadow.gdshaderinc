@@ -6,8 +6,13 @@
 // The square is laid at the foot of the ball and scaled up by main.gd as the ball rises.
 
 #ifdef ULTRA
+#ifdef QUICK
+const int PIECES = 16;
+const float FINE = 0.70;
+#else
 const int PIECES = 32;
 const float FINE = 0.45;
+#endif
 instance uniform vec3 hue = vec3(0.0);       // of the ball
 uniform vec3 cloth_tint : source_color = vec3(0.3);
 #else

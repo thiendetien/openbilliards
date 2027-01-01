@@ -21,23 +21,38 @@ static func ultra() -> bool:
 	return GameSettings.level() == "ultra"
 
 
+## Wood, leather and cloth as on the Ultra level: cheap enough for High everywhere.
+static func rich() -> bool:
+	return GameSettings.level() in ["high", "ultra"]
+
+
+## The balls and the cue lit and mirrored as on the Ultra level, and its finer light: not for a phone on High.
+static func bright() -> bool:
+	return ultra() or rich() and not GameSettings.mobile()
+
+
+## The shader of that name for this level.
+static func shader(id: String, like_ultra: bool) -> Shader:
+	return load("res://shaders/%s%s.gdshader" % [id, "" if not like_ultra else "_ultra" if ultra() else "_high"])
+
+
 static func cloth(hall: String) -> void:
 	var low := GameSettings.level() == "low"
-	TableBuilder.set_fine(ultra())
+	TableBuilder.set_fine(rich(), bright())
 	TableBuilder.set_look({
 		"line_of": float(maxi(ClothPicker.HALLS.keys().find(hall), 0)),      # its name on the cushions
 		"nap": CueStick.grain(), "pool": POOL.get(hall, 0.6),
 		"sheen": 0.0 if low else SHEEN.get(hall, 0.35), "uneven": 0.0 if low else UNEVEN,
 	})
 	var sm := BallTextures.shadow()
-	sm.shader = load("res://shaders/ball_shadow_ultra.gdshader" if ultra() else "res://shaders/ball_shadow.gdshader")
+	sm.shader = shader("ball_shadow", bright())
 	sm.set_shader_parameter("around", UNDER)
 
 
 ## `id`: of the ball, `dark`: its shadow.
 static func ball(m: ShaderMaterial, id: int, dark: GeometryInstance3D) -> void:
-	m.shader = load("res://shaders/ball_ultra.gdshader" if ultra() else "res://shaders/ball.gdshader")
-	if ultra():
+	m.shader = shader("ball", bright())
+	if bright():
 		var c: Color = BallTextures.CREAM if id == 0 else BallTextures.CREAM.lerp(BallTextures.COLORS[id - 8], 0.5) if id > 8 else BallTextures.COLORS[id]
 		c = c.srgb_to_linear()
 		dark.set_instance_shader_parameter("hue", Vector3(c.r, c.g, c.b))
@@ -45,7 +60,7 @@ static func ball(m: ShaderMaterial, id: int, dark: GeometryInstance3D) -> void:
 	m.set_shader_parameter("stain", WHITER if id == 0 else Vector3.ONE)
 
 
-## The balls mirror the cue (Ultra only).
+## The balls mirror the cue (where bright()).
 static func cue(balls: Array, ends: Array, front := Vector3(0.62, 0.46, 0.28)) -> void:
 	for n: MeshInstance3D in balls:
 		n.material_override.set_shader_parameter("cue_front", front)
