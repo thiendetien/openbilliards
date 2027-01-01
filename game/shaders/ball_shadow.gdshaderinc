@@ -44,10 +44,11 @@ void fragment() {
 	// seen from above it would be a ring round the ball: none there
 	float down = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz).y;
 	float dark = cast * (shades ? 0.72 : 1.0) * (1.0 - smoothstep(0.50, 0.85, down));
-	for (int i = 0; i < PIECES && dark > 0.0; i++) {
+	int pieces = shades ? 10 : PIECES;      // (a round lamp is small)
+	for (int i = 0; i < pieces && dark > 0.0; i++) {
 		vec3 way = vec3((float(i & 1) * 2.0 - 1.0) * LAMP.x, LAMP_Y, (float(i >> 1) / float(PIECES / 2 - 1) * 2.0 - 1.0) * LAMP.y) - at;
 		if (shades) {
-			way = vec3((float(i >> 1) / float(PIECES / 2 - 1) * 2.0 - 1.0) * 0.09, LAMP_Y, (float(i & 1) * 2.0 - 1.0) * 0.62) - at;
+			way = vec3((float(i >> 1) / 4.0 * 2.0 - 1.0) * 0.09, LAMP_Y, (float(i & 1) * 2.0 - 1.0) * 0.62) - at;
 		}
 		float d2 = dot(way, way);
 		float light = 1.0 / (d2 * d2);
