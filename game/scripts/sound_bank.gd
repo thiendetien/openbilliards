@@ -59,6 +59,7 @@ func _ready() -> void:
 	loop.loop_end = int(loop.get_length() * loop.mix_rate)
 	_roll.stream = loop
 	_roll.volume_db = -80
+	_roll.bus = GameSettings.sfx()
 	add_child(_roll)
 
 
@@ -66,9 +67,11 @@ func _ready() -> void:
 func _room() -> void:
 	if AudioServer.get_bus_index(BUS) >= 0:
 		return
+	GameSettings.sfx()             # a bus can only lead to one made before it
 	var at := AudioServer.bus_count
 	AudioServer.add_bus(at)
 	AudioServer.set_bus_name(at, BUS)
+	AudioServer.set_bus_send(at, GameSettings.sfx())
 	var hall := AudioEffectReverb.new()
 	hall.room_size = 0.55
 	hall.damping = 0.55
@@ -125,7 +128,7 @@ func _play(kind: int, s: float, at: Vector3) -> void:
 	var clip: AudioStream = _clips[kind][randi_range(k[2][tier], end - 1)]
 	var gain: float = k[4] * pow(maxf(s, 0.05), k[5])
 	# rubber under cloth is dry: the hall would draw every touch out
-	_voice(clip, gain, at, 0.0, &"Master" if kind == CUSHION else BUS)
+	_voice(clip, gain, at, 0.0, GameSettings.sfx() if kind == CUSHION else BUS)
 	played += 1
 
 

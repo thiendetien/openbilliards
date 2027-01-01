@@ -2242,7 +2242,7 @@ func _film_frame() -> void:
 		var s := get_viewport().get_visible_rect().size
 		intro.look_through(cam, pane, s.x / s.y)
 	var sharp := intro.focus()
-	if sharp > 0.0 and GameSettings.level() != "low":
+	if sharp > 0.0 and GameSettings.level() != "low" and (_shots != null or GameSettings.read("video/soft_hall")):
 		var a := cam.attributes as CameraAttributesPractical
 		if a == null:
 			a = CameraAttributesPractical.new()

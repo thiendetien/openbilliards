@@ -82,7 +82,7 @@ static func cue(balls: Array, ends: Array, front := Vector3(0.62, 0.46, 0.28)) -
 
 ## The hall out of focus, the whole table sharp wherever the camera is.
 static func focus(cam: Camera3D, half: Vector2) -> void:
-	if GameSettings.level() == "low" or not GameSettings.read("video/blur"):
+	if GameSettings.level() == "low" or not GameSettings.read("video/soft_hall"):
 		cam.attributes = null
 		return
 	var far := 0.0

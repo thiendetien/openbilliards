@@ -33,6 +33,7 @@ func _ready() -> void:
 		_clips[n] = load("res://assets/sfx/ui-%s.wav" % n)
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = GameSettings.sfx()
 		add_child(p)
 		_voices.append(p)
 	for n in get_tree().root.find_children("*", "BaseButton", true, false):

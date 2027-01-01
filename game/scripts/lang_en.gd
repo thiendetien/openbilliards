@@ -268,6 +268,8 @@ const WORDS := {
 	"Hiện FPS": "Show FPS",
 	"Âm lượng": "Volume",
 	"Tiếng menu": "Menu sounds",
+	"Hiệu ứng (SFX)": "Effects (SFX)",
+	"Nhòe nền sau bàn": "Blur behind the table",
 	"Chính sách quyền riêng tư": "Privacy policy",
 	"Game lưu gì và không lưu gì": "What the game stores and what it does not",
 	"Điều khoản sử dụng": "Terms of use",

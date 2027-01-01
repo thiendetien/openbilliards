@@ -8,6 +8,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"sound/volume": 0.8,
+	"sound/sfx": 0.5,              # balls, cue and buttons, not the music; 1: as mixed
 	"sound/ui": true,              # buttons (ui_sound.gd)
 	"control/aim": 1.0,            # × mouse / finger aiming speed
 	"control/stroke": 1.0,         # × hand speed → cue speed
@@ -15,7 +16,7 @@ const DEFAULTS := {
 	"video/screen": "window",      # window | full (PC only)
 	"video/graphics": "auto",      # auto | low | medium | high | ultra
 	"video/auto_level": "",        # what "auto" settled on for this device
-	"video/blur": true,            # the hall behind the table out of focus; "auto" gives it up first
+	"video/soft_hall": true,       # the hall behind the table out of focus (backdrop.gd): as quick as a sharp one
 	"video/aim_zoom": 1.4,         # × the size of the balls behind the cue (more on phones/tablets, see read)
 	"video/intro": true,           # the camera comes in from the stands before a match
 	"video/fps": false,
@@ -105,7 +106,6 @@ static func write(key: String, value: Variant) -> void:
 	_file().set_value(k[0], k[1], value)
 	if key == "video/graphics":   # picking "auto" again measures this device afresh
 		_file().set_value("video", "auto_level", "")
-		_file().set_value("video", "blur", true)
 	_file().save(_path())
 
 
@@ -137,6 +137,15 @@ static func apply_volume() -> void:
 	var v: float = read("sound/volume")
 	AudioServer.set_bus_mute(0, v < 0.01)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v / 0.64, 0.0001)))   # 0.8 = as mixed
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(sfx()), linear_to_db(maxf(read("sound/sfx"), 0.0001)))
+
+
+## The bus of every sound but the music.
+static func sfx() -> StringName:
+	if AudioServer.get_bus_index(&"SFX") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, &"SFX")
+	return &"SFX"
 
 
 static func mobile() -> bool:
@@ -172,13 +181,10 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	BallTextures.shadow().set_shader_parameter("cast", 0.80 if n > 0 else 0.0)
 
 
-## "auto" is too heavy here: the blur goes, then one level down, remembered. False at the bottom.
+## "auto" is too heavy here: one level down, remembered. False at the bottom.
 static func step_down() -> bool:
 	var n := LEVELS.find(level())
 	if read("video/graphics") != "auto" or n == 0:
 		return false
-	if read("video/blur"):
-		write("video/blur", false)
-		return true
 	write("video/auto_level", LEVELS[n - 1])
 	return true
