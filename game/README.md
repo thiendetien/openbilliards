@@ -439,7 +439,8 @@ Thêm bộ phận: viết một hàm trong `cues.py`, thêm vào `JOBS`, rồi t
 
 `assets/icon.png` chụp từ chính bi và nỉ của game: `godot --path . --script res://tools/app_icon.gd`.
 `assets/splash.png` cũng vậy: `godot --path . --script res://tools/splash.gd -- <thư mục>` chụp ảnh và khoảng cách,
-rồi `python tools/splash.py <thư mục>` xóa phông, chỉnh sáng và viết tên game (đổi tên: sửa `NAME` ở đầu file).
+rồi `python tools/splash.py <thư mục>` xóa phông, chỉnh sáng và đặt logo lên.
+Logo (`assets/logo.png`, chữ BIDA và chữ SIM trong tấm vàng) vẽ bằng `python tools/logo.py`; thanh menu và màn khởi động dùng chung.
 Ảnh 4:3 phủ kín màn hình; điện thoại chỉ thấy khoảng giữa, từ 20 % đến 80 % chiều cao.
 iOS lấy màn chờ từ
 `storyboard/custom_image` trong `export_presets.cfg`; bỏ trống thì nó hiện logo Godot. iPhone và iPad nhớ màn chờ

@@ -1104,7 +1104,14 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	head.custom_minimum_size.y = 62
 	if tab != "":
 		v.add_theme_constant_override("separation", 14 if UiKit.phone() else 26)      # the page stands clear of the tabs
-		head.add_child(UiKit.label(title, 42, UiKit.GOLD, UiKit.LOUD))
+		var logo := TextureRect.new()
+		logo.texture = preload("res://assets/logo.png")
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		logo.custom_minimum_size = Vector2(36.0 * logo.texture.get_width() / logo.texture.get_height(), 36)
+		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(logo)
 		head.add_child(_gap(0))
 		for i in [["home", "Chơi", home], ["cues", "Cửa hàng", cues.bind(home)], ["stats", "Thống kê", statistics], ["settings", "Cài đặt", settings.bind(home)]]:
 			var b := UiKit.button(Lang.t(i[1]).to_upper(), i[2] if i[0] != tab else Callable(), 0, 50, "TabOn" if i[0] == tab else "Tab")

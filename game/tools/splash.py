@@ -10,10 +10,12 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import median_filter
 from scipy.signal import fftconvolve
 
-NAME, UNDER = "BIDA SIM", "NINE-BALL POOL"
+import logo
+
+UNDER = "NINE-BALL POOL"
 FOCUS, LENS = 0.218, 16.0           # what is sharp [m]; blur in pixels per 1/m off it
 BALL, WORDS = (0.40, 0.57), (0.93, 0.50)    # in heights. Phones show y 0.20 .. 0.80 only
-IVORY, GOLD = (246, 240, 224), (222, 176, 96)
+GOLD = (222, 176, 96)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 PAD = 80
 
@@ -89,8 +91,10 @@ def main(folder):
     p = p * p * (3 - 2 * p) * 0.42 + p * 0.58
     im = Image.fromarray(np.uint8(np.clip(p, 0, 1) * 255 + 0.5))
     cx, top = int(WORDS[0] * h), int(WORDS[1] * h)
-    name, under = words(NAME, "BarlowCondensed-Bold.ttf", 176, 18), words(UNDER, "BarlowCondensed-SemiBold.ttf", 46, 15)
-    for m, at, color in ((name, top, IVORY), (under, top + name.height + 58, GOLD)):
+    name = logo.logo()
+    name = name.resize((round(name.width * 150 / name.height), 150), Image.LANCZOS)
+    under = words(UNDER, "BarlowCondensed-SemiBold.ttf", 46, 15)
+    for m, at, color in ((name.getchannel("A"), top, name), (under, top + name.height + 58, GOLD)):
         place = (cx - m.width // 2, at)
         dark = Image.new("L", (w, h))
         dark.paste(m, place)
