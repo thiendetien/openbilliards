@@ -1103,6 +1103,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 	v.add_child(head)
 	head.custom_minimum_size.y = 62
 	if tab != "":
+		v.add_theme_constant_override("separation", 14 if UiKit.phone() else 26)      # the page stands clear of the tabs
 		head.add_child(UiKit.label(title, 42, UiKit.GOLD, UiKit.LOUD))
 		head.add_child(_gap(0))
 		for i in [["home", "Chơi", home], ["cues", "Cửa hàng", cues.bind(home)], ["stats", "Thống kê", statistics], ["settings", "Cài đặt", settings.bind(home)]]:
@@ -1154,10 +1155,10 @@ func _fit_page(hold: MarginContainer) -> void:
 		var side := int(maxf(maxf(36.0, air.x), UiKit.safe_inset().x + 8.0) / s)
 		hold.add_theme_constant_override("margin_left", side)
 		hold.add_theme_constant_override("margin_right", side)
-		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.6)) / s))
+		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.8)) / s))
 		var foot := 0.0        # (the first page ends above the cue ball of the picture behind it)
 		if hold.get_meta("foot", false):
-			foot = room.y * (0.20 if UiKit.touch else 0.225)
+			foot = room.y * (0.17 if UiKit.phone() else 0.155)
 		hold.add_theme_constant_override("margin_bottom", int(maxf(maxf(maxf(22.0, air.y), UiKit.safe_inset().y), foot) / s))
 		var need := hold.get_combined_minimum_size()
 		s = minf(1.0, minf(room.x / need.x, room.y / need.y) * s if i == 1 and s < 1.0 else minf(room.x / need.x, room.y / need.y))

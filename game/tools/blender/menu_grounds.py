@@ -34,8 +34,8 @@ def photographs():
         room()
         if name.startswith("play"):
             # the edge of the table stands at `line` of the height, so that the ball is whole below the tiles
-            (w,h),line,half=((1600,1200),.735,23) if name=="play" else ((1560,720),.66,26)
-            tw=math.tan(math.radians(half)); th=tw*h/w; eye=(0,-1.20,.11); far=.84; ball=((.79-.5)*2*tw*far,eye[1]+far)
+            (w,h),line,half,far=((1600,1200),.819,23,1.14) if name=="play" else ((1560,720),.731,26,1.065)
+            tw=math.tan(math.radians(half)); th=tw*h/w; eye=(0,-1.20,.11); ball=((.79-.5)*2*tw*far,eye[1]+far)
             to,fov,focus,stop=(0,eye[1]+1,eye[2]+(line-.5)*2*th),2*math.degrees(math.atan(th)),(ball[0],ball[1]-.02,R_),1.0
             n["ball"](0,*ball,to=V(*eye))
         else:
