@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # film_opening.gd — shoots the opening film once, at the Ultra level, for every device to play:
-#   sh tools/film_opening.sh                                   -> assets/film/opening.ogv
+#   sh tools/film_opening.sh                                   -> assets/film/
 # (or stills of it:  godot --path . --script res://tools/film_opening.gd -- still <folder> <hall> [take:share ...])
 # The takes, the strokes and the clock are the game's own (intro.gd, film_shots.gd, main.gd _film_frame).
 # Every picture is the mean of several moments, as on a real film: what is fast is drawn out, not torn.
@@ -9,11 +9,13 @@
 extends "res://tools/hall_pictures.gd"
 
 const CLOTH := "light_grey"
-const SIZE := Vector2i(1920, 1080)
+const SIZE := Vector2i(2560, 1440)
+const FINER := 1.5                 # drawn so much larger, then shrunk
 const RATE := 60
 const MOMENTS := 24                # a picture is made of the first SHUTTER of so many
-const SHUTTER := 12
-const SOFT := 0.25                 # what is out of focus
+const SHUTTER := 8
+const LIE := 2                     # how the balls are turned
+const SOFT := 0.15                 # what is out of focus
 const GLOSS := 0.3                 # of the black wood: with all of it the lamp is a heap of scratches there
 
 var intro := Intro.new()
@@ -31,7 +33,9 @@ func _init() -> void:
 	for i in 5:
 		await process_frame
 	root.size = SIZE
+	root.position = Vector2i(9000, 0)            # out of the way
 	GameSettings.apply_graphics(root, env, lamp)
+	root.scaling_3d_scale = FINER
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_HIGH, true)
 	enter(a[2])
 	dress(CLOTH)
@@ -58,6 +62,7 @@ func _set_up(hall_id: String) -> void:
 	main.cloth_index = ClothPicker.index_of(CLOTH)
 	main.table_half = main.TABLE_HALF
 	main.sim.new_rack_on(main.TABLE_ID, FilmShots.RACK)
+	seed(int(OS.get_environment("SEED")) if OS.has_environment("SEED") else LIE)
 	main._reset_orientation()
 	main._apply_samples(main.sim.rest_samples())
 	film.lay(main.ball_nodes[main.ball_ids.find(1)].position, main.ball_nodes[main.ball_ids.find(2)].position)

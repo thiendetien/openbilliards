@@ -261,6 +261,9 @@ func _ready() -> void:
 	await _reach(0.15)
 	# --cloth=id (debug) wins over the remembered choice
 	cloth_index = ClothPicker.index_of(args["cloth"]) if args.has("cloth") else ClothPicker.load_choice()
+	if _films() and args.get("mode", "") == "" and not Intro.finished():
+		_film_hall = FILM_HALL
+		cloth_index = ClothPicker.index_of(FILM_CLOTH)
 	TableBuilder.build(kroot, table, ClothPicker.COLORS[cloth_index][2], table_model == null)
 	await _reach(0.3)
 	_build_env()
@@ -525,6 +528,8 @@ func _build_env() -> void:
 func _hall_wanted() -> String:
 	if args.has("hall"):
 		return args["hall"]
+	if _film_hall != "":
+		return _film_hall
 	return menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall")
 
 
@@ -655,6 +660,8 @@ func _build_hud() -> void:
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
 	menu.scene.connect(func(reel: String):
+		if reel == "table":       # the first page that shows the player's own table
+			_strike_set()
 		if state == State.MENU:
 			intro.loop(reel))
 	menu.online.connect(func(what: String, code: String):
@@ -2112,6 +2119,7 @@ func _aim_at(screen: Vector2) -> void:
 
 # ---- match ------------------------------------------------------------------
 func _play(cfg: Dictionary) -> void:
+	_strike_set()
 	intro.stop()
 	if menu.is_open():
 		intro.hold()
@@ -2160,12 +2168,26 @@ func _play(cfg: Dictionary) -> void:
 
 const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "club": 4.8, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
-var _shots: FilmShots          # of the opening film, while it runs: here only for their sounds
+# Drawn live, the opening is always filmed in this hall, on this cloth. The menu hides the table, so the
+# hall of the player, if it is another, is loaded only when it is to be seen: never two for one start.
+const FILM_HALL := "studio"
+const FILM_CLOTH := "light_grey"
+var _film_hall := ""           # that, as long as it stands there for the film
+var _shots: FilmShots          # of the opening film, while it runs; of a finished one only their sounds
 var _heard := ""               # the one of them whose sounds are on
 
 
 func _films() -> bool:
 	return GameSettings.read("video/intro") and not _tested and not args.has("screenshot")
+
+
+## The film is over: from now on the hall and the cloth are the player's own.
+func _strike_set() -> void:
+	if _film_hall == "":
+		return
+	_film_hall = ""
+	cloth_index = ClothPicker.load_choice()
+	TableBuilder.set_cloth_color(ClothPicker.COLORS[cloth_index][2])
 
 
 ## The game opens with a film; then the menu.
@@ -2179,7 +2201,12 @@ func _open() -> void:
 	_fresh_rack(FilmShots.RACK)
 	_shots = FilmShots.new(TABLE_ID)
 	_heard = ""
+	if not Intro.finished():
+		ball_base[ball_ids.find(9)] = FilmShots.nine_up(kroot.quaternion)
+		TableBuilder.set_gloss(1.0)
 	_after_film = func():
+		TableBuilder.set_gloss(0.0)
+		hall.dusk(1.0)
 		_shots = null
 		if intro.whole:
 			GameSettings.write("game/film_seen", true)
@@ -2231,9 +2258,11 @@ func _film_frame() -> void:
 		_shots.pose(cue, shot, back, ball_r, table_half)
 	var ends := cue.ends()
 	_show_cue(ends)
+	if not intro.warming():
+		_hear_film()
 
 
-## The balls of the opening film are heard from the table they were filmed on.
+## The balls of the opening film are heard as they meet.
 func _hear_film() -> void:
 	var shot := intro.shot()
 	var clock := intro.break_clock()
@@ -2249,6 +2278,7 @@ func _hear_film() -> void:
 func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	menu.close()
 	intro.stop()
+	_strike_set()
 	_set_hall()
 	hud_layer.visible = true
 	ui.hush()

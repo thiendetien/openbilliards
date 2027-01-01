@@ -30,10 +30,13 @@ const STRIKE := 1.901             # into the stroke [s]
 # at 14 the song breaks off and the hall goes dark, and with the 9, at 19.5, both come back. The
 # name of the game comes with the last note, at 21.5; the end is at 23.5.
 const SONGS := {"opening": "res://assets/music/opening.ogg"}
-# Its pictures were taken once, at the Ultra level, and are only played (tools/film_opening.sh): every
-# device shows the best there is, and the GPU rests. They end where the name of the game comes.
-const FILM := "res://assets/film/opening.ogv"
-const FILM_SMALL := "res://assets/film/opening_small.ogv"      # for phones and tablets; only this one is in their app
+# A PC draws it live: nothing is as sharp. For phones and tablets its pictures were taken once, at the
+# Ultra level, and are only played (tools/film_opening.sh). They end where the name of the game comes.
+# The engine unpacks a film on one core, and one core is not enough for so many lines: it is cut into
+# bands, one under the other, and each has a thread. What the black bars cover is left out.
+const FILM := "res://assets/film/%d.ogv"
+const BANDS := 4
+const BAND := 0.2                 # height of one, of the picture's; they begin half of one below its top
 const PICTURE := Vector2(1920, 1080)
 const SONG_LEVEL := -4.0          # [dB]: the balls are heard over it
 const TAKES := {
@@ -139,7 +142,8 @@ var _of := 1                      # how many those were
 var _calm := 0                    # pictures in a row that came in time since
 var _waited := 0.0
 var _step := 0.0                  # how long the picture before took [s]
-var _film := VideoStreamPlayer.new()
+var _film := Control.new()
+var _bands: Array[VideoStreamPlayer] = []
 var _smear := ColorRect.new()
 var _title := TextureRect.new()
 var _held := TextureRect.new()    # the screen as it was, kept up until the film can run
@@ -153,10 +157,16 @@ const STEPS := 96
 
 
 func _ready() -> void:
-	_film.expand = true
 	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_film.visible = false
 	add_child(_film)
+	for i in BANDS:
+		var b := VideoStreamPlayer.new()
+		b.expand = true
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.process_thread_group = Node.PROCESS_THREAD_GROUP_SUB_THREAD
+		_film.add_child(b)
+		_bands.append(b)
 	_smear.material = ShaderMaterial.new()
 	_smear.material.shader = preload("res://shaders/rush.gdshader")
 	_smear.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -218,12 +228,15 @@ func _cover() -> ColorRect:
 func play(reel: String, far: float, small := "", big := "") -> void:
 	_start(reel, false, far)
 	# before a match all but the hall has been drawn behind the menu already
-	# (and at the start that is done here: it is ready before the film, which needs none of it)
-	for take: String in ["stands", "strike", "rack"] if reel == "opening" else REELS[reel]:
-		_warm.append([REELS[reel].find(take), 0.5 * TAKES[take]["t"]])
+	# (and at the start that is done here; a finished film needs none of it, but the match after it does)
+	var played := reel == "opening" and finished()
+	for take: String in ["stands", "strike", "rack"] if played else REELS[reel]:
+		for share: float in [0.0, 0.5, 0.95] if reel == "opening" and not played else [0.5]:
+			_warm.append([REELS[reel].find(take), share * TAKES[take]["t"]])
 	_of = _warm.size()
-	if reel == "opening":
-		_film.stream = load(FILM_SMALL if OS.has_feature("mobile") else FILM)
+	if played:
+		for i in BANDS:
+			_bands[i].stream = load(FILM % i)
 	_calm = 0
 	_waited = 0.0
 	layer = 12
@@ -301,9 +314,14 @@ func warming() -> bool:
 	return playing() and (not _warm.is_empty() or _calm < (8 if _reel == "opening" else 4))
 
 
+## The opening is a finished film on this device.
+static func finished() -> bool:
+	return GameSettings.mobile()
+
+
 ## What is seen is the finished film, nothing of the table.
 func screening() -> bool:
-	return playing() and _film.stream != null and not warming()
+	return playing() and _bands[0].stream != null and not warming()
 
 
 ## How far that is, 1 when the film runs.
@@ -315,9 +333,12 @@ func warmed() -> float:
 
 func stop() -> void:
 	_hush()
-	_film.stop()
-	_film.stream = null
-	_film.visible = false
+	for b in _bands:
+		b.stop()
+		b.stream = null
+	if _film.visible:
+		_film.visible = false
+		Engine.print_error_messages = true
 	let_go()
 	_reel = ""
 	_warm.clear()
@@ -338,14 +359,18 @@ func _hush() -> void:
 ## The pictures follow the clock of the film. Only when they are well off: a speed that always
 ## changes a little would show one picture twice and leave another out.
 func _screen() -> void:
-	if not _film.is_playing() and _take == 0:
+	if not _film.visible:
 		_film.visible = true
-		_film.play()
+		# a Control on a thread is told off for it at every picture, though all goes well
+		Engine.print_error_messages = false
+		for b in _bands:
+			b.play()
 	var here := _at
 	for i in _take:
 		here += TAKES[REELS[_reel][i]]["t"]
-	var off := here - _film.stream_position
-	_film.speed_scale = 1.0 if absf(off) < 0.030 else 1.0 + clampf(off, -0.15, 0.25)
+	var off := here - _bands[0].stream_position
+	for b in _bands:                      # all the same: they must never come apart
+		b.speed_scale = 1.0 if absf(off) < 0.030 else 1.0 + clampf(off, -0.15, 0.25)
 
 
 ## Starts the song with the film, and from then on lets the film run after it: `delta`, a little
@@ -469,6 +494,12 @@ func _lay_out() -> void:
 	if _film.visible:                     # its picture fills the screen; on a long one the bars get thin, before anything is cut off
 		_film.size = PICTURE * maxf(size.x / PICTURE.x, size.y / PICTURE.y)
 		_film.position = (size - _film.size) * 0.5
+		var sharp := get_viewport().get_screen_transform().get_scale().y
+		for i in BANDS:                   # from one whole pixel to another: no line between them
+			var top := roundf((_film.position.y + _film.size.y * BAND * (0.5 + i)) * sharp) / sharp - _film.position.y
+			var end := roundf((_film.position.y + _film.size.y * BAND * (1.5 + i)) * sharp) / sharp - _film.position.y
+			_bands[i].position = Vector2(0.0, top)
+			_bands[i].size = Vector2(_film.size.x, end - top)
 		h = maxf(size.y - _film.size.y * (1.0 - 2.0 * BARS), 0.0) * 0.5
 	for i in 2:
 		_bars[i].position = Vector2(0, 0 if i == 0 else size.y - h)

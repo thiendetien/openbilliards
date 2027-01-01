@@ -242,9 +242,10 @@ mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay b�
 Xóa phông tắt ở mức đồ họa Thấp (trừ phim mở game).
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
 
-Hình của phim mở đầu **quay sẵn một lần** ở mức Ultra (The Studio, nỉ xám nhạt, nhòe chuyển động thật) rồi chỉ việc phát: `assets/film/opening.ogv`,
-bản nhỏ `opening_small.ogv` cho điện thoại và iPad. Máy nào cũng xem được bản đẹp nhất, trong lúc đó 3D tắt hẳn. Đổi cảnh, bàn, cú đánh hay The Studio thì quay lại:
-`GODOT=… FFMPEG=… sh tools/film_opening.sh <thư mục>` (mở cửa sổ, chạy chậm hơn phim nhiều lần). Nhạc, tiếng bi, tên game và viền đen vẫn thêm lúc phát.
+Trên PC phim mở đầu **dựng thẳng** theo mức đồ họa của máy, luôn ở The Studio với nỉ xám nhạt (`FILM_HALL`, `FILM_CLOTH` trong `main.gd`), nét hơn mọi bản phim.
+Trên điện thoại và iPad thì **phát phim quay sẵn** ở mức Ultra (`assets/film/`, 1080p, bốn dải ngang, mỗi dải một luồng giải mã), 3D tắt hẳn. Đổi cảnh, bàn, cú đánh hay The Studio thì quay lại:
+`GODOT=… FFMPEG=… sh tools/film_opening.sh <thư mục>` (chạy chậm hơn phim nhiều lần). Nhạc, tiếng bi, tên game và viền đen vẫn thêm lúc phát.
+Khi làm bản xuất cho PC: bỏ `assets/film/*` ra (31 MB, PC không dùng).
 Đừng nén Theora bằng ffmpeg trên Windows: hình vỡ mà không báo lỗi.
 
 Phim mở đầu (23,5 giây) cắt theo nhạc `assets/music/opening.ogg`, 120 nhịp một phút: dồn căng, phá, ba bi chết liên tiếp,

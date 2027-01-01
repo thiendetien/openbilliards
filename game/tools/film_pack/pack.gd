@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# pack.gd — shows a film picture by picture to the movie writer of the engine (film_opening.sh):
-#   godot --path tools/film_pack --write-movie out.ogv --fixed-fps 60 -- <ffmpeg> <film>
+# pack.gd — shows a band of a film, all its width from <top> down, picture by picture to the movie writer of the engine (film_opening.sh):
+#   godot --path tools/film_pack --write-movie out.ogv --fixed-fps 60 -- <ffmpeg> <film> <width> <height> <top>
 extends TextureRect
 
 var pipe: Dictionary
@@ -12,7 +12,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	big = Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
 	size = big
-	pipe = OS.execute_with_pipe(a[0], ["-v", "error"] + Array(a).slice(2) + ["-i", a[1], "-vf", "drawbox=0:0:iw:112:black:fill,drawbox=0:ih-112:iw:112:black:fill,scale=in_range=tv:out_range=pc:in_color_matrix=bt601:w=%d:h=%d:flags=lanczos" % [big.x, big.y], "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+	pipe = OS.execute_with_pipe(a[0], ["-v", "error"] + Array(a).slice(5) + ["-i", a[1], "-vf", "scale=in_range=tv:out_range=pc:in_color_matrix=bt601:w=%s:h=%s:flags=lanczos,crop=%d:%d:0:%s" % [a[2], a[3], big.x, big.y, a[4]], "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
 
 
 func _process(_d: float) -> void:

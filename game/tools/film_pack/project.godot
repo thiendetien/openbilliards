@@ -10,7 +10,7 @@ window/size/viewport_height=1080
 window/size/borderless=true
 [editor]
 movie_writer/fps=60
-movie_writer/video_quality=0.7
+movie_writer/video_quality=0.75
 movie_writer/ogv/encoding_speed=1
 movie_writer/ogv/keyframe_interval=60
 [rendering]
