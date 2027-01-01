@@ -13,6 +13,8 @@ uniform vec4 balls[16];      // world centre, 1 = there
 #include "pocket.gdshaderinc"
 #endif
 
+const float MOUTH_AT = 0.036;      // how high it is above the bed [m]
+
 varying vec3 at;
 varying vec3 out_n;
 
@@ -30,7 +32,11 @@ void fragment() {
 	n = pebbled(n, at, 0.8);
 #endif
 	float deep = pocket_light(at.y);
+	// The lamp only reaches the rim: seen from low down all there is to see of a pocket is the
+	// wall between the rim and the bed, and that is dark already.
+	float below = max(MOUTH_AT - at.y, 0.0) / 0.021;
 	float light = mix(1.0 * deep * deep * deep, 1.7 * deep, smoothstep(0.3, 0.9, n.y)) * pocket_open(at);
+	light *= mix(0.07, 1.0, 1.0 / (1.0 + below * below));
 	for (int i = 0; i < count; i++) {
 		vec3 c = balls[i].xyz - at;
 		if (balls[i].w < 0.5 || balls[i].y > 0.05 || dot(c, c) > 0.03) {

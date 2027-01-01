@@ -60,7 +60,7 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 #ifdef ULTRA
 	float off = length(at.xz - ball.xz) / radius;
-	vec3 glow = hue * cloth_tint * 0.9 * smoothstep(0.35, 1.3, off) * max(1.0 / (off * off + 0.6) - 0.12, 0.0) * (1.0 - clamp(rise * 8.0, 0.0, 1.0));
+	vec3 glow = hue * cloth_tint * 0.35 * smoothstep(0.35, 1.3, off) * max(1.0 / (off * off + 0.6) - 0.12, 0.0) * (1.0 - clamp(rise * 8.0, 0.0, 1.0));
 	float all_dark = 1.0 - (1.0 - under) * (1.0 - dark * hidden / all);
 	ALPHA = max(all_dark, 0.02);
 	ALBEDO = glow * (1.0 - 0.6 * under) / ALPHA;
