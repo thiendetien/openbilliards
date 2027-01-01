@@ -262,6 +262,7 @@ Phòng tối, đèn dồn vào bàn. Bàn có ánh sáng riêng theo hai dàn đ
 `hall_mirrors.gd -- street` (bi soi phòng). Đèn bàn là hai chụp tròn. Màu lên đúng như Blender: ánh sáng giữ nguyên, qua bảng `film.res` (AgX), còn đồ bóng và nền soi `seen.res`
 (`shaders/film.gdshaderinc`). Dãy quán bên kia đường là một tấm ảnh (`shops.webp`, gốc ở `tools/blender/pictures/`, ghép bằng `street_shops.py`; nguồn: `assets/street/PICTURES.md`).
 Quầy và tủ mát ở cuối phòng cũng là một tấm ảnh (`bar.webp`, `street_bar.py` làm dịu), trải lên khối thật trong `street.py` để nhìn nghiêng vẫn có chiều sâu.
+Bàn ghế nhựa tự dựng trong `tools/blender/plastic.py` (ánh sáng lưu ở đỉnh: đừng để đỉnh nào nằm khuất dưới chi tiết khác, sẽ thành vết đen).
 Làm lại: `street_art.py` → `street_shops.py` → `street_bar.py` → (xe máy: `scooter.py`, nguồn ở `models/README.md`) → `street.py -- bake` (Blender, có `BAKE_TMP`; `PICTURES="road"`: chỉ nướng lại ảnh đó và đồ nhỏ)
 → `studio_pack.py <thư mục> street`; `street.py -- film <dir>` → `film.py <dir>` → `film.gd -- <dir>`; so với `street.py -- look`.
 

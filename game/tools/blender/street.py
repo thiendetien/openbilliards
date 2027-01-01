@@ -20,6 +20,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hall_kit
+import plastic
 from hall_kit import MAT, TAU, Build, art_material, bake_corners, bake_picture, develop, export, film, look, material, only, paints, scene, shine_back, unfold
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "street"))
@@ -131,30 +132,14 @@ def room():
 
 
 # ---- what stands in it -----------------------------------------------------------
-def stool(b, x, y, a, mat, z=0.0):
-    r = rot(a)
-    at = lambda *p: V((x, y, z)) + r @ V(p)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.tube(at(sx * 0.150, sy * 0.150, 0), at(sx * 0.112, sy * 0.112, 0.43), 0.024, mat, 6, 0.22, r2=0.022)
-    b.box(at(0, 0, 0.440), (0.29, 0.29, 0.030), mat, r, cut=0.15)
-    b.box(at(0, 0, 0.395), (0.27, 0.27, 0.060), mat, r, "+z", cut=0.15)
-    for s in (-1, 1):
-        b.box(at(s * 0.135, 0, 0.17), (0.020, 0.215, 0.035), mat, r)
-        b.box(at(0, s * 0.135, 0.17), (0.215, 0.020, 0.035), mat, r)
-
-
-def low_table(b, x, y, a):
-    r = rot(a)
-    at = lambda *p: V((x, y, 0)) + r @ V(p)
-    b.box(at(0, 0, 0.60), (0.62, 0.62, 0.022), "steel", r, cut=0.16)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.tube(at(sx * 0.27, sy * 0.27, 0), at(sx * 0.27, sy * 0.27, 0.59), 0.013, "steel", 6, 0.3)
-    for px, py, c in ((-0.10, 0.10, "coffee"), (0.13, -0.08, "coffee"), (0.16, 0.18, "cream")):
-        b.tube(at(px, py, 0.611), at(px, py, 0.72), 0.026, c, 10, caps=True, r2=0.033)
-        b.tube(at(px + 0.01, py, 0.70), at(px + 0.035, py + 0.01, 0.80), 0.003, "red" if c == "coffee" else "green", 5)
-    b.tube(at(-0.18, -0.16, 0.611), at(-0.18, -0.16, 0.625), 0.05, "blue", 12, caps=True)
+def low_table(b, x, y, a, mat):
+    """A plastic table with what is left of the coffee."""
+    plastic.table(b, x, y, a, mat)
+    r, at = plastic.placed(x, y, a, 0.663)
+    for px, py, c in ((-0.10, 0.16, "coffee"), (0.13, -0.10, "coffee"), (0.16, 0.24, "cream")):
+        b.tube(at(px, py, 0), at(px, py, 0.109), 0.026, c, 10, caps=True, r2=0.033)
+        b.tube(at(px + 0.01, py, 0.09), at(px + 0.035, py + 0.01, 0.19), 0.003, "red" if c == "coffee" else "green", 5)
+    b.tube(at(-0.16, -0.22, 0), at(-0.16, -0.22, 0.014), 0.05, "cream", 12, caps=True)
 
 
 def cue_rack(b, y, s):
@@ -236,13 +221,14 @@ def plant(b, x, y, high, n, z=0.0):
 
 def furniture():
     b = Build("furniture")
-    for x, y, a, m in ((-2.75, 1.35, 0.2, "red"), (-2.80, 2.05, -0.1, "blue"), (-2.05, 3.75, 0.5, "red"), (2.80, 0.55, 0.1, "red"),
-            (2.85, 3.10, -0.2, "blue"), (2.30, 3.95, 0.4, "red"), (-2.85, -0.85, 0.1, "blue"), (2.85, -2.2, 0.15, "blue")):
-        stool(b, x, y, a, m)
+    for x, y, a, m in ((-2.75, 1.35, 0.2, "red"), (-2.10, 3.72, 0.5, "red"), (2.80, 0.52, 0.1, "red"), (2.85, 3.15, -0.2, "blue"), (2.30, 3.95, 0.4, "red")):
+        plastic.stool(b, x, y, a, m)
+    for x, y, a, m in ((-2.80, 2.18, 0.12, "blue"), (2.84, 2.28, math.pi - 0.15, "red"), (-2.90, -0.95, -1.45, "red"), (2.90, -2.2, 1.70, "blue")):
+        plastic.armchair(b, x, y, a, m)
     for k in range(4):                     # and a pile of them in the corner
-        stool(b, 3.02, -4.45, 0.05 * k, "red" if k % 2 else "blue", k * 0.085)
-    low_table(b, -2.78, 3.05, 0.08)
-    low_table(b, 2.86, 1.35, -0.05)
+        plastic.stool(b, 3.02, -4.45, 0.05 * k, "red" if k % 2 else "blue", k * 0.085, seat=k == 3)
+    low_table(b, -2.80, 3.05, 0.06, "blue")
+    low_table(b, 2.86, 1.35, -0.04, "blue")
     cue_rack(b, 0.1, -1)
     frame(b, (X - 0.03, 0.2, 1.90), 1.20, 0.826, (0, 640, 900, 620), (-1, 0, 0))
     frame(b, (X - 0.02, 2.05, 1.85), 0.26, 0.40, (920, 640, 260, 400), (-1, 0, 0), edge=None, deep=0.012)
