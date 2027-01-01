@@ -239,16 +239,21 @@ trong `shaders/table.gdshader`. Phin xếp bi: `scripts/rack_film.gd` + `shaders
 
 Máy quay phim là `scripts/intro.gd`: mỗi cảnh (`TAKES`) có đường đi, ống kính, chỗ lấy nét; ghép lại thành cuộn (`REELS`):
 mở game, đầu trận, sau menu, quanh bàn lúc chọn phòng. Chạm hay bấm phím bất kỳ để bỏ qua (riêng phim mở game: lần đầu phải xem hết, `game/film_seen`), tắt ở Cài đặt → Hình và tiếng.
-Xóa phông tắt ở mức đồ họa Thấp.
+Xóa phông tắt ở mức đồ họa Thấp (trừ phim mở game).
 Góc ảnh tối dần là `shaders/vignette.gdshader`.
+
+Hình của phim mở đầu **quay sẵn một lần** ở mức Ultra (The Studio, nỉ xám nhạt, nhòe chuyển động thật) rồi chỉ việc phát: `assets/film/opening.ogv`,
+bản nhỏ `opening_small.ogv` cho điện thoại và iPad. Máy nào cũng xem được bản đẹp nhất, trong lúc đó 3D tắt hẳn. Đổi cảnh, bàn, cú đánh hay The Studio thì quay lại:
+`GODOT=… FFMPEG=… sh tools/film_opening.sh <thư mục>` (mở cửa sổ, chạy chậm hơn phim nhiều lần). Nhạc, tiếng bi, tên game và viền đen vẫn thêm lúc phát.
+Đừng nén Theora bằng ffmpeg trên Windows: hình vỡ mà không báo lỗi.
 
 Phim mở đầu (23,5 giây) cắt theo nhạc `assets/music/opening.ogg`, 120 nhịp một phút: dồn căng, phá, ba bi chết liên tiếp,
 máy lao tới con 9 thì nhạc sập, phòng tối dần (`Hall.dusk`), chỉ còn tiếng nền trầm dâng lên, con 9 rơi thì đèn và nhạc bừng lại, tên game hiện ở tiếng chốt.
 Tiếng vút và tiếng nền trộn sẵn trong file nhạc (`tools/film_music.sh`). Mọi cú là cú thật của lõi, luôn y như nhau (`scripts/film_shots.gd`:
 khung bi, chỗ đặt bi, hướng, lực; mỗi cú một bàn riêng). Đổi một số là ra cú khác, phải dò lại; đổi độ dài một cảnh thì bi rơi lệch nhịp.
 Đừng hãm chậm lúc bi chạm: nhìn thành khựng hình. Gỗ đen của thành băng chỉ bóng loáng trong phim này
-(`TableBuilder.set_gloss`), lúc chơi thì dịu lại cho đỡ rối mắt. Phim luôn quay ở một phòng (`FILM_HALL` trong `main.gd`); phòng người chơi chọn, nếu khác,
-chỉ nạp khi sắp nhìn thấy nó. Trước khi chiếu, mỗi cảnh được vẽ thử vài khung (`warming`) để máy nạp xong mọi thứ.
+(`TableBuilder.set_gloss`), lúc chơi thì dịu lại cho đỡ rối mắt. Trước khi chiếu, vài cảnh của phòng người chơi chọn được vẽ thử sau màn chờ
+(`warming`), để lúc vào bàn máy đã nạp xong mọi thứ.
 
 **Hanoi** – `scripts/hanoi.gd` + `assets/hanoi/`: nhà thi đấu lớn, thảm đỏ trong vòng thành in chữ bo tròn, hai vách in lớn có
 cầu thang trắng, khán đài hai màu ghế, giàn đèn đỏ, trần sao. Hình in tự làm (`hanoi_scenes.py` dựng cảnh 3D, `hanoi_art.py` ghép chữ): không dùng tên giải,
@@ -469,7 +474,7 @@ iOS lấy màn chờ từ
 cũ: đổi ảnh xong mà chưa thấy thì xóa app rồi cài lại, chưa được nữa thì khởi động lại máy.
 
 Godot gỡ màn chờ của nó ngay khi vẽ khung hình đầu tiên, lúc đó bàn chưa dựng xong. `scripts/curtain.gd` giữ đúng ảnh đó
-thêm, có thanh tiến trình, tới khi mọi cảnh của phim mở đầu đã được vẽ thử, rồi hòa vào phim.
+thêm, có thanh tiến trình, tới khi bàn đã được vẽ thử vài khung, rồi hòa vào phim.
 
 Lần đầu mở app lâu vì máy phải biên dịch shader (những lần sau dùng lại). Preset iOS bật **Shader Baker** để biên dịch sẵn
 lúc Export:

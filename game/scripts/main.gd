@@ -255,8 +255,6 @@ func _ready() -> void:
 	var table: Dictionary = JSON.parse_string(sim.table_json())
 	table_len = table["length"]
 	table_half = Vector2(table["width"], table["length"]) * 0.5
-	if _films() and args.get("mode", "") == "":
-		_film_hall = FILM_HALL
 	get_tree().root.size_changed.connect(func(): GameSettings.apply_graphics(get_viewport(), env, lamp) if env else null)
 	_hall_id = _hall_wanted()
 	table_model = _load_table_model()
@@ -527,8 +525,6 @@ func _build_env() -> void:
 func _hall_wanted() -> String:
 	if args.has("hall"):
 		return args["hall"]
-	if _film_hall != "":
-		return _film_hall
 	return menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall")
 
 
@@ -651,6 +647,7 @@ func _build_hud() -> void:
 	add_child(online)
 	add_child(UiSound.new())
 	menu = GameMenu.new()
+	menu.filmed = intro.screening
 	add_child(menu)
 	menu.play.connect(_play)
 	menu.resume.connect(_resume)
@@ -658,8 +655,6 @@ func _build_hud() -> void:
 	menu.settings_changed.connect(_apply_settings)
 	menu.cloth_picked.connect(_set_cloth)
 	menu.scene.connect(func(reel: String):
-		if reel == "table":       # the first page that shows the player's own table
-			_film_hall = ""
 		if state == State.MENU:
 			intro.loop(reel))
 	menu.online.connect(func(what: String, code: String):
@@ -2117,7 +2112,6 @@ func _aim_at(screen: Vector2) -> void:
 
 # ---- match ------------------------------------------------------------------
 func _play(cfg: Dictionary) -> void:
-	_film_hall = ""
 	intro.stop()
 	if menu.is_open():
 		intro.hold()
@@ -2166,11 +2160,7 @@ func _play(cfg: Dictionary) -> void:
 
 const HALL_DEPTH := {"studio": 9.4, "hanoi": 7.6, "emerald": 6.6, "red": 6.0, "club": 4.8, "street": 4.5}   # how far back a film may start [m]
 var _after_film := Callable()
-# The opening is always filmed in this hall. The menu hides the table, so the hall of the player,
-# if it is another, is loaded only when it is to be seen: never two for one start.
-const FILM_HALL := "studio"
-var _film_hall := ""           # that, as long as it stands there for the film
-var _shots: FilmShots          # of the opening film, while it runs
+var _shots: FilmShots          # of the opening film, while it runs: here only for their sounds
 var _heard := ""               # the one of them whose sounds are on
 
 
@@ -2188,12 +2178,8 @@ func _open() -> void:
 	help_label.visible = false
 	_fresh_rack(FilmShots.RACK)
 	_shots = FilmShots.new(TABLE_ID)
-	ball_base[ball_ids.find(9)] = FilmShots.nine_up(kroot.quaternion)
 	_heard = ""
-	TableBuilder.set_gloss(1.0)
 	_after_film = func():
-		TableBuilder.set_gloss(0.0)
-		hall.dusk(1.0)
 		_shots = null
 		if intro.whole:
 			GameSettings.write("game/film_seen", true)
@@ -2204,6 +2190,9 @@ func _open() -> void:
 
 ## The camera of the film, its focus, and the balls when the film has the break in it.
 func _film_frame() -> void:
+	if intro.screening():
+		_hear_film()
+		return
 	cam.global_transform = intro.view()
 	cam.fov = intro.lens()
 	cam.h_offset = -intro.side()
@@ -2242,7 +2231,13 @@ func _film_frame() -> void:
 		_shots.pose(cue, shot, back, ball_r, table_half)
 	var ends := cue.ends()
 	_show_cue(ends)
-	if intro.warming() or clock == -INF:
+
+
+## The balls of the opening film are heard from the table they were filmed on.
+func _hear_film() -> void:
+	var shot := intro.shot()
+	var clock := intro.break_clock()
+	if clock == -INF:
 		return
 	if _heard != shot:
 		_heard = shot
@@ -2254,7 +2249,6 @@ func _film_frame() -> void:
 func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	menu.close()
 	intro.stop()
-	_film_hall = ""
 	_set_hall()
 	hud_layer.visible = true
 	ui.hush()

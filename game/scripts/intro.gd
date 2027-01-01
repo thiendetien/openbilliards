@@ -30,6 +30,11 @@ const STRIKE := 1.901             # into the stroke [s]
 # at 14 the song breaks off and the hall goes dark, and with the 9, at 19.5, both come back. The
 # name of the game comes with the last note, at 21.5; the end is at 23.5.
 const SONGS := {"opening": "res://assets/music/opening.ogg"}
+# Its pictures were taken once, at the Ultra level, and are only played (tools/film_opening.sh): every
+# device shows the best there is, and the GPU rests. They end where the name of the game comes.
+const FILM := "res://assets/film/opening.ogv"
+const FILM_SMALL := "res://assets/film/opening_small.ogv"      # for phones and tablets; only this one is in their app
+const PICTURE := Vector2(1920, 1080)
 const SONG_LEVEL := -4.0          # [dB]: the balls are heard over it
 const TAKES := {
 	"stands": {"t": 2.5, "far": true, "lens": [46.0, 41.0],
@@ -130,9 +135,11 @@ var _small: Label
 var _big: Label
 var _bars: Array[ColorRect] = []
 var _warm: Array = []             # takes to draw once behind the black: what a picture needs is loaded when first drawn
+var _of := 1                      # how many those were
 var _calm := 0                    # pictures in a row that came in time since
 var _waited := 0.0
 var _step := 0.0                  # how long the picture before took [s]
+var _film := VideoStreamPlayer.new()
 var _smear := ColorRect.new()
 var _title := TextureRect.new()
 var _held := TextureRect.new()    # the screen as it was, kept up until the film can run
@@ -146,6 +153,10 @@ const STEPS := 96
 
 
 func _ready() -> void:
+	_film.expand = true
+	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_film.visible = false
+	add_child(_film)
 	_smear.material = ShaderMaterial.new()
 	_smear.material.shader = preload("res://shaders/rush.gdshader")
 	_smear.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -207,15 +218,30 @@ func _cover() -> ColorRect:
 func play(reel: String, far: float, small := "", big := "") -> void:
 	_start(reel, false, far)
 	# before a match all but the hall has been drawn behind the menu already
-	for take in REELS[reel].size():
-		for share in [0.0, 0.5, 0.95] if reel == "opening" else [0.5]:
-			_warm.append([take, share * TAKES[REELS[reel][take]]["t"]])
+	# (and at the start that is done here: it is ready before the film, which needs none of it)
+	for take: String in ["stands", "strike", "rack"] if reel == "opening" else REELS[reel]:
+		_warm.append([REELS[reel].find(take), 0.5 * TAKES[take]["t"]])
+	_of = _warm.size()
+	if reel == "opening":
+		_film.stream = load(FILM_SMALL if OS.has_feature("mobile") else FILM)
 	_calm = 0
 	_waited = 0.0
 	layer = 12
 	_small.text = small
 	_big.text = big
 	set_process_input(true)
+
+
+## For tools/film_opening.gd: a reel that is moved by hand.
+func shoot(reel: String, far: float) -> void:
+	_start(reel, false, far)
+
+
+func turn_to(take: String, at: float) -> void:
+	_go_to(REELS[_reel].find(take), at)
+	_lay_out()
+	for c: Control in [_black, _title, _bars[0], _bars[1]]:
+		c.visible = false
 
 
 ## The screen stays as it is, whatever goes on behind it, until the film runs or let_go().
@@ -275,15 +301,23 @@ func warming() -> bool:
 	return playing() and (not _warm.is_empty() or _calm < (8 if _reel == "opening" else 4))
 
 
+## What is seen is the finished film, nothing of the table.
+func screening() -> bool:
+	return playing() and _film.stream != null and not warming()
+
+
 ## How far that is, 1 when the film runs.
 func warmed() -> float:
 	if not warming():
 		return 1.0
-	return 0.99 * (1.0 - _warm.size() / (REELS[_reel].size() * 3.0))
+	return 0.99 * (1.0 - _warm.size() / float(_of))
 
 
 func stop() -> void:
 	_hush()
+	_film.stop()
+	_film.stream = null
+	_film.visible = false
 	let_go()
 	_reel = ""
 	_warm.clear()
@@ -299,6 +333,19 @@ func _hush() -> void:
 	_fade = create_tween()
 	_fade.tween_property(_song, "volume_db", -50.0, 0.35)
 	_fade.tween_callback(_song.stop)
+
+
+## The pictures follow the clock of the film. Only when they are well off: a speed that always
+## changes a little would show one picture twice and leave another out.
+func _screen() -> void:
+	if not _film.is_playing() and _take == 0:
+		_film.visible = true
+		_film.play()
+	var here := _at
+	for i in _take:
+		here += TAKES[REELS[_reel][i]]["t"]
+	var off := here - _film.stream_position
+	_film.speed_scale = 1.0 if absf(off) < 0.030 else 1.0 + clampf(off, -0.15, 0.25)
 
 
 ## Starts the song with the film, and from then on lets the film run after it: `delta`, a little
@@ -361,6 +408,8 @@ func advance(delta: float) -> void:
 				_finish(true)
 				return
 		_go_to(next, minf(_at - _now()["t"], 0.05))
+	if screening():
+		_screen()
 	_lay_out()
 
 
@@ -389,7 +438,7 @@ func _lay_out() -> void:
 	for b in _bars:
 		b.visible = film
 	_plate.visible = film and _big.text != ""
-	_smear.visible = film and _now().has("smear") and GameSettings.level() != "low"
+	_smear.visible = film and _now().has("smear") and not _film.visible and GameSettings.level() != "low"
 	if _smear.visible:
 		var u := clampf(_at / _now()["t"], 0.0, 1.0)
 		_smear.material.set_shader_parameter("smear", _now()["smear"] * (u * u if _now().has("rush") else 1.0))
@@ -416,8 +465,12 @@ func _lay_out() -> void:
 	if not film:
 		return
 	var size := get_viewport().get_visible_rect().size
+	var h := size.y * BARS
+	if _film.visible:                     # its picture fills the screen; on a long one the bars get thin, before anything is cut off
+		_film.size = PICTURE * maxf(size.x / PICTURE.x, size.y / PICTURE.y)
+		_film.position = (size - _film.size) * 0.5
+		h = maxf(size.y - _film.size.y * (1.0 - 2.0 * BARS), 0.0) * 0.5
 	for i in 2:
-		var h := size.y * BARS
 		_bars[i].position = Vector2(0, 0 if i == 0 else size.y - h)
 		_bars[i].size = Vector2(size.x, h)
 	var gone := _at

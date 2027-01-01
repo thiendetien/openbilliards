@@ -12,6 +12,7 @@ signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
 signal online(what: String, code: String)   # "host" or "join" a room, a "table" of a hall, or "cancel" (online.gd)
+var filmed := func() -> bool: return false     # the opening film covers the table
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
@@ -287,7 +288,7 @@ func window() -> Rect2:
 func _process(_delta: float) -> void:
 	var w := window()
 	# a page without a window hides all of the table: spare the GPU
-	get_viewport().disable_3d = _root != null and (not in_match or _root.has_meta("page")) and not w.has_area()
+	get_viewport().disable_3d = filmed.call() or _root != null and (not in_match or _root.has_meta("page")) and not w.has_area()
 	if w.has_area():
 		(_root as MenuGround).open(Vector4(w.position.x, w.position.y, w.size.x, w.size.y) * Vector4(_root.size.x, _root.size.y, _root.size.x, _root.size.y))
 
