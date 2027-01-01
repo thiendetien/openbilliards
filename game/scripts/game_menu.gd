@@ -17,7 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 const RACES := [3, 5, 7, 9]
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
 const BEHIND := {"cues": "shop", "stats": "stats", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
-	"Đấu qua mạng": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
+	"Chơi online": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
 var account := Account.new()
@@ -133,18 +133,18 @@ func home() -> void:
 	top.size_flags_stretch_ratio = 1.9
 	rows.add_child(top)
 	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
-	var first := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
-		"res://assets/menu/versus.webp", versus)
-	first.big = 66
-	first.focus = Vector2(0.5, 0.62)
-	first.size_flags_stretch_ratio = 1.65
-	top.add_child(first.arrive(0.0))
+	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
+	net.big = 66
+	net.focus = Vector2(0.5, 0.36)
+	net.size_flags_stretch_ratio = 1.65
+	top.add_child(net.arrive(0.0))
 	var side := UiKit.vbox(8)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(side)
-	var net := MenuTile.new("Đấu qua mạng", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
-	net.focus = Vector2(0.5, 0.33)
-	side.add_child(net.arrive(0.05))
+	var ai := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
+		"res://assets/menu/versus.webp", versus)
+	ai.focus = Vector2(0.5, 0.62)
+	side.add_child(ai.arrive(0.05))
 	var won := 0
 	for i in Cup.CUPS.size():
 		won += int(Cup.wins(i) > 0)
@@ -164,7 +164,7 @@ func home() -> void:
 	low.add_child(drill.arrive(0.20))
 	var shop := MenuTile.new("Cửa hàng", "Cơ của bạn và cơ mới", "res://assets/menu/shop.webp", cues.bind(home))
 	low.add_child(shop.arrive(0.25))
-	for t: MenuTile in [net, cup, low.get_child(0), drill, shop]:
+	for t: MenuTile in [ai, cup, low.get_child(0), drill, shop]:
 		t.big = 32 if UiKit.phone() else 38
 
 
@@ -415,7 +415,7 @@ func naming(then: Callable, back := Callable()) -> void:
 		l.custom_minimum_size.x = 600
 		v.add_child(l)
 		return l
-	say.call(Lang.t("Người chơi khác thấy tên này khi đấu qua mạng. Chỉ chọn một lần, sau này không đổi được."), 22, UiKit.IVORY)
+	say.call(Lang.t("Người chơi khác thấy tên này khi chơi online. Chỉ chọn một lần, sau này không đổi được."), 22, UiKit.IVORY)
 	var e := Nick.field()
 	e.placeholder_text = "a-z, 0-9"
 	e.custom_minimum_size = Vector2(420, 60)
@@ -474,7 +474,7 @@ func friends(error := "") -> void:
 		naming(friends, home)
 		return
 	GameSettings.write("online/secs", Online.wanted_secs())
-	var v := _page("Đấu qua mạng", home)
+	var v := _page("Chơi online", home)
 	if error != "":
 		v.add_child(UiKit.label(error, 21, Color("ff7a66")))
 	var halls := TableHall.new()
@@ -967,7 +967,7 @@ func _account(v: Container) -> void:
 				words.add_child(UiKit.label(account.called(), 30, UiKit.IVORY, UiKit.HEAD))
 			words.add_child(UiKit.label("Đã đăng nhập bằng Google.", 19, UiKit.DIM))
 			if Nick.mine() != "":
-				words.add_child(UiKit.label(Lang.t("Tên khi đấu qua mạng: %s") % Nick.mine(), 19, UiKit.DIM))
+				words.add_child(UiKit.label(Lang.t("Tên khi chơi online: %s") % Nick.mine(), 19, UiKit.DIM))
 			if account.trouble == "":
 				say.call(Lang.t("Đang lưu…") if account.saved_at() == "" else Lang.t("Đã lưu lúc %s.") % account.saved_at(), 19, UiKit.DIM)
 			v.add_child(_gap(6))
@@ -1028,7 +1028,7 @@ func consent() -> void:
 	_language(v, consent)
 	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy email."),
 			Lang.t("Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ."),
-			Lang.t("Khi đấu qua mạng, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
+			Lang.t("Khi chơi online, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
 		var l := UiKit.label(t, 22)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 700

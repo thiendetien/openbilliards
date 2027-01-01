@@ -1,4 +1,4 @@
-# Máy chủ: chuyển tin cho "Đấu qua mạng" và giữ tài khoản
+# Máy chủ: chuyển tin cho "Chơi online" và giữ tài khoản
 
 `worker.mjs` là một Cloudflare Worker, mỗi phòng một Durable Object, thêm một cái (`Lobby`) giữ danh sách phòng công khai và báo cáo. `local.mjs` chạy đúng file đó trên máy tính, chỉ cần Node.
 

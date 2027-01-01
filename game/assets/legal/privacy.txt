@@ -1,14 +1,14 @@
 Chính sách quyền riêng tư
 Cập nhật: 01/01/2027
 
-Nói ngắn gọn: chơi Bida Sim không cần tài khoản, và game không hỏi email hay số điện thoại của bạn. Bạn có thể đăng nhập bằng Google để giữ tiến trình, khi đó game nhận tên và ảnh Google của bạn. Game chỉ dùng mạng khi bạn đăng nhập hoặc mở phần Đấu qua mạng.
+Nói ngắn gọn: chơi Bida Sim không cần tài khoản, và game không hỏi email hay số điện thoại của bạn. Bạn có thể đăng nhập bằng Google để giữ tiến trình, khi đó game nhận tên và ảnh Google của bạn. Game chỉ dùng mạng khi bạn đăng nhập hoặc mở phần Chơi online.
 
 1. Game lưu gì
 Tên người chơi bạn tự đặt, cài đặt, thống kê trận đấu, kỷ lục bài tập, tiến trình giải đấu, một mã số ngẫu nhiên của máy bạn và danh sách mã số của những người bạn đã chặn. Tất cả nằm trên thiết bị của bạn. Trừ những gì ghi ở mục 2 và mục 3, chúng tôi không nhận được và không xem được những thứ này. Nếu bạn bật sao lưu thiết bị, bản sao lưu của Apple có thể chứa chúng.
 
-2. Khi đấu qua mạng
+2. Khi chơi online
 Máy của bạn gửi tên bạn đặt, kiểu cơ và các cú đánh qua máy chủ trung chuyển tới máy của người cùng phòng. Máy chủ chỉ chuyển tiếp, không lưu lại nội dung trận đấu. Mã phòng và khóa vào lại phòng được xóa khoảng hai phút sau khi cả hai người rời đi. Máy chủ chạy trên dịch vụ của Cloudflare, bên này xử lý địa chỉ IP để kết nối theo chính sách riêng của họ. Người cùng phòng thấy tên bạn đặt, nên đừng dùng thông tin bạn không muốn cho họ biết. Nếu bạn đã đăng nhập, máy còn gửi khóa đăng nhập để máy chủ biết tên đó đúng là của bạn. Khóa này không tới người cùng phòng. Chưa đăng nhập thì sau tên bạn có thêm bốn số. Không mở phần này và không đăng nhập thì game không gửi gì.
-Mở trang Đấu qua mạng thì game nối vào sảnh và nhận danh sách các bàn. Khi bạn ngồi vào một bàn trong sảnh, tên bạn đặt, mã số ngẫu nhiên của máy, thể thức, số ván và thời gian mỗi cú hiện ở bàn đó cho ai mở sảnh cũng xem được. Trong lúc đánh, sảnh hiện tên hai người và tỉ số. Bàn trống trở lại khi bạn rời đi, muộn nhất sau khoảng 15 phút nếu mất kết nối. Phòng có mã thì không hiện trong sảnh. Ở bàn trong sảnh, máy bạn gửi mã số ngẫu nhiên cho người cùng bàn để hai bên chặn hoặc báo cáo nhau được. Mã số này không gắn với tên thật hay thiết bị, xóa game là mất.
+Mở trang Chơi online thì game nối vào sảnh và nhận danh sách các bàn. Khi bạn ngồi vào một bàn trong sảnh, tên bạn đặt, mã số ngẫu nhiên của máy, thể thức, số ván và thời gian mỗi cú hiện ở bàn đó cho ai mở sảnh cũng xem được. Trong lúc đánh, sảnh hiện tên hai người và tỉ số. Bàn trống trở lại khi bạn rời đi, muộn nhất sau khoảng 15 phút nếu mất kết nối. Phòng có mã thì không hiện trong sảnh. Ở bàn trong sảnh, máy bạn gửi mã số ngẫu nhiên cho người cùng bàn để hai bên chặn hoặc báo cáo nhau được. Mã số này không gắn với tên thật hay thiết bị, xóa game là mất.
 Khi bạn báo cáo một người chơi, máy chủ lưu mã số và tên của người đó, lý do, mã số của bạn và thời điểm. Chúng tôi chỉ dùng để xử lý báo cáo và xóa sau khoảng 90 ngày.
 
 3. Khi bạn đăng nhập
@@ -28,7 +28,7 @@ Khi bạn tải game từ App Store hoặc TestFlight, Apple xử lý dữ liệ
 Vào Thống kê, chọn Xóa thống kê để xóa số liệu trận đấu. Xóa game khỏi thiết bị là xóa toàn bộ dữ liệu đã lưu trên máy, không xóa tài khoản.
 
 7. Trẻ em
-Game không hỏi thông tin cá nhân của bất kỳ ai, kể cả trẻ em. Trẻ em nên hỏi người lớn trước khi đăng nhập hoặc đấu qua mạng, nhất là trong phòng công khai.
+Game không hỏi thông tin cá nhân của bất kỳ ai, kể cả trẻ em. Trẻ em nên hỏi người lớn trước khi đăng nhập hoặc chơi online, nhất là trong phòng công khai.
 
 8. Khi chính sách thay đổi
 Nếu sau này game có thêm tính năng cần dữ liệu, ví dụ xếp hạng, chúng tôi sẽ sửa trang này và hỏi lại sự đồng ý của bạn trước khi bạn chơi tiếp.
