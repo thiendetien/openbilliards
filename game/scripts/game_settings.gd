@@ -47,7 +47,7 @@ const DEFAULTS := {
 }
 const LEVELS := ["low", "medium", "high", "ultra"]      # ultra: not on phones and tablets
 
-const ULTRA_LINES := 2160.0
+const ULTRA_LINES := 1800.0        # drawn, then shrunk to the screen: 2160 looked no better on one of 1440 and cost a third more
 
 # What 1.0 on the two sliders comes to. (Until 2027-01-01 they showed the bare factors: _rescale.)
 const AIM_UNIT := 0.6              # with a mouse; a finger: 1
@@ -160,7 +160,7 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25, 1.0])[mini(n, 2 if OS.has_feature("mobile") else 3)]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	var ultra := level() == "ultra"
-	if ultra:      # twice as fine as the screen, up to 4K
+	if ultra:      # finer than the screen
 		view.scaling_3d_scale = clampf(ULTRA_LINES / maxf(view.get_visible_rect().size.y if view is SubViewport else float(view.size.y), 1.0), 1.0, 2.0)
 	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra else Viewport.ANISOTROPY_4X
 	# The blur behind the table was more than half the work of a picture. A circle of few samples, shaken,

@@ -274,7 +274,7 @@ nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối.
 Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
 Máy yếu đang để đồ họa Tự động thì bỏ nhòe phông trước, rồi mới hạ mức; mức Thấp không có nhòe.
 
-**Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ nét tới 4K rồi thu lại, nỉ có sợi lông (`tools/ultra_skins.py`),
+**Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ 1800 dòng rồi thu lại (màn 4K thì vẽ đúng 4K), nỉ có sợi lông (`tools/ultra_skins.py`),
 bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nhau, soi cả cây cơ. Mỗi thứ là một shader riêng (`*_ultra.gdshader`,
 chung phần `.gdshaderinc` với bản thường) nên điện thoại không phải nạp. RTX 3060, màn 1440p: khoảng 11 ms một khung hình.
 Thành bàn là gỗ có vân và lỗ thớ, kim loại xước mịn, miệng lỗ bọc da có chỉ khâu (`table_ultra.gdshader`, `liner_ultra.gdshader`).
