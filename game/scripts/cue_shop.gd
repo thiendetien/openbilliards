@@ -2,7 +2,8 @@
 #
 # cue_shop.gd — the cues: all of them on the left, the one being looked at large on the right,
 # taken apart, butt and shaft side by side, and under it the one thing to do with it. Looking
-# costs nothing and changes nothing. Dragging turns the cue and slides along it.
+# costs nothing and changes nothing. Dragging turns the cue and slides along it, the wheel or two fingers
+# bring it closer.
 class_name CueShop
 extends HBoxContainer
 
@@ -36,6 +37,8 @@ var _pictures := {}                # id: [Texture2D, ...], what lies on its card
 var _at := Vector3.ZERO            # where the camera is now, as LOOK
 var _to := Vector3.ZERO
 var _turn := 0.0
+var _fingers := {}                 # those on the picture: index, where
+var _pinched := false              # there were two: what is left of them does not turn it
 var _spin := 0.4                   # turns by itself until it is touched [rad/s]
 
 
@@ -301,10 +304,36 @@ func _process(dt: float) -> void:
 	_cam.rotate_object_local(Vector3.BACK, -_lie().x * (1.0 - 0.55 * _at.z))          # (seen from the end it already looks steeper)
 
 
+func _closer(by: float) -> void:
+	_to.y = clampf(_to.y / by, 0.12, 1.3)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:       # their lifting may never be told
+		_fingers.clear()
+
+
 func _handle(ev: InputEvent) -> void:
-	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			if _fingers.is_empty():
+				_pinched = false
+			_fingers[ev.index] = ev.position
+			_pinched = _pinched or _fingers.size() > 1
+		else:
+			_fingers.erase(ev.index)
+	elif ev is InputEventScreenDrag and _fingers.has(ev.index):
+		var was := _fingers.values()
+		_fingers[ev.index] = ev.position
+		if _fingers.size() == 2:
+			_spin = 0.0
+			var now := _fingers.values()
+			_closer(maxf(now[0].distance_to(now[1]), 20.0) / maxf(was[0].distance_to(was[1]), 20.0))
+	elif ev is InputEventMouseMotion and _pinched:       # (the first finger is a mouse too)
+		return
+	elif ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_spin = 0.0
 		_turn += ev.relative.y * 0.012
 		_to.x = clampf(_to.x + ev.relative.x * _at.y / maxf(_stage.size.x, 1.0), CueStick.JOINT, CueStick.LONG["play"])
 	elif ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_to.y = clampf(_to.y * (0.87 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.12, 1.3)
+		_closer(1.15 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 0.87)
