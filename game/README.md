@@ -469,6 +469,10 @@ không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nh�
 Chỉ cái đang chọn hoặc đang rê chuột mới có khung trắng. Một màu nhấn: vàng bi 9. `scripts/slant.gd`: `Box` là mặt nút và thẻ trong theme (`flat`: thẳng),
 `Shine` là vệt sáng khi rê và chớp khi bấm. Chữ nghiêng là `UiKit.LOUD` (tên trang, tên ô, tự in hoa) và `UiKit.SAY` (nút, dòng phụ).
 
+**Giao diện động** (`scripts/motion.gd`): đổi trang thì từng thứ trượt vào lần lượt (vẽ lại cùng trang thì không), vạch vàng dưới thẻ chạy sang thẻ mới,
+thanh tiến độ chạy từ 0, bấm thì nút lún và nảy lại, vạch vàng ở chân ô chạy hết ô khi rê hay chạm, thỉnh thoảng một vệt sáng lướt qua các ô trang chính,
+nút vàng tự lóe mỗi 4,5 giây (chỉ trong menu, lúc đánh thì không). Chỉ dịch phần vẽ (`offset_transform`), bố cục đứng yên. Ảnh trong ô giữ là ảnh, không làm phim.
+
 **Nỉ trong mọi hình của menu là xám nhạt** (chủ dự án chọn). Ảnh các ô trang chính và ảnh nền chụp trong phòng thật của game: `tools/blender/menu_photos.py`
 (cúp lấy từ `trophy_library.py`), rồi `menu_pictures.py` đưa vào `assets/menu/`.
 

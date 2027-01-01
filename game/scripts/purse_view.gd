@@ -46,6 +46,7 @@ class Chip extends Control:
 class Goal extends Button:
 	var _goal: Dictionary
 	var _large: bool
+	var _grown := 1.0                  # the bar fills when the page opens
 
 	func _init(goal: Dictionary, act: Callable, large := false) -> void:
 		_goal = goal
@@ -59,17 +60,22 @@ class Goal extends Button:
 			Slant.Shine.on(self, 0.0)
 		else:
 			mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if Motion.fresh:
+			_grown = 0.0
+			ready.connect(func(): create_tween().tween_method(func(u: float):
+				_grown = u
+				queue_redraw(), 0.0, 1.0, 0.9).set_delay(0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
 
 	func _draw() -> void:
 		var font := 26 if _large else 19
 		var side := 26.0 if _large else 16.0
 		var y := size.y * 0.5 + (0.0 if _large else -1.0)
-		var tail := "%d / %d" % [_goal["have"], _goal["goal"]]
+		var tail := "%d / %d" % [roundi(_goal["have"] * _grown), _goal["goal"]]
 		PurseView.price(self, size.x - side, y, _goal["coins"], font)
 		draw_string(UiKit.SAY, Vector2(side, y), Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, size.x - 2.0 * side - font * 3.4, font, UiKit.IVORY)
 		var low := size.y - (26.0 if _large else 17.0)
 		var wide := 64.0 if _large else 48.0
-		PurseView.bar(self, Rect2(side, low, size.x - 2.0 * side - wide, 5.0), float(_goal["have"]) / _goal["goal"])
+		PurseView.bar(self, Rect2(side, low, size.x - 2.0 * side - wide, 5.0), _grown * _goal["have"] / _goal["goal"])
 		draw_string(UiKit.HEAD, Vector2(size.x - side - wide, low + 9.0), tail, HORIZONTAL_ALIGNMENT_RIGHT, wide, 20 if _large else 15, UiKit.DIM)
 
 

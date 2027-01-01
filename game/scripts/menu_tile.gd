@@ -24,7 +24,9 @@ var _zoom := 1.0
 var _near := 1.0                  # the picture drifts a little, nearer and farther and to the sides
 var _way := Vector2.ZERO
 var _t := 0.0
+var arrives := false              # comes in by itself
 var _in := 1.0                    # how far it has come in
+var _say := 1.0                   # and its words, a little later
 var _tween: Tween
 var _frame := Transform2D.IDENTITY   # what all of it is drawn in
 
@@ -44,21 +46,28 @@ func _init(p_title: String, p_about: String, p_picture: String, act: Callable) -
 		pressed.connect(act)
 	for s: Signal in [button_down, button_up]:
 		s.connect(queue_redraw)
-	mouse_entered.connect(_go_to.bind(1.06))
+	button_down.connect(_go_to.bind(1.06))
+	button_up.connect(func(): _go_to(1.06 if is_hovered() and not UiKit.touch else 1.0))
+	mouse_entered.connect(func(): if not UiKit.touch: _go_to(1.06))
 	mouse_exited.connect(_go_to.bind(1.0))
 	Slant.Shine.on(self, 0.0)
 
 
 ## Slides in when the page opens, `wait` seconds after it.
 func arrive(wait: float) -> MenuTile:
+	arrives = true
+	set_process(picture != null and not Motion.still())
+	if not Motion.fresh:
+		return self
 	_in = 0.0
+	_say = 0.0
 	modulate.a = 0.0
-	set_process(picture != null and DisplayServer.accessibility_should_reduce_animation() != 1)
 	ready.connect(func():
 		var t := create_tween().set_parallel()
 		t.tween_method(func(u: float):
 			_in = u
 			queue_redraw(), 0.0, 1.0, 0.38).set_delay(wait).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(self, "_say", 1.0, 0.45).set_delay(wait + 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		t.tween_property(self, "modulate:a", 1.0, 0.25).set_delay(wait))
 	return self
 
@@ -75,7 +84,7 @@ func _process(delta: float) -> void:
 
 
 func _go_to(zoom: float) -> void:
-	if UiKit.touch or disabled or picture == null:
+	if disabled or picture == null or Motion.still():
 		queue_redraw()
 		return
 	if _tween:
@@ -89,8 +98,7 @@ func _go_to(zoom: float) -> void:
 func _draw() -> void:
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 	var lit := not disabled and (down or (is_hovered() and not UiKit.touch))
-	var scale_ := 0.985 if down else 1.0
-	_frame = Transform2D(0.0, Vector2(scale_, scale_), 0.0, size * 0.5 * (1.0 - scale_) + Vector2(46.0 * (1.0 - _in), 0))
+	_frame = Transform2D(0.0, Vector2(46.0 * (1.0 - _in), 0))
 	draw_set_transform_matrix(_frame)
 	var ci := get_canvas_item()
 	var r := Rect2(Vector2.ZERO, size)
@@ -101,6 +109,8 @@ func _draw() -> void:
 		_words_over()
 	else:
 		cover(self, picture, Slant.shape(r), focus + _way, Color.WHITE, _zoom * _near)
+		if is_processing():
+			Motion.wave(self, _t)
 		_words_under(ci, r)
 	if lit:
 		Slant.band(ci, r, 0.0, size.y, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.03))
@@ -109,7 +119,8 @@ func _draw() -> void:
 
 
 ## At the foot of the picture: the title, what it is, and a number on the right. Where there is
-## no room for both, the number is worth more.
+## no room for both, the number is worth more. A short gold line under them runs across the
+## whole tile when one comes to it.
 func _words_under(ci: RID, r: Rect2) -> void:
 	var pad := 20.0 if big >= 30 else 14.0
 	var room := size.x - pad * 2.0
@@ -124,6 +135,9 @@ func _words_under(ci: RID, r: Rect2) -> void:
 	elif fact != "":
 		high = px * 1.2
 	Slant.foot(ci, r, high + big * 1.25 + pad)
+	var warm := clampf((_zoom - 1.0) / 0.06, 0.0, 1.0)
+	draw_rect(Rect2(0, size.y - 4.0, lerpf(big * 1.5 * _say, size.x, warm), 4.0), UiKit.GOLD)
+	draw_set_transform_matrix(_frame * Transform2D(0.0, Vector2(8.0 * warm - 34.0 * (1.0 - _say), 0)))
 	var y := size.y - pad * 0.7 - high
 	if says != "":
 		draw_multiline_string(UiKit.SAY, Vector2(pad, y + px), says, HORIZONTAL_ALIGNMENT_LEFT, room - (wide + 16.0 if fact != "" else 0.0), px, -1, Color(UiKit.IVORY, 0.80))

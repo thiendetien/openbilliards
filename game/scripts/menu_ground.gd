@@ -53,7 +53,7 @@ func _init(picture: String) -> void:
 
 func _ready() -> void:
 	# (asked for in the settings of the phone or the computer)
-	if DisplayServer.accessibility_should_reduce_animation() == 1:
+	if Motion.still():
 		_both("moves", 0.0)
 		_wall.set_shader_parameter("fresh", 1.0)
 		return

@@ -947,6 +947,7 @@ func cues(from: Callable) -> void:
 func _page(title: String, back_to: Callable, tab := "", live := false, back := "Quay lại") -> VBoxContainer:
 	close()
 	hall = ""
+	Motion.turn("%s %s" % [tab, _tab if tab == "settings" else ""] if tab != "" else title)
 	scene.emit("table" if live else "home")
 	_back = back_to
 	var ground := MenuGround.new(BEHIND.get(tab, BEHIND.get(title, "versus" if live else "play")))
@@ -969,6 +970,8 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 			var b := UiKit.button(Lang.t(i[1]).to_upper(), i[2] if i[0] != tab else Callable(), 0, 50, "TabOn" if i[0] == tab else "Tab")
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			head.add_child(b)
+			if i[0] == tab:
+				b.add_child(Motion.TabLine.new())
 		head.add_spacer(false)
 		head.add_child(Profile.new(account, func():    # who is playing, in the corner
 			_tab = "account"
@@ -980,12 +983,17 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.add_theme_constant_override("line_spacing", 0)
 		head.add_child(l)
+		Motion.TabLine.forget()
+		if Motion.fresh:
+			Motion.enter(l, 0.0, Vector2(-44, 0))
 		if title in ["Cửa hàng cơ", "Mục tiêu"]:
 			head.add_child(PurseView.Chip.new())
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))
 	_fit_page(hold)
 	_fit_page.call_deferred(hold)
+	if Motion.fresh:
+		Motion.enter_all.call_deferred(v, head)   # (when the page has been built)
 	return v
 
 

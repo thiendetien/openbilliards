@@ -144,7 +144,7 @@ static func theme() -> Theme:
 	for kind in ["Tab", "TabOn"]:
 		_kind(t, kind, 30)
 		t.set_font("font", kind, LOUD)
-		var face := Slant.Box.new(none, none, 12).lined(GOLD if kind == "TabOn" else none)
+		var face := Slant.Box.new(none, none, 12)      # (the line under it: Motion.TabLine)
 		_button(t, kind, face, face, face, IVORY if kind == "TabOn" else DIM, IVORY, IVORY)
 	# a key to type a number with
 	_kind(t, "Key", 26)
@@ -247,7 +247,9 @@ static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> B
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	if kind in ["", "Primary", "Key", "Card"]:
-		Slant.Shine.on(b, 0.0 if kind == "Card" else Slant.LEAN)
+		var s := Slant.Shine.on(b, 0.0 if kind == "Card" else Slant.LEAN)
+		if kind == "Primary":
+			s.again()
 	return b
 
 

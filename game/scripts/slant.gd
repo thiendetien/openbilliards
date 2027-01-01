@@ -87,7 +87,7 @@ class Box extends StyleBox:
 
 
 ## Lies on a button: a gleam over its face when a mouse comes to it, a flash when it is
-## pressed. Draws nothing, and costs nothing, else.
+## pressed (and it gives way: Motion.press). Draws nothing, and costs nothing, else.
 class Shine extends Control:
 	var lean := Slant.LEAN
 	var _t := 1.0
@@ -100,6 +100,7 @@ class Shine extends Control:
 		s.set_anchors_preset(Control.PRESET_FULL_RECT)
 		s.set_process(false)
 		b.add_child(s)
+		Motion.press(b)
 		b.mouse_entered.connect(func():
 			if not UiKit.touch and not b.disabled:
 				s._t = 0.0
@@ -108,6 +109,23 @@ class Shine extends Control:
 			s._flash = 1.0
 			s.set_process(true))
 		return s
+
+	## Gleams by itself every few seconds: the one button a page of the menu is about. Not at
+	## the table, where nothing may draw the eye.
+	func again() -> void:
+		if Motion.still():
+			return
+		ready.connect(func():
+			var up := get_parent()
+			while up and not up is MenuGround:
+				up = up.get_parent()
+			if up == null:
+				return
+			var t := create_tween().set_loops()
+			t.tween_interval(4.5)
+			t.tween_callback(func():
+				_t = 0.0
+				set_process(true)))
 
 	func _process(delta: float) -> void:
 		_t = minf(_t + delta / 0.55, 1.0)
