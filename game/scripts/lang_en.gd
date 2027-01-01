@@ -257,6 +257,7 @@ const WORDS := {
 	"Thấp": "Low",
 	"Cao": "High",
 	"Ultra": "Ultra",
+	"Ultra (thử)": "Ultra (trial)",
 	"Màn hình": "Display",
 	"Toàn màn hình": "Full screen",
 	"Cửa sổ": "Window",

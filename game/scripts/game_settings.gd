@@ -45,7 +45,7 @@ const DEFAULTS := {
 	"online/id": "",               # what I am to players who do not know me: a random number
 	"online/blocked": [],          # theirs, if I do not want to meet them again
 }
-const LEVELS := ["low", "medium", "high", "ultra"]      # ultra: not on phones and tablets
+const LEVELS := ["low", "medium", "high", "ultra"]      # ultra: made for graphics cards; on phones and tablets a trial, never picked by itself
 
 const ULTRA_LINES := 1800.0        # drawn, then shrunk to the screen: 2160 looked no better on one of 1440 and cost a third more
 
@@ -146,8 +146,6 @@ static func mobile() -> bool:
 ## The level in force: the player's choice, or what suits this device.
 static func level() -> String:
 	var g: String = read("video/graphics")
-	if g == "ultra" and mobile():
-		return "high"
 	if g != "auto":
 		return g
 	var a: String = read("video/auto_level")
@@ -160,7 +158,7 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25, 1.0])[mini(n, 2 if OS.has_feature("mobile") else 3)]
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	var ultra := level() == "ultra"
-	if ultra:      # finer than the screen
+	if ultra and not OS.has_feature("mobile"):      # finer than the screen
 		view.scaling_3d_scale = clampf(ULTRA_LINES / maxf(view.get_visible_rect().size.y if view is SubViewport else float(view.size.y), 1.0), 1.0, 2.0)
 	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if ultra else Viewport.ANISOTROPY_4X
 	# The blur behind the table was more than half the work of a picture. A circle of few samples, shaken,

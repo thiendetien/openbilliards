@@ -285,7 +285,7 @@ bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nha
 chung phần `.gdshaderinc` với bản thường) nên điện thoại không phải nạp. RTX 3060, màn 1440p: khoảng 11 ms một khung hình.
 Thành bàn là gỗ có vân và lỗ thớ, kim loại xước mịn, miệng lỗ bọc da có chỉ khâu (`table_ultra.gdshader`, `liner_ultra.gdshader`).
 Cây cơ (`cue_ultra.gdshader`): thớ gỗ, chỉ quấn, da cán, kim loại tiện, soi bi và phòng; phần soi dùng chung với bi ở `mirror.gdshaderinc`.
-Mọi thứ riêng của Ultra nằm trong `assets/ultra/`, không đóng vào bản iOS. Ánh sáng nét gấp đôi mới có cho Nine Ball Club, phòng khác tự dùng bản thường. Làm cho phòng khác:
+Mọi thứ riêng của Ultra nằm trong `assets/ultra/`. Từ 2027-01-01 bản iOS cũng có để **thử** (Cài đặt → Đồ họa → Ultra (thử), vẽ đúng cỡ màn hình, không tự chọn); nếu iPad không kham nổi thì bỏ ra lại. Ánh sáng nét gấp đôi mới có cho Nine Ball Club, phòng khác tự dùng bản thường. Làm cho phòng khác:
 `BAKE_FINE=1` rồi chạy `table_light.py -- <thư mục> <bàn> <đèn>` và `<phòng>.py -- bake` (phòng phải có nhánh `BAKE_FINE` như `club.py`),
 `table_light_pack.py <thư mục> <bàn>_<đèn> fine`, `studio_pack.py <thư mục> <phòng> fine`, import với mipmap bật.
 
