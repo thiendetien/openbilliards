@@ -534,6 +534,9 @@ if args[0] == "look":
 
 if args[0] == "bake":
     k = float(os.environ.get("BAKE_K", "1"))
+    if "BAKE_FINE" in os.environ:             # for the Ultra level: the floor alone, twice as fine
+        bake_picture(FLOOR, 4096, int(420 * k), OUT)
+        sys.exit()
     unfold(STANDS)
     bake_picture(FLOOR, 2048 if k >= 1 else 1024, int(420 * k), OUT)
     bake_picture(STANDS, 1024, int(320 * k), OUT)
