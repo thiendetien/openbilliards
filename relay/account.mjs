@@ -36,7 +36,7 @@ const OURS = ["admin", "administrator", "bidasim", "bida", "support", "hotro", "
 
 // as in game/scripts/wallet.gd and earnings.gd (test.mjs compares them)
 export const GIFT = 100;
-export const A_DAY = { play: 200, net: 200, goal: 600 };
+export const A_DAY = 300;
 export const CUPS = [150, 250, 400, 600, 1000];
 export const PRICES = {
   cue_azure: 300, cue_emerald: 500, cue_lagoon: 800, cue_lotus: 1200, cue_lava: 1200, cue_amethyst: 1800, cue_brocade: 1800,
@@ -333,7 +333,7 @@ export class Account {
     if (count(purse, said, now)) await this.kept.put("purse", purse);
     const save = (await this.kept.get("save")) ?? { rev: 0, data: {} };
     const mine = said.save && typeof said.save === "object" && !Array.isArray(said.save) ? said.save : null;
-    const holds = { coins: purse.coins, bought: Object.keys(purse.bought), name: (await this.kept.get("name")) ?? "" };
+    const holds = { coins: purse.coins, bought: Object.keys(purse.bought), days: lately(purse), name: (await this.kept.get("name")) ?? "" };
     if (!mine || said.rev !== save.rev) return answer({ ...holds, rev: save.rev, save: save.data });   // another device was here first: the game puts the two together
     if (JSON.stringify(mine).length > SAVED) return no(413);
     await this.kept.put("save", { rev: save.rev + 1, data: mine });
@@ -389,6 +389,12 @@ export class Nick {
   }
 }
 
+/// What the last days have brought on all devices, so that each knows what is left of today.
+const lately = (purse) => Object.fromEntries(Object.keys(purse.days).sort().slice(-3).map((d) => [d, brought(purse.days[d])]));
+
+/// The coins of a day. (Games from before 2027-01-02 tell of matches online and of goals apart.)
+const brought = (d) => ["play", "net", "goal"].reduce((sum, k) => sum + (Number.isSafeInteger(d?.[k]) && d[k] > 0 ? Math.min(d[k], 10_000) : 0), 0);
+
 /// Puts what a device has to tell into the purse, once for each batch. True when it changed.
 export function count(purse, said, now) {
   const batch = said.batch;
@@ -397,13 +403,10 @@ export function count(purse, said, now) {
   const days = said.days && typeof said.days === "object" ? said.days : {};
   for (const d of Object.keys(days).sort().slice(-400)) {
     if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > latest || d < earliest) continue;
-    const had = (purse.days[d] ??= { play: 0, net: 0, goal: 0 });
-    for (const k of Object.keys(A_DAY)) {
-      const n = days[d]?.[k];
-      const got = Number.isSafeInteger(n) && n > 0 ? Math.min(n, A_DAY[k] - had[k]) : 0;
-      had[k] += got;
-      purse.coins += got;
-    }
+    const had = brought(purse.days[d]);
+    const got = Math.max(0, Math.min(brought(days[d]), A_DAY - had));
+    purse.days[d] = { play: had + got };
+    purse.coins += got;
   }
   for (const c of Array.isArray(said.cups) ? said.cups.slice(0, CUPS.length) : []) {
     if (!Number.isInteger(c) || !(c in CUPS) || purse.cups.includes(c)) continue;

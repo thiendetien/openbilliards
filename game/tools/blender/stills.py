@@ -603,21 +603,6 @@ def page_account():
 
 
 @still
-def page_goals():
-    """Coins, more and more of them."""
-    counter()
-    at = V(0.02, -0.50, 0.25)
-    for i, n in enumerate((4, 9, 15)):
-        pile(-0.070 + i * 0.058, 0.01 + i * 0.012, n, seed=i + 5)
-    coin((-0.055, -0.055, 0), turn=0.3)
-    coin((-0.005, -0.060, 0), turn=1.1)
-    coin((0.062, -0.040, 0.0146), (1.30, 0.0), 0.0)
-    ball(9, 0.096, 0.065, to=at)
-    camera(at, (0.012, 0.0, 0.026), 27, (0.0, -0.01, 0.03), 9)
-    shoot("still/goals", *TALL)
-
-
-@still
 def page_about():
     """The rules of the house: a book, glasses' worth of light, the 8."""
     counter()

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# wallet.gd — the player's coins and what they have bought with them, in user://wallet.cfg. Coins come from playing (earnings.gd, goals.gd) and buy
+# wallet.gd — the player's coins and what they have bought with them, in user://wallet.cfg. Coins come from playing (earnings.gd) and buy
 # cues and cloths; they are never staked. What has come and gone is noted by the day, for the
 # server to count again when the player is signed in (account.gd): there its number holds, not
 # the one in this file.
@@ -8,10 +8,8 @@ class_name Wallet
 extends RefCounted
 
 const GIFT := 100                  # to begin with
-const A_DAY := 200                 # the most that racks and matches against the computer give in a day
-const GOALS_A_DAY := 600          # and the goals
-const NET_WIN := 40                # a match won online, so often in a day:
-const NET_WINS := 5
+const A_DAY := 300                 # the most that racks and matches give in a day, online or not; a cup comes on top
+const DAYS := 60                   # so long it is kept what each day gave
 const PRICES := {
 	"cue": {"azure": 300, "emerald": 500, "lagoon": 800, "lotus": 1200, "lava": 1200, "amethyst": 1800, "brocade": 1800},
 	"cloth": {"charcoal": 120, "slate": 120, "powder_blue": 120, "electric_blue": 120, "burgundy": 120, "camel": 120},
@@ -33,9 +31,7 @@ static func file() -> ConfigFile:
 			for id: String in (_cfg.get_section_keys("bought") if _cfg.has_section("bought") else PackedStringArray()):
 				n += price(id.get_slice("_", 0), id.substr(id.find("_") + 1))
 				_note("buys", id)
-			for most: Array in [["goal", GOALS_A_DAY], ["play", A_DAY], ["net", NET_WIN * NET_WINS]]:
-				_note_day(most[0], clampi(n, 0, most[1]))
-				n -= most[1]
+			_note_day(clampi(n, 0, A_DAY))
 	return _cfg
 
 
@@ -46,11 +42,10 @@ static func wipe() -> void:
 
 
 # ---- for the server --------------------------------------------------------------------
-static func _note_day(kind: String, n: int) -> void:
+static func _note_day(n: int) -> void:
 	var days: Dictionary = file().get_value("tell", "days", {}).duplicate(true)
-	var today := Time.get_date_string_from_system()
-	var d: Dictionary = days.get_or_add(today, {})
-	d[kind] = d.get(kind, 0) + n
+	var d: Dictionary = days.get_or_add(_today(), {})
+	d["play"] = d.get("play", 0) + n
 	file().set_value("tell", "days", days)
 
 
@@ -80,15 +75,23 @@ static func telling() -> Dictionary:
 	return out
 
 
-## The server's count, and on top of it what has come since it was asked.
-static func told(have: int, bought: Array) -> void:
+## The server's count, and on top of it what has come since it was asked. `days`: what the last ones have
+## given on all devices together.
+static func told(have: int, bought: Array, days := {}) -> void:
 	var f := file()
 	for s in ["telling", "bought"]:
 		if f.has_section(s):
 			f.erase_section(s)
-	for d: Dictionary in f.get_value("tell", "days", {}).values():
-		for k in d:
-			have += d[k]
+	var given: Dictionary = f.get_value("paid", "days", {}).duplicate()
+	var since: Dictionary = f.get_value("tell", "days", {})
+	for d: String in days:
+		given[d] = int(days[d])
+	for d: String in since:
+		for n: int in since[d].values():
+			have += n
+			if days.has(d):
+				given[d] += n
+	f.set_value("paid", "days", given)
 	for c: int in f.get_value("tell", "cups", []):
 		have += Earnings.CUP[c]
 	for id: String in f.get_value("tell", "buys", []):
@@ -99,8 +102,10 @@ static func told(have: int, bought: Array) -> void:
 	_add(have - coins())
 
 
+## Whole or not at all: a device that dies while it writes must not take the coins with it.
 static func save() -> void:
-	file().save(path)
+	if file().save(path + ".new") != OK or DirAccess.rename_absolute(path + ".new", path) != OK:
+		file().save(path)
 
 
 static func coins() -> int:
@@ -117,24 +122,31 @@ static func _add(n: int) -> void:
 		tree.call_group("coins", "queue_redraw")
 
 
-static func _earn(kind: String, n: int) -> int:
+## For a rack or a match, up to what a day gives; returns what it came to.
+static func earn(n: int) -> int:
+	n = clampi(n, 0, left_today())
 	if n > 0:
-		_note_day(kind, n)
+		var given: Dictionary = file().get_value("paid", "days", {}).duplicate()
+		given[_today()] = A_DAY - left_today() + n
+		while given.size() > DAYS:
+			given.erase(given.keys().min())
+		file().set_value("paid", "days", given)
+		_note_day(n)
 		_add(n)
 	return n
 
 
-## For a rack or a match, up to what a day gives; returns what it came to.
-static func earn_playing(n: int) -> int:
-	return _earn("play", _of_today("played", n, A_DAY))
+## By the day and not since the last one: turning the clock back and forth gives no day twice.
+static func left_today() -> int:
+	var f := file()
+	var given: Dictionary = f.get_value("paid", "days", {})
+	if given.is_empty() and f.get_value("today", "date", "") == _today():        # as it was kept before
+		return maxi(A_DAY - f.get_value("today", "played", 0) - f.get_value("today", "net", 0), 0)
+	return maxi(A_DAY - given.get(_today(), 0), 0)
 
 
-static func earn_online() -> int:
-	return _earn("net", NET_WIN * _of_today("net", 1, NET_WINS))
-
-
-static func earn_goal(n: int) -> int:
-	return _earn("goal", _of_today("goal", n, GOALS_A_DAY))
+static func _today() -> String:
+	return Time.get_date_string_from_system()
 
 
 ## For the first title.
@@ -142,21 +154,6 @@ static func earn_cup(cup: int, n: int) -> int:
 	_note("cups", cup)
 	_add(n)
 	return n
-
-
-## Counts `n` more under `what` today; returns how much of it is still within `most`.
-static func _of_today(what: String, n: int, most: int) -> int:
-	var f := file()
-	var today := Time.get_date_string_from_system()
-	if f.get_value("today", "date", "") != today:
-		f.set_value("today", "date", today)
-		f.set_value("today", "played", 0)
-		f.set_value("today", "net", 0)
-		f.set_value("today", "goal", 0)
-	var had: int = f.get_value("today", what, 0)
-	var more := clampi(most - had, 0, n)
-	f.set_value("today", what, had + more)
-	return more
 
 
 # ---- what they buy ---------------------------------------------------------------

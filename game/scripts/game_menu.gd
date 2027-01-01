@@ -17,7 +17,7 @@ signal scene(reel: String)          # what the camera does behind this screen (i
 
 const RACES := [3, 5, 7, 9]
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
-const BEHIND := {"home": "play", "cues": "shop", "settings": "settings", "Cửa hàng cơ": "shop", "Mục tiêu": "shop",
+const BEHIND := {"home": "play", "cues": "shop", "settings": "settings", "Cửa hàng cơ": "shop",
 	"Chơi online": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
@@ -167,25 +167,6 @@ func home() -> void:
 	low.add_child(shop.arrive(0.25))
 	for t: MenuTile in [ai, cup, low.get_child(0), drill, shop]:
 		t.big = 32 if UiKit.phone() else 38
-
-
-## The three goals, each to be changed for another. Reached from the shop.
-func goals() -> void:
-	in_match = false
-	var cols := UiKit.hbox(20)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_page("Mục tiêu", cues.bind(home)).add_child(cols)
-	var v := _column(cols, 1.0)
-	_still(cols, "goals")
-	v.add_child(UiKit.label("Tính các trận đấu với máy. Không hết hạn, xong cái nào có ngay cái khác.", 19, UiKit.IVORY))
-	var list := Goals.open()
-	for i in list.size():
-		var row := UiKit.hbox(16)
-		v.add_child(row)
-		row.add_child(PurseView.Goal.new(list[i], Callable(), true))
-		row.add_child(UiKit.button("Đổi", func():
-			Goals.swap(i)
-			goals(), 150, 96))
 
 
 ## How long a game is, as it is set.
@@ -1045,7 +1026,6 @@ func cues(from: Callable) -> void:
 	shop.with_cups = not in_match
 	shop.changed.connect(settings_changed.emit)
 	shop.to_cups.connect(cups)
-	shop.to_goals.connect(goals)
 	v.add_child(shop)
 
 
@@ -1102,7 +1082,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 		Motion.TabLine.forget()
 		if Motion.fresh:
 			Motion.enter(l, 0.0, Vector2(-44, 0))
-		if title in ["Cửa hàng cơ", "Mục tiêu"]:
+		if title == "Cửa hàng cơ":
 			head.add_child(PurseView.Chip.new())
 		if back_to.is_valid():
 			head.add_child(_corner(back, back_to))

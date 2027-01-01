@@ -163,7 +163,7 @@ chính viên bi đó, chĩa thẳng về lỗ. PC: phím D, G. Hiện một tron
 
 ## Thống kê
 
-Không còn trang để xem (chủ dự án bỏ), nhưng vẫn đếm: xu và mục tiêu cần, sau này rank dùng được.
+Không còn trang để xem (chủ dự án bỏ), nhưng vẫn đếm: xu cần, sau này rank dùng được.
 `scripts/stats.gd`, chỉ tính các trận đấu với máy (hai người chơi và luyện tập không tính),
 lưu ở `user://stats.cfg`. Tỉ lệ vào bi = số cú có bi vào lỗ hợp lệ / số cú đánh, không kể cú
 phá và cú đẩy bi. "Dọn bàn một lượt" = thắng ván ngay trong lượt đầu tiên mình đứng bàn.
@@ -367,7 +367,7 @@ godot --path game --script res://tests/match_test.gd   # một trận toàn cú 
 godot --path game --script res://tests/ai_test.gd      # máy đấu với máy
 godot --path game --script res://tests/practice_test.gd   # bài tập, đánh lại, xếp bi
 godot --headless --path game --script res://tests/stats_test.gd   # phép đếm thống kê
-godot --headless --path game --script res://tests/wallet_test.gd  # xu, mục tiêu, lý lịch cơ
+godot --headless --path game --script res://tests/wallet_test.gd  # xu, lý lịch cơ
 godot --headless --path game --script res://tests/account_test.gd # gộp tiến trình của hai máy
 node relay/test.mjs                                               # máy chủ: đăng nhập, xu, quyền truy cập
 godot --headless --path game --script res://tests/cup_test.gd     # nhánh đấu, mở giải, phần thưởng
@@ -439,7 +439,7 @@ Chữ nằm trong `assets/legal/`, xem ở Cài đặt, mục Giới thiệu. Tr
 mới vào được menu; sửa nội dung đáng kể thì tăng `Legal.VERSION` để máy hỏi lại. Đổi thư viện Rust
 hoặc sửa chữ xong thì chạy `python game/tools/gen_legal.py` (nó cũng tạo trang web ở `docs/legal/`).
 
-## Xu, mục tiêu, lý lịch cơ
+## Xu, lý lịch cơ
 
 Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm lại xu và số của máy chủ mới được tính (`relay/README.md`, phần Tài khoản).
 
@@ -449,10 +449,10 @@ Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm
 - `scripts/nick.gd`: tên khi chơi mạng, chỉ a-z và 0-9, 3 tới 16 ký tự. Hỏi một lần (`GameMenu.naming`): lần đăng nhập đầu, hoặc lần đầu mở Chơi online nếu không đăng nhập. Sau đó không đổi được; đã đăng nhập thì tên là của riêng tài khoản đó (`relay/account.mjs`), khách thì người khác thấy thêm bốn số: `teo99#4821`.
 - `scripts/captcha.gd`: mã năm ký tự trên năm viên bi, phải gõ đúng mới xóa được tài khoản. Chống bấm nhầm, không phải lớp bảo mật.
 - `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày. Đủ xu thì vào Cửa hàng mua, không có "nhắm cây". Xu không bao giờ được đem cược.
-- `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.
-- `scripts/goals.gd` (xem ở Cửa hàng, nút Mục tiêu; không để ở trang chính): luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.
+- `scripts/earnings.gd`: một trận cho bao nhiêu xu. Đấu máy theo mức máy, chơi Online tính như máy mức Khá, đánh hay có thêm (không phạm lỗi, dọn bàn một lượt, thắng ngược). Luyện tập và hai người một máy không có xu.
+  Trần 300 xu mỗi ngày, gộp cả đấu máy lẫn Online và mọi máy của một tài khoản; cúp lần đầu nằm ngoài trần.
 - `scripts/cue_log.gd`: mỗi cây cơ nhớ số ván thắng, lượt dài nhất và giải đã vô địch; 10, 50, 150 ván thắng thì thêm một vạch vàng.
-- `scripts/purse_view.gd`: cách vẽ đồng xu, thanh tiến độ, và phần thưởng trong bảng hết ván.
+- `scripts/purse_view.gd`: cách vẽ đồng xu và phần thưởng trong bảng hết ván.
 
 ## Cửa hàng cơ
 

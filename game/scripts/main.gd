@@ -2360,6 +2360,7 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	_leave_practice()
 	in_cup = false
 	stats = null
+	earnings = Earnings.new()
 	flow = MatchFlow.new(sim)
 	flow.names = names
 	flow.play_as(game)
@@ -2600,7 +2601,7 @@ func _settle() -> void:
 		earnings.shot(stats, mine, breaking, r, flow.ai[1])
 		if flow.match_winner() >= 0:
 			stats.match_over(flow.match_winner() == 0, flow.ai[1])
-			earnings.match_over(flow.match_winner() == 0, flow.ai[1], in_cup)
+			earnings.match_over(flow.match_winner() == 0, flow.ai[1])
 	if in_cup and flow.match_winner() >= 0:
 		if Cup.report(flow.score[0], flow.score[1]):
 			earnings.title(Cup.current()["cup"])
@@ -2733,7 +2734,8 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 	if online.playing():
 		var done := flow.match_winner() >= 0
 		if not seen:
-			earnings.net_rack((champion if done else int(r["winner"])) == 0, done)
+			var me := 1 - flow.remote          # (the guest sits on the second chair)
+			earnings.net_rack(int(r["winner"]) == me, done, champion == me)
 		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]], PurseView.earned(earnings), mine)
 		return
 	if in_cup and flow.match_winner() >= 0:

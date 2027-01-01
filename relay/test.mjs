@@ -21,7 +21,7 @@ for (const kind of ["cue", "cloth"]) {
   for (const [, id, cost] of line.matchAll(/"(\w+)": (\d+)/g)) prices[`${kind}_${id}`] = Number(cost);
 }
 ok("same prices as the game", JSON.stringify(Object.entries(prices).sort()) === JSON.stringify(Object.entries(PRICES).sort()));
-ok("same limits", num("GIFT") === GIFT && num("A_DAY") === A_DAY.play && num("NET_WIN") * num("NET_WINS") === A_DAY.net && num("GOALS_A_DAY") === A_DAY.goal);
+ok("same limits", num("GIFT") === GIFT && num("A_DAY") === A_DAY);
 ok("same cups", /const CUP := (\[.*?\])/.exec(earnings)[1].replaceAll(" ", "") === JSON.stringify(CUPS));
 
 // Google and Firebase, played by a few lines: what is sent to them, and what comes of it
@@ -52,14 +52,17 @@ const now = Date.parse("2027-03-01T12:00:00Z"), id = (n) => String(n).padStart(3
 const purse = () => ({ coins: 100, bought: {}, cups: [], days: {}, batches: [], told: true });
 let p = purse();
 count(p, { batch: id(1), days: { "2027-03-01": { play: 9999, net: 9999, goal: 9999, other: 9999 } } }, now);
-ok("no more than a day gives", p.coins === 100 + 200 + 200 + 600);
+ok("no more than a day gives", p.coins === 100 + 300);
 count(p, { batch: id(2), days: { "2027-03-01": { play: 50 } } }, now);
-ok("not on another device either", p.coins === 1100);
-ok("a batch counts once", !count(p, { batch: id(1), days: { "2027-02-28": { play: 50 } } }, now) && p.coins === 1100);
+ok("not on another device either", p.coins === 400);
+ok("a batch counts once", !count(p, { batch: id(1), days: { "2027-02-28": { play: 50 } } }, now) && p.coins === 400);
 count(p, { batch: id(3), days: { "2027-04-01": { play: 50 }, "2026-12-20": { play: 50 }, "__proto__": { play: 50 }, "2027-02-27": { play: -50, net: 1.5, goal: "9" } } }, now);
-ok("no days to come, none long gone, no odd numbers", p.coins === 1100);
-count(p, { batch: id(4), cups: [0, 0, 9, -1, "1"], buys: ["cue_lotus", "cue_lotus", "cue_dragon", "constructor", "cue_azure"] }, now);
-ok("cups once, buys at the price here", p.coins === 1100 + 150 - 1200 && Object.keys(p.bought).join() === "cue_lotus");
+ok("no days to come, none long gone, no odd numbers", p.coins === 400);
+count(p, { batch: id(4), cups: [0, 0, 9, -1, "1"], buys: ["cue_azure", "cue_azure", "cue_dragon", "constructor", "cue_emerald"] }, now);
+ok("cups once, buys at the price here", p.coins === 400 + 150 - 300 && Object.keys(p.bought).join() === "cue_azure");
+p = purse();
+p.days["2027-03-01"] = { play: 200, net: 120, goal: 60 };      // from when there were three kinds
+ok("an old day that gave more gives no more, and takes nothing", count(p, { batch: id(5), days: { "2027-03-01": { play: 50 } } }, now) && p.coins === 100);
 
 // ---- over the wire
 const port = 8791, at = process.env.BIDA_AT ?? `http://127.0.0.1:${port}`;   // (another: one that has the stand-in for Google too)
@@ -98,9 +101,9 @@ try {
   let a = await (await as(one, "sync", { batch: id(1), days: { [today]: { play: 150 } }, rev: 0, save: { n: 1 } })).json();
   ok("the first tells", a.coins === 250 && a.rev === 1 && a.save === undefined);
   let b = await (await as(two, "sync", { batch: id(2), days: { [today]: { play: 150 } }, rev: 0, save: { n: 2 } })).json();
-  ok("the second hears of it", b.coins === 300 && b.rev === 1 && b.save.n === 1);
+  ok("the second hears of it", b.coins === 400 && b.rev === 1 && b.save.n === 1 && b.days[today] === 300);
   b = await (await as(two, "sync", { batch: id(2), days: { [today]: { play: 150 } }, rev: 1, save: { n: 3 } })).json();
-  ok("and then tells, nothing twice", b.coins === 300 && b.rev === 2);
+  ok("and then tells, nothing twice", b.coins === 400 && b.rev === 2);
   ok("nobody without a token", (await call("/me/sync")).status === 401 && (await call("/me/sync", {}, { Authorization: `Bearer ${one.token.split(".")[0]}.${"0".repeat(64)}` })).status === 401 && (await fetch(`${at}/me/sync`)).status === 405);
   ok("nothing odd or huge", (await as(one, "sync", "[]")).status === 400 && (await as(one, "sync", "{")).status === 400 && (await as(one, "sync", { save: { x: "x".repeat(70_000) }, rev: 2 })).status === 413 && (await as(one, "sync", "x".repeat(200_000))).status === 400);
   ok("signed out is out", (await as(one, "out")).status === 200 && (await as(one, "sync")).status === 401 && (await as(two, "sync")).status === 200);

@@ -402,7 +402,10 @@ func _hold_the_line(delta: float) -> void:
 
 ## Leaving a match with a stranger before its end loses it.
 func _walked_out(how: String) -> String:
-	return how % friend + (Lang.t(".\nTrận này bạn thắng") if open and _n > 0 and main.flow.match_winner() < 0 else "")
+	if not open or _n == 0 or main.flow.match_winner() >= 0:
+		return how % friend
+	var got: int = main.earnings.walk_over()
+	return how % friend + Lang.t(".\nTrận này bạn thắng") + (Lang.t(", +%d xu") % got if got > 0 else "")
 
 
 func my_turn() -> bool:

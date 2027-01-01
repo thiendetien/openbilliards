@@ -304,7 +304,7 @@ func sync(done := Callable(), tries := 3) -> void:
 		if status == 401:
 			_lapse()
 		elif good:
-			Wallet.told(r["coins"], r["bought"])
+			Wallet.told(r["coins"], r["bought"], r["days"] if r.get("days") is Dictionary else {})
 			if Nick.ok(r.get("name")):
 				GameSettings.write(Nick.KEY, r["name"])
 			elif Nick.mine() != "":
@@ -416,7 +416,6 @@ static func gather() -> Dictionary:
 		"won": _section(Cup._file(), "won"),
 		"runs": _section(Cup._file(), "runs"),
 		"cues": _section(Wallet.file(), "cues"),
-		"goals": _section(Wallet.file(), "goals"),
 		"me": {"cue": CueParts.chosen()},
 		"best": best,
 	}
@@ -424,7 +423,7 @@ static func gather() -> Dictionary:
 
 
 static func put(all: Dictionary) -> void:
-	for part: Array in [[Stats._file(), "stats"], [Cup._file(), "won"], [Cup._file(), "runs"], [Wallet.file(), "cues"], [Wallet.file(), "goals"]]:
+	for part: Array in [[Stats._file(), "stats"], [Cup._file(), "won"], [Cup._file(), "runs"], [Wallet.file(), "cues"]]:
 		var f: ConfigFile = part[0]
 		if f.has_section(part[1]):
 			f.erase_section(part[1])
@@ -461,7 +460,6 @@ static func merge(base: Dictionary, mine: Dictionary, theirs: Dictionary) -> Dic
 		"won": by.call("won", func(_k, b, m, t): return _sum(b, m, t)),
 		"runs": by.call("runs", func(_k, b, m, t): return _changed(b, m, t)),
 		"cues": by.call("cues", func(_k, b, m, t): return _each(b if b is Dictionary else {}, m if m is Dictionary else {}, t if t is Dictionary else {}, _cue)),
-		"goals": by.call("goals", func(key, b, m, t): return _sum(b, m, t) if key == "done" else _changed(b, m, t)),
 		"me": by.call("me", func(_k, b, m, t): return _changed(b, m, t)),
 		"best": by.call("best", func(key, b, m, t): return _least(m, t) if key.begins_with("solo/") else _best(b, m, t)),
 	}

@@ -6,7 +6,7 @@ class_name Still
 extends Control
 
 # what stays in sight when a picture is cropped, if that is not its middle
-const FOCUS := {"settings": Vector2(0.62, 0.5), "goals": Vector2(0.72, 0.5), "about": Vector2(0.46, 0.5), "wait": Vector2(0.52, 0.5)}
+const FOCUS := {"settings": Vector2(0.62, 0.5), "about": Vector2(0.46, 0.5), "wait": Vector2(0.52, 0.5)}
 
 var _focus: Vector2
 var _picture: Texture2D

@@ -9,7 +9,6 @@ extends HBoxContainer
 
 signal changed                     # another cue is in use
 signal to_cups                     # the player wants to go and win this one
-signal to_goals                    # or to see what else there are coins for
 
 # where the camera looks: metres from the tip, how much it sees (1: all of the cue, as
 # large as fits), and from how far to the side (+ from the butt) [rad]
@@ -135,11 +134,6 @@ func _ready() -> void:
 	_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stars.draw.connect(func(): UiKit.stars(_stars, Vector2(10, 16), CueParts.stars_of(_seen), 9.0))
 	named.add_child(_stars)
-	if with_cups:
-		named.add_spacer(false)
-		var goals := UiKit.button("Mục tiêu", to_goals.emit, 130, 44)
-		goals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		named.add_child(goals)
 	_about = UiKit.label("", 19, UiKit.DIM)
 	col.add_child(_about)
 	_story = UiKit.label("", 19, UiKit.IVORY)
@@ -177,6 +171,8 @@ func _look(id: String) -> void:
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
 		_story.text = Lang.t("Giá %s xu, bạn có %s.") % [Wallet.number(cost), Wallet.number(Wallet.coins())]
 		_do.disabled = Wallet.coins() < cost
+		if _do.disabled:
+			_story.text += " " + (Lang.t("Hôm nay còn kiếm được %d.") % Wallet.left_today() if Wallet.left_today() > 0 else Lang.t("Hôm nay đã nhận đủ xu."))
 		_do.text = Lang.t("Chưa đủ xu") if _do.disabled else Lang.t("Mua")
 	elif id in Wallet.PACK:
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
