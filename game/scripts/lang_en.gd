@@ -192,6 +192,8 @@ const WORDS := {
 	"Thống kê": "Statistics",
 	"Cài đặt": "Settings",
 	"Thoát": "Quit",
+	"Thoát game?": "Quit the game?",
+	"Ở lại": "Stay",
 	"Xong": "Done",
 	"Bấm lần nữa": "Press again",
 	"Đánh tự do": "Free play",

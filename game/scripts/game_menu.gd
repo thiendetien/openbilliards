@@ -27,6 +27,7 @@ var _tab := "play"                # the settings page last looked at
 var _root: Control
 var _pane: Control                  # the hole in the page the table shows through
 var _back := Callable()             # what Esc / "Quay lại" does on this screen
+var _asking: Control                # the question whether to leave the game
 var _pressed := Vector2.INF         # where the finger came down beside the sheet
 
 
@@ -65,8 +66,43 @@ func close() -> void:
 
 
 func back() -> void:
-	if _back.is_valid():
+	if is_instance_valid(_asking):
+		_asking.queue_free()
+		_asking = null
+	elif _back.is_valid():
 		_back.call()
+	elif _on("home") and not GameSettings.mobile():
+		ask_quit()
+
+
+## Over the page: nobody leaves by a slip of the mouse. Esc or a click beside it: stay.
+func ask_quit() -> void:
+	if is_instance_valid(_asking):
+		return
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			back())
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var v := UiKit.vbox(22)
+	panel.add_child(v)
+	var l := UiKit.label("Thoát game?", 44, UiKit.IVORY, UiKit.LOUD)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	var row := UiKit.hbox(14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(UiKit.primary("Ở lại", back, 190))
+	row.add_child(UiKit.button("Thoát", func(): get_tree().quit(), 190, 62))
+	v.add_child(row)
+	_asking = shade
+	_root.add_child(shade)
 
 
 ## A tap beside the sheet puts it away: in a game back to the table, else one screen back.
@@ -1062,7 +1098,7 @@ func _page(title: String, back_to: Callable, tab := "", live := false, back := "
 			_tab = "account"
 			settings(home)))
 		if not GameSettings.mobile():   # phone apps do not quit themselves
-			head.add_child(_corner("Thoát", func(): get_tree().quit()))
+			head.add_child(_corner("Thoát", ask_quit))
 	else:
 		var l := UiKit.label(title, 52, UiKit.IVORY, UiKit.LOUD)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
