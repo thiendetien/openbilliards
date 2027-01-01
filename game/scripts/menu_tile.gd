@@ -112,6 +112,7 @@ func _draw() -> void:
 		if is_processing():
 			Motion.wave(self, _t)
 		_words_under(ci, r)
+	draw_set_transform_matrix(_frame)      # (the words have moved on their own)
 	if lit:
 		Slant.band(ci, r, 0.0, size.y, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.03))
 	if chosen or lit:
