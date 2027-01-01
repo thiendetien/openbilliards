@@ -64,22 +64,18 @@ class Rack extends Container:
 	func _notification(what: int) -> void:
 		if what != NOTIFICATION_SORT_CHILDREN:
 			return
-		var side := scroll.size.y * 0.5 * Slant.LEAN + 4.0
-		var wide := (size.x - 2.0 * side - GAP - BAR) * 0.5
+		var wide := (size.x - GAP * 2.0 - BAR) * 0.5
 		for i in get_child_count():
-			var y := top_of(i)
-			var over := (scroll.size.y * 0.5 - (y - scroll.scroll_vertical) - HIGH * 0.5) * Slant.LEAN
-			fit_child_in_rect(get_child(i), Rect2(side + over + (i & 1) * (wide + GAP), y, wide, HIGH))
+			fit_child_in_rect(get_child(i), Rect2((i & 1) * (wide + GAP), top_of(i), wide, HIGH))
 
 	func _draw() -> void:
 		var high := scroll.size.y
 		if size.y <= high + 1.0:
 			return
-		var x := size.x - high * 0.5 * Slant.LEAN - 7.0
-		var at := func(y: float) -> Vector2: return Vector2(x + (high * 0.5 - y) * Slant.LEAN, y + scroll.scroll_vertical)
+		var at := func(y: float) -> Vector2: return Vector2(size.x - 3.0, y + scroll.scroll_vertical)
 		var from := high * scroll.scroll_vertical / size.y
-		draw_line(at.call(3.0), at.call(high - 3.0), Color(UiKit.LINE, 0.7), 4.0, true)
-		draw_line(at.call(from + 3.0), at.call(from + high * high / size.y - 3.0), UiKit.CHALK, 4.0, true)
+		draw_line(at.call(3.0), at.call(high - 3.0), Color(1, 1, 1, 0.14), 4.0)
+		draw_line(at.call(from + 3.0), at.call(from + high * high / size.y - 3.0), Color(UiKit.IVORY, 0.6), 4.0)
 
 
 func _init() -> void:
@@ -98,7 +94,7 @@ func _ready() -> void:
 	scroll.add_child(rack)
 	for c in CueParts.CUES:
 		var id: String = c[0]
-		var b := UiKit.button("", _look.bind(id), 0, 0)
+		var b := UiKit.button("", _look.bind(id), 0, 0, "Card")
 		b.set_meta("sfx", "step")
 		b.mouse_filter = Control.MOUSE_FILTER_PASS          # a finger on it can also drag the list
 		b.draw.connect(_draw_card.bind(b, id))
@@ -109,9 +105,9 @@ func _ready() -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_stretch_ratio = 1.35
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.62, 24).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 24).flat())
 	add_child(card)
-	var col := Slant.Column.new(8)
+	var col := UiKit.vbox(8)
 	card.add_child(col)
 	var track := PanelContainer.new()
 	UiKit.segments(track, [["near", "Chuôi cơ"], ["pair", "Cả cây"]], _part, _show, 118, 46)
@@ -125,11 +121,10 @@ func _ready() -> void:
 	_stage.add_child(track)            # in the corner the cue leaves free
 	_stage.resized.connect(func():
 		_resize()
-		track.position.x = _stage.size.y * 0.5 * Slant.LEAN
 		_show(_part))
 	var named := UiKit.hbox(18)
 	col.add_child(named)
-	_name = UiKit.label("", 38, UiKit.IVORY, UiKit.TITLE)
+	_name = UiKit.label("", 42, UiKit.IVORY, UiKit.LOUD)
 	named.add_child(_name)
 	_stars = Control.new()
 	_stars.custom_minimum_size = Vector2(230, 30)
@@ -192,11 +187,7 @@ func _look(id: String) -> void:
 		_do.disabled = not with_cups
 	for other: String in _cards:
 		var b: Button = _cards[other]
-		for st in ["normal", "hover"]:
-			if other == id:
-				b.add_theme_stylebox_override(st, Slant.Box.new(Color("2f86ab"), Color("174f6a"), Slant.BRIGHT, 1.0))
-			else:
-				b.remove_theme_stylebox_override(st)
+		b.theme_type_variation = "CardOn" if other == id else "Card"
 		b.queue_redraw()
 
 
@@ -224,7 +215,7 @@ func _act() -> void:
 func _draw_card(b: Button, id: String) -> void:
 	var own := CueParts.owned(id)
 	var w := b.size.x - 28.0
-	b.draw_string(UiKit.HEAD, Vector2(18, 29), CueParts.name_of(id), HORIZONTAL_ALIGNMENT_LEFT, w, 21, UiKit.IVORY if own else UiKit.DIM)
+	b.draw_string(UiKit.SAY, Vector2(18, 29), CueParts.name_of(id), HORIZONTAL_ALIGNMENT_LEFT, w, 21, UiKit.IVORY if own else UiKit.DIM)
 	var x := 14.0
 	for i in 3:
 		var part: float = [0.46, 0.36, 0.18][i] * w
@@ -243,7 +234,7 @@ func _draw_card(b: Button, id: String) -> void:
 	if not own and Wallet.price("cue", id) > 0:
 		PurseView.price(b, b.size.x - 20.0, 97.0, Wallet.price("cue", id), 17)
 	for i in CueLog.bands(id) if own else 0:             # gold bands
-		b.draw_colored_polygon(Slant.shape(Rect2(b.size.x - 27.0 - i * 9.0, 83, 5, 16)), UiKit.GOLD)
+		b.draw_rect(Rect2(b.size.x - 27.0 - i * 9.0, 83, 5, 16), UiKit.GOLD)
 
 
 # ---- the one being looked at ----------------------------------------------------

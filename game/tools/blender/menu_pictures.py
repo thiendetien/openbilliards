@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# menu_blur.py — the grounds of the menu: photographs of our own tables and halls, out of focus
+# menu_pictures.py — the grounds of the menu: photographs of our own tables and halls, out of focus
 # the way a lens does it (every light becomes a disc), dark enough for white words.
-#   python tools/blender/menu_blur.py <folder of photographs> assets/menu
+# The sharp ones for the tiles are written as well.
+#   python tools/blender/menu_pictures.py <folder of photographs (menu_photos.py)> assets/menu
 import sys
 
 import numpy as np
@@ -36,3 +37,6 @@ for name, (photo, radius, mean) in PICTURES.items():
     a = a / (1 + a * 4.0)                                # nothing behind the words gets bright
     out = np.clip(a, 0, 1) ** (1 / 2.2) * 255
     Image.fromarray(np.uint8(out + np.random.default_rng(1).random(out.shape))).save(f"{TO}/back_{name}.webp", quality=88, method=6)
+
+for name, photo in {"versus": "versus", "online": "online", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop"}.items():
+    Image.open(f"{FROM}/{photo}.png").convert("RGB").save(f"{TO}/{name}.webp", quality=88, method=6)

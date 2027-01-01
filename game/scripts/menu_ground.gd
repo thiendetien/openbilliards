@@ -30,7 +30,6 @@ func _init(picture: String) -> void:
 	_last = picture
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_wall.shader = preload("res://shaders/menu_back.gdshader")
-	_wall.set_shader_parameter("lean", Slant.LEAN)
 	_wall.set_shader_parameter("wall", PICTURES[picture][0])
 	_wall.set_shader_parameter("last", PICTURES[before][0])
 	_wall.set_shader_parameter("fresh", 0.0 if before != picture else 1.0)

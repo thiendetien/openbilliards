@@ -559,6 +559,7 @@ const WORDS := {
 	"Thắng %s để nhận": "Win the %s to get it",
 	"Cửa hàng cơ": "Cue shop",
 	"Cửa hàng": "Shop",
+	"Cơ của bạn và cơ mới": "Your cues and new ones",
 	"\nPhần thưởng: %s. Cơ lấy ở Cửa hàng%s": "\nPrize: %s. Pick up the cue in the Shop%s",
 	# coins, goals and the story of a cue
 	"Quen tay": "Familiar",

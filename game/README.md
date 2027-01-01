@@ -460,15 +460,18 @@ Tạo trận chỉ một trang: bên trái mỗi thứ một ô với hai mũi t
 trang (`menu_back.gdshader`), `GameMenu.window()` báo nó ở đâu và `Intro.look_through` ngắm máy quay cho bàn nằm vừa.
 Trong trận (tạm dừng, cài đặt) vẫn là tấm bên trái.
 
-**Nền menu động** (`scripts/menu_ground.gd`): ảnh chụp bàn trong phòng làm nhòe kiểu ống kính (`tools/blender/menu_blur.py <thư mục ảnh> assets/menu`, mỗi trang
+**Nền menu động** (`scripts/menu_ground.gd`): ảnh chụp bàn trong phòng làm nhòe kiểu ống kính (`tools/blender/menu_pictures.py <thư mục ảnh> assets/menu`, mỗi trang
 một ảnh, `GameMenu.BEHIND`), trôi và phóng rất chậm, phía trước có bụi phấn bắt đèn (`menu_dust.gdshader`, 34 hạt, vẽ hết trên GPU theo thời gian nên đổi trang
 không giật). Đổi trang thì ảnh mờ sang nhau và bụi bị đẩy nhẹ. Thẻ là kính (`Slant.GLASS`) để thấy nền. Ảnh trong các ô ở trang chính cũng trôi nhẹ
 (`MenuTile.arrive`). Máy bật "giảm chuyển động" thì tất cả đứng yên. Chỉ có ở menu, lúc đánh không có gì bay.
 
-Nút và ô là hình bình hành nghiêng nhẹ, mép trên và mép dưới phát sáng: `scripts/slant.gd`. Độ nghiêng của cả game
-là một số, `Slant.LEAN` (0.0875: cạnh đứng 85 độ; `GameMenu._page` đưa nó cho `menu_back.gdshader`). `Slant.Box` là mặt nút
-trong theme, `Slant.Shine` là vệt sáng khi rê và bấm, `Slant.Column` xếp các hàng lệch dần để mép thẳng một đường.
+Ô là ảnh chụp để thẳng, không viền, chữ in hoa nghiêng ở chân ảnh; thẻ là kính tối; nút nghiêng nhẹ (`Slant.LEAN` 0.0875: cạnh 85 độ), phẳng.
+Chỉ cái đang chọn hoặc đang rê chuột mới có khung trắng. Một màu nhấn: vàng bi 9. `scripts/slant.gd`: `Box` là mặt nút và thẻ trong theme (`flat`: thẳng),
+`Shine` là vệt sáng khi rê và chớp khi bấm. Chữ nghiêng là `UiKit.LOUD` (tên trang, tên ô, tự in hoa) và `UiKit.SAY` (nút, dòng phụ).
 
-Hình trong `assets/menu/`, `seats/` (bàn trong sảnh), `drills/` (bài tập), `still/` (hình cạnh các trang, đồng xu) render bằng
+**Nỉ trong mọi hình của menu là xám nhạt** (chủ dự án chọn). Ảnh các ô trang chính và ảnh nền chụp trong phòng thật của game: `tools/blender/menu_photos.py`
+(cúp lấy từ `trophy_library.py`), rồi `menu_pictures.py` đưa vào `assets/menu/`.
+
+Hình các thể thức trong `assets/menu/`, `seats/` (bàn trong sảnh), `drills/` (bài tập), `still/` (hình cạnh các trang, đồng xu) render bằng
 `tools/blender/stills.py`, mặt bi lấy từ game bằng `tools/ball_paint.gd`; cách chạy ghi ở đầu hai file. Cúp vàng: `tools/blender/trophy.py`.
 Render xong chạy `--import`. Nó in ra chỗ bi nằm trong hình của mỗi thể thức, chép vào `BALLS` trong `game_menu.gd`.

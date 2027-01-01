@@ -82,7 +82,7 @@ func ask(title: String, text: String, choices: Array, more: Control = null, won 
 		var art := Still.new("win")
 		art.custom_minimum_size = Vector2(460, 120 if UiKit.phone() else 190)
 		v.add_child(art)
-	var head := UiKit.label(title, 46, UiKit.IVORY, UiKit.TITLE)
+	var head := UiKit.label(title, 50, UiKit.IVORY, UiKit.LOUD)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
 	if text != "":

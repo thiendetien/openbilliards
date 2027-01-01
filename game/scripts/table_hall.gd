@@ -47,17 +47,17 @@ func _ready() -> void:
 	_grid.columns = 3 if UiKit.phone() else 4
 	for k in ["h_separation", "v_separation"]:
 		_grid.add_theme_constant_override(k, 14)
-	var clear := MarginContainer.new()         # (the glow of the edges needs room, and so does what leans)
+	var clear := MarginContainer.new()         # (the shadows need room)
 	clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
-		clear.add_theme_constant_override("margin_" + side, 10)
+		clear.add_theme_constant_override("margin_" + side, {"left": 0, "right": 14, "top": 2, "bottom": 14}[side])
 	_scroll.add_child(clear)
 	clear.add_child(_grid)
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = 330
-	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, Slant.BLUE, 0.5, 22).even())
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 22).flat())
 	add_child(card)
-	_panel = Slant.Column.new(10)
+	_panel = UiKit.vbox(10)
 	card.add_child(_panel)
 	_lobby.changed.connect(_look)
 	add_child(_lobby)
@@ -130,17 +130,17 @@ func _fill() -> void:
 		l.custom_minimum_size.x = 270
 		_panel.add_child(l)
 	if _at == 0:
-		say.call(Lang.t(NAMES[hall]), 32, UiKit.IVORY, UiKit.TITLE)
+		say.call(Lang.t(NAMES[hall]), 32, UiKit.IVORY, UiKit.LOUD)
 		say.call(Lang.t("Chỉ đánh 9 bi. Gần đầy thì sảnh tự mở thêm bàn.") if hall == "plain" else Lang.t("Đủ thể thức: 9 bi, đánh đền, 10 bi, 8 bi. Lúc nào cũng có bàn trống."), 19, UiKit.DIM)
 		say.call(Lang.t("Bấm vào một bàn để ngồi. Bàn có dấu + là đang chờ người."), 19, UiKit.DIM)
 		return
-	say.call(Lang.t("Bàn %d") % _at, 32, UiKit.IVORY, UiKit.TITLE)
+	say.call(Lang.t("Bàn %d") % _at, 32, UiKit.IVORY, UiKit.LOUD)
 	if what.has("name2"):
-		say.call("%s  %d – %d  %s" % [what["name"], what["s"][0], what["s"][1], what["name2"]], 24, UiKit.IVORY, UiKit.HEAD)
+		say.call("%s  %d – %d  %s" % [what["name"], what["s"][0], what["s"][1], what["name2"]], 24, UiKit.IVORY, UiKit.SAY)
 		say.call(_rules(what), 19, UiKit.DIM)
 		say.call(Lang.t("Bàn này đủ người rồi."), 19, UiKit.DIM)
 	elif what.has("code"):
-		say.call(Lang.t("%s đang chờ người") % what["name"], 24, UiKit.IVORY, UiKit.HEAD)
+		say.call(Lang.t("%s đang chờ người") % what["name"], 24, UiKit.IVORY, UiKit.SAY)
 		say.call(_rules(what), 19, UiKit.DIM)
 		_foot(func(): sit.emit(what["code"]))
 	elif what.has("name"):
@@ -222,11 +222,11 @@ class Tile extends Button:
 		var ci := get_canvas_item()
 		var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 		var lit := down or (is_hovered() and not UiKit.touch)
-		var over := func(y: float) -> float: return (size.y * 0.5 - y) * Slant.LEAN
-		MenuTile.cover(self, _picture(), PackedVector2Array([Vector2(over.call(0.0), 0), Vector2(size.x + over.call(0.0), 0), Vector2(size.x + over.call(high), high), Vector2(over.call(high), high)]), Vector2(0.5, 0.5))
+		Slant.shadow(ci, r)
+		MenuTile.cover(self, _picture(), Slant.shape(Rect2(0, 0, size.x, high)), Vector2(0.5, 0.5))
 		if lit:
-			Slant.band(ci, r, 0.0, high, Color(Slant.BLUE, 0.16), Color(Slant.BLUE, 0.06))
-		var sit_at := func(i: int) -> Vector2: return SEATS[i] * Vector2(size.x, high) + Vector2(over.call(SEATS[i].y * high) * 0.6, 0)
+			Slant.band(ci, r, 0.0, high, Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.04))
+		var sit_at := func(i: int) -> Vector2: return SEATS[i] * Vector2(size.x, high)
 		var face := clampf(size.x * 0.072, 15.0, 26.0)
 		if _what.has("name"):
 			_face(sit_at.call(0), face, _what["name"], _what["id"])
@@ -239,13 +239,16 @@ class Tile extends Button:
 			for d in [Vector2(face * 0.5, 0), Vector2(0, face * 0.5)]:
 				draw_line(c - d, c + d, UiKit.INK, 4.0, true)
 		if not large:
-			Slant.band(ci, r, high, size.y, Color("173141"), Color("0d1e29"))
-			_words(over.call(size.y - FOOT * 0.5), size.y - FOOT * 0.5)
-		Slant.edges(ci, r, Slant.BRIGHT if _on else UiKit.GOLD if _what.has("code") and not large else Slant.BLUE, 1.0 if _on or lit else 0.5 if _what.has("code") or large else 0.22)
+			Slant.band(ci, r, high, size.y, Slant.GLASS_LOW, Slant.GLASS_LOW)
+			_words(0.0, size.y - FOOT * 0.5)
+		if _on or lit:
+			Slant.frame(ci, r, UiKit.IVORY)
+		elif _what.has("code") and not large:
+			Slant.frame(ci, r, UiKit.GOLD, 2.0)
 
 	## Its number and who is there; under that what they play and how they stand.
 	func _words(x: float, y: float) -> void:
-		draw_string(UiKit.TITLE, Vector2(x + 12.0, y + 8.0), str(n), HORIZONTAL_ALIGNMENT_LEFT, 44, 26, UiKit.IVORY if _what.has("name") else UiKit.DIM)
+		draw_string(UiKit.LOUD, Vector2(x + 12.0, y + 8.0), str(n), HORIZONTAL_ALIGNMENT_LEFT, 44, 26, UiKit.IVORY if _what.has("name") else UiKit.DIM)
 		x += 50.0
 		if not _what.has("game"):
 			draw_string(UiKit.HEAD, Vector2(x, y + 6.0), _what["name"] if _what.has("name") else Lang.t("Trống"), HORIZONTAL_ALIGNMENT_LEFT, size.x - 60.0, 18, UiKit.DIM)

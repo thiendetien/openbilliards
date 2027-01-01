@@ -33,7 +33,7 @@ var _chosen := -1
 
 
 func _ready() -> void:
-	var grid := Slant.Column.new(8)
+	var grid := UiKit.vbox(8)
 	var row: HBoxContainer
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(grid)
@@ -87,7 +87,8 @@ func _draw_swatch(b: Button, i: int) -> void:
 		var m := r.get_center() + Vector2(0, 3)
 		b.draw_arc(m + Vector2(0, -6), 6.0, PI, TAU, 16, UiKit.IVORY, 2.6, true)
 		b.draw_rect(Rect2(m + Vector2(-9, -6), Vector2(18, 14)), UiKit.IVORY)
-	Slant.edges(ci, r, Slant.BRIGHT if i == _chosen else Slant.BLUE, 1.0 if i == _chosen else 0.0)
+	if i == _chosen:
+		Slant.frame(ci, r, UiKit.IVORY)
 
 
 ## About how the lamp shows it.

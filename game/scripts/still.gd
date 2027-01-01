@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# still.gd — a picture beside the words of a page, leaning like the rest of the menu
+# still.gd — a picture beside the words of a page
 # (assets/still, made by tools/blender/stills.py).
 class_name Still
 extends Control
@@ -23,6 +23,5 @@ func _init(what: String) -> void:
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var ci := get_canvas_item()
-	Slant.band(ci, Rect2(Vector2(-(size.y + 12.0) * Slant.LEAN * 0.5, size.y), Vector2(size.x, 12)), 0.0, 12.0, Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.0))
+	Slant.shadow(ci, r)
 	MenuTile.cover(self, _picture, Slant.shape(r), _focus)
-	Slant.edges(ci, r, Slant.BLUE, 0.5)

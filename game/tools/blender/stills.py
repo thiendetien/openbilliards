@@ -30,7 +30,7 @@ CUES = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "cues"))
 BED = 0.72                       # the cloth is at 0, the floor this far down
 R = 0.028575
 FOOT = 0.635
-GREEN = (0.004, 0.088, 0.048)
+GREY = (0.155, 0.182, 0.222)          # the cloth of every picture
 WARM, COOL = (1.0, 0.86, 0.68), (0.50, 0.72, 1.0)
 K = float(os.environ.get("STILL_K", "1"))     # of the samples and the size, for a quick look
 V = lambda x, y, z=0.0: Vector((x, y, z))
@@ -145,7 +145,7 @@ def read(name, kind):
     return np.stack([v[:, 0], -v[:, 2], v[:, 1]], -1)
 
 
-def table(felt=GREEN, rich=True):
+def table(felt=GREY, rich=True):
     """The game's table; `rich`: walnut and brass, else black and chrome. Its parts."""
     wood, metal, out = (WALNUT(), BRASS(), []) if rich else (BLACK(), CHROME(), [])
     for name, mat in {"cloth": cloth(felt), "lip": cloth(felt), "cushions": cloth(felt), "walls": DARK(), "BS_Black": wood, "BS_Chrome": metal,
@@ -289,7 +289,7 @@ def lamp(x=0.0, y=0.0, power=1.0, seen=True, z=1.05, gleam=True):
     light("AREA", (x, y, z - 0.01), (x, y, 0), 30 * power, shape="RECTANGLE", size=0.28, size_y=2.0, spread=math.radians(130)).visible_glossy = gleam
 
 
-def room(others=True, felt=GREEN, rich=True):
+def room(others=True, felt=GREY, rich=True):
     """A floor, a far wall and, out of focus, other tables under their lamps."""
     block((0, 0, -BED - 0.05), (40, 40, 0.1), surface("carpet", (0.030, 0.040, 0.052), 0.9, grain=(6, 6, 6, 0.3)))
     for at, size in (((0, 8.0, 1.0), (30, 0.1, 5)), ((-8.0, 0, 1.0), (0.1, 30, 5)), ((8.0, 0, 1.0), (0.1, 30, 5)), ((0, -8.0, 1.0), (30, 0.1, 5))):
@@ -360,44 +360,11 @@ def still(f):
     return f
 
 
-def usual(others=True, power=1.0, felt=GREEN):
+def usual(others=True, power=1.0, felt=GREY):
     table(felt)
     room(others, felt)
     lamp(power=power, seen=False)
     light("AREA", (-3.0, -3.0, 2.2), (0, 0, 0), 30, COOL, size=2.0)
-
-
-@still
-def versus():
-    usual()
-    at = V(0.36, -1.22, 0.26)
-    rack("nine", at)
-    ball(0, 0, -0.635, to=at)
-    cue((0.0, -0.635 - R - 0.022, R), -math.pi / 2 - 0.02, 0.055, "lotus")
-    camera(at, (-0.05, -0.10, 0.03), 40, (0, -0.60, 0.03), 9)
-    shoot("menu/versus", 1440, 900)
-
-
-@still
-def hotseat():
-    usual()
-    at = V(0.0, -0.62, 0.42)
-    rack("nine", at, foot=0.42)
-    for e, skin in ((-1, "royal"), (1, "lotus")):
-        cue((e * 0.075, 0.16, 0.0066), -math.pi / 2 + e * 0.16, 0.0045, skin)
-    camera(at, (0, 0.34, 0.0), 42, (0, 0.30, 0.02), 9)
-    shoot("menu/hotseat", 960, 600)
-
-
-@still
-def free():
-    usual()
-    at = V(0.42, -0.72, 0.24)
-    for n, (x, y) in {2: (0.02, 0.02), 5: (0.26, 0.20), 3: (-0.16, 0.26), 7: (0.38, -0.10), 1: (-0.10, -0.16), 6: (0.10, 0.46)}.items():
-        ball(n, x, y, to=at, tilt=(n * 37 % 50 - 25) / 60)
-    ball(0, 0.17, -0.34, to=at)
-    camera(at, (0.06, 0.02, 0.01), 40, (0.14, -0.20, 0.03), 7)
-    shoot("menu/free", 960, 600)
 
 
 def alone(n, e):
@@ -455,34 +422,13 @@ def den():
     shoot("menu/den", 960, 600)
 
 
-@still
-def online():
-    """Many tables, chairs at each: somewhere there is somebody."""
-    block((0, 0, -BED - 0.05), (60, 60, 0.1), surface("carpet", (0.030, 0.040, 0.052), 0.9, grain=(6, 6, 6, 0.3)))
-    for i in range(4):
-        for j in range(5):
-            x, y = -4.6 * i + 0.4, (j - 2) * 3.9 + (i % 2) * 1.2
-            lit = (i * 5 + j * 3) % 4 != 1
-            for o in table():
-                o.location = (x, y, 0)
-            if lit:
-                lamp(x, y, 0.95, seen=False)
-                light("SPOT", (x - 0.9, y, 3.4), (x - 1.5, y, -0.3), 260, WARM, spot_size=math.radians(66), spot_blend=1, shadow_soft_size=0.3)
-    chairs(-1.1, 0.80)
-    light("AREA", (4, -5, 4), (0, 0, 0), 60, COOL, size=3)
-    at = V(5.6, -1.3, 3.5)
-    world(0.10)
-    camera(at, (-0.9, 0.35, -0.35), 31)
-    shoot("menu/online", 1200, 750)
-
-
 # ---- the tables of the hall one plays strangers in: lobby_hall.gd ------------------------
 SEAT = V(7.6, 0, 5.9)
 
 
 def seat(where, what, state):
     club, lit = where == "club", state != "off"
-    table(GREEN, club)
+    table(GREY, club)
     chairs(leather=(0.16, 0.050, 0.017) if club else (0.035, 0.110, 0.145), metal=BRASS() if club else CHROME())
     block((0, 0, -BED - 0.05), (40, 40, 0.1), surface("rug", (0.15, 0.085, 0.060) if club else (0.060, 0.098, 0.125), 0.9, grain=(7, 7, 7, 0.3)))
     big = 3.7
@@ -500,11 +446,11 @@ def seat(where, what, state):
             ball(n, x, y, 5.0 if what == "den" else big, SEAT, 0.1)
     if lit:
         ball(0, 0.10 if state == "play" else 0.0, -0.62, big, SEAT)
-    k, c = (1.0, WARM) if lit else (0.24, (0.80, 0.90, 1.0))
+    k, c = (1.0, WARM) if lit else (0.42, (1.0, 0.92, 0.80))
     light("AREA", (0, 0, 1.5), (0, 0, 0), 38 * k, c, shape="RECTANGLE", size=0.5, size_y=2.0, spread=math.radians(125))
     light("SPOT", (-0.9, 0, 4.2), (-1.5, 0, -0.3), 620 * k, c, spot_size=math.radians(74), spot_blend=1, shadow_soft_size=0.3)
     light("SPOT", (1.5, 0, 4.6), (0.4, 0, -0.6), 420 * k, c, spot_size=math.radians(86), spot_blend=1, shadow_soft_size=0.4)
-    light("AREA", (4, -5, 4), (0, 0, 0), 22 if lit else 16, (0.55, 0.75, 1.0), size=3)
+    light("AREA", (4, -5, 4), (0, 0, 0), 22 if lit else 7, (0.55, 0.75, 1.0), size=3)
     world(0.035)
     camera(SEAT, (-0.34, 0, -0.20), 13.7)
     shoot("seats/%s_%s" % (where, what if state == "off" else what + "_" + state), 640, 380, 160)
@@ -643,10 +589,10 @@ def page_settings():
 @still
 def page_account():
     """One's own cue in its case, and the card that goes with it."""
-    counter(surface("velvet", (0.030, 0.012, 0.014), 0.9))
+    counter(surface("velvet", (0.020, 0.022, 0.025), 0.9))
     at = V(0.05, -0.60, 0.42)
     block((0, 0.02, 0.014), (0.30, 0.92, 0.028), surface("case", (0.018, 0.020, 0.024), 0.45, coat=0.2, bump=(260, 260, 260, 0.6)), -0.42, 0.012)
-    block((0, 0.02, 0.029), (0.262, 0.882, 0.003), surface("plush", (0.13, 0.010, 0.018), 0.95, grain=(300, 300, 300, 0.3)), -0.42, 0.001)
+    block((0, 0.02, 0.029), (0.262, 0.882, 0.003), surface("plush", (0.155, 0.165, 0.185), 0.95, grain=(300, 300, 300, 0.3)), -0.42, 0.001)
     d = V(math.sin(0.42), math.cos(0.42))
     s = V(d.y, -d.x)
     for k, skin in ((-0.055, "lotus"), (0.055, "lotus")):
@@ -689,7 +635,7 @@ def page_about():
 @still
 def page_wait():
     """A table laid for two, one chair still empty: the page of a room that waits."""
-    table(GREEN, True)
+    table(GREY, True)
     chairs(leather=(0.16, 0.050, 0.017), metal=BRASS())
     block((0, 0, -BED - 0.05), (40, 40, 0.1), surface("rug", (0.15, 0.085, 0.060), 0.9, grain=(7, 7, 7, 0.3)))
     at = V(3.3, -1.6, 1.75)

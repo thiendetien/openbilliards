@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # option_tile.gd — one thing to set before a game: its name, what it is now, an arrow either
-# side to the next, a dot for each there is. Bound to a setting. It leans (slant.gd).
+# side to the next, a dot for each there is. Bound to a setting.
 class_name OptionTile
 extends PanelContainer
 
@@ -34,7 +34,7 @@ func _init(title: String, key: String, options: Array, about := "", picture := "
 	add_theme_stylebox_override("panel", paper)
 	var row := UiKit.hbox(0)
 	add_child(row)
-	var col := Slant.Column.new(5)
+	var col := UiKit.vbox(5)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
@@ -50,7 +50,7 @@ func _init(title: String, key: String, options: Array, about := "", picture := "
 			queue_redraw())
 	var head := UiKit.hbox(10)
 	col.add_child(head)
-	var name_ := UiKit.label(title, 26 if _picture else 21, UiKit.IVORY, UiKit.TITLE if _picture else UiKit.HEAD)
+	var name_ := UiKit.label(title, 30 if _picture else 21, UiKit.IVORY, UiKit.LOUD if _picture else UiKit.SAY)
 	name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_.clip_text = true
 	head.add_child(name_)
@@ -90,7 +90,7 @@ func _plain(act: Callable) -> Button:
 	b.set_meta("sfx", "step")
 	b.custom_minimum_size.y = 50 if UiKit.touch else 44
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(st, Slant.Box.new(UiKit.WELL if st == "normal" else UiKit.RAISED, UiKit.WELL, Slant.BLUE, 0.0, 2).even())
+		b.add_theme_stylebox_override(st, Slant.Box.new(Color(0, 0, 0, 0.45) if st == "normal" else Color(0, 0, 0, 0.25), Color(0, 0, 0, 0.45), 2))
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, UiKit.IVORY)
 	return b
@@ -100,7 +100,7 @@ func _arrow(way: int) -> Button:
 	var b := _plain(func(): _step(way))
 	b.custom_minimum_size.x = 56 if UiKit.touch else 48
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(st, Slant.Box.new(Color("2f86ab"), Color("174f6a"), Slant.BLUE, 0.45 if st == "normal" else 1.0, 8))
+		b.add_theme_stylebox_override(st, Slant.Box.new(Color(1, 1, 1, 0.16 if st == "normal" else 0.32), Color(1, 1, 1, 0.12 if st == "normal" else 0.28), 8))
 	b.draw.connect(func():
 		var c := b.size * 0.5
 		b.draw_colored_polygon(PackedVector2Array([c + Vector2(-5 * way, -9), c + Vector2(7 * way, 0), c + Vector2(-5 * way, 9)]), UiKit.IVORY))
@@ -128,7 +128,7 @@ func _show() -> void:
 	if not _paints.is_empty():
 		var c: Color = _paints[_at()]
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
-			_value.add_theme_stylebox_override(st, Slant.Box.new(c.lightened(0.08), c.darkened(0.12), Slant.BLUE, 0.0, 2).even())
+			_value.add_theme_stylebox_override(st, Slant.Box.new(c.lightened(0.08), c.darkened(0.12), 2))
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			_value.add_theme_color_override(k, UiKit.INK if c.get_luminance() > 0.42 else UiKit.IVORY)
 	_dots.queue_redraw()
@@ -137,7 +137,7 @@ func _show() -> void:
 ## A long name gets smaller letters rather than lose its end.
 func _squeeze() -> void:
 	var px := 24
-	while px > 16 and UiKit.HEAD.get_string_size(Lang.t(_value.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _value.size.x - 10.0:
+	while px > 16 and UiKit.SAY.get_string_size(Lang.t(_value.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _value.size.x - 10.0:
 		px -= 1
 	_value.add_theme_font_size_override("font_size", px)
 
@@ -145,15 +145,14 @@ func _squeeze() -> void:
 func _draw_dots() -> void:
 	for i in _options.size():
 		var on := i == _at()
-		_dots.draw_circle(Vector2(i * 13 + 6, 5), 4.0 if on else 3.0, Slant.BRIGHT if on else Color(UiKit.IVORY, 0.30), true, -1, true)
+		_dots.draw_circle(Vector2(i * 13 + 6, 5), 4.0 if on else 3.0, UiKit.GOLD if on else Color(UiKit.IVORY, 0.30), true, -1, true)
 
 
 ## Where the picture goes, `over` the words or beside them: no smaller than its part of the
 ## tile, and the balls in the middle of what the words leave free.
 func _picture_at(over: bool) -> Rect2:
-	var lean := size.y * Slant.LEAN * 0.5
-	var from := -lean if over else size.x * BESIDE - lean
-	var to := size.x + lean
+	var from := 0.0 if over else size.x * BESIDE
+	var to := size.x
 	var t := _picture.get_size()
 	var k := maxf((to - from) / t.x, 0.0 if over else size.y / t.y)
 	if not over:                                  # few balls: closer
@@ -167,22 +166,21 @@ func _picture_at(over: bool) -> Rect2:
 func _draw() -> void:
 	var ci := get_canvas_item()
 	var r := Rect2(Vector2.ZERO, size)
-	var dark := Color("10222d")
-	draw_style_box(Slant.Box.new(Color("234354"), dark, Slant.BLUE, 0.0).even(), r)
-	if _picture:
-		var at := 0.0 if _tall else size.x * BESIDE
-		var p := Slant.shape(Rect2(Vector2(at, 0), Vector2(size.x - at, size.y)))
-		var pic := _picture_at(_tall)
-		var uv := PackedVector2Array()
-		for q in p:
-			uv.append((q - pic.position) / pic.size)
-		draw_colored_polygon(p, Color.WHITE, uv, _picture)
-		if _tall:                                 # dark under the words, which are at the bottom
-			Slant.band(ci, r, size.y - WORDS - 18.0, size.y - WORDS + 34.0, Color(dark, 0.0), dark)
-			Slant.band(ci, r, size.y - WORDS + 34.0, size.y, dark, dark)
-		else:                                     # it comes out of the dark beside them
-			var d := size.y * Slant.LEAN * 0.5
-			var x := at + size.x * 0.08
-			draw_polygon(PackedVector2Array([Vector2(at + d, 0), Vector2(x + d, 0), Vector2(x - d, size.y), Vector2(at - d, size.y)]),
-				PackedColorArray([Color("234354"), Color("23435400"), Color(dark, 0.0), dark]))
-	Slant.edges(ci, r, Slant.BLUE, 0.62 if _picture else 0.30)
+	Slant.shadow(ci, r)
+	if not _picture:
+		Slant.band(ci, r, 0.0, size.y, Slant.GLASS, Slant.GLASS_LOW)
+		return
+	var dark := Slant.SHADE.lightened(0.03)
+	draw_rect(r, dark)
+	var at := 0.0 if _tall else size.x * BESIDE
+	var p := Slant.shape(Rect2(Vector2(at, 0), Vector2(size.x - at, size.y)))
+	var pic := _picture_at(_tall)
+	var uv := PackedVector2Array()
+	for q in p:
+		uv.append((q - pic.position) / pic.size)
+	draw_colored_polygon(p, Color.WHITE, uv, _picture)
+	if _tall:                                     # dark under the words, which are at the bottom
+		Slant.band(ci, r, size.y - WORDS - 50.0, size.y - WORDS + 30.0, Color(dark, 0.0), dark)
+		Slant.band(ci, r, size.y - WORDS + 30.0, size.y, dark, dark)
+	else:                                         # it comes out of the dark beside them
+		draw_polygon(Slant.shape(Rect2(at, 0, size.x * 0.12, size.y)), PackedColorArray([dark, Color(dark, 0.0), Color(dark, 0.0), dark]))

@@ -22,11 +22,11 @@ static func price(on: CanvasItem, right: float, y: float, n: int, font_size := 1
 	on.draw_string(UiKit.HEAD, Vector2(right - 2.0 * r - 105.0, y), Wallet.number(n), HORIZONTAL_ALIGNMENT_RIGHT, 100.0, font_size, UiKit.DIM if dim else UiKit.IVORY)
 
 
-## How far something has come, along the slope of the menu.
+## How far something has come.
 static func bar(on: CanvasItem, r: Rect2, part: float, color := UiKit.GOLD) -> void:
-	on.draw_colored_polygon(Slant.shape(r), UiKit.WELL)
+	on.draw_rect(r, Color(1, 1, 1, 0.14))
 	if part > 0.0:
-		on.draw_colored_polygon(Slant.shape(Rect2(r.position, Vector2(maxf(r.size.x * minf(part, 1.0), r.size.y), r.size.y))), color)
+		on.draw_rect(Rect2(r.position, Vector2(maxf(r.size.x * minf(part, 1.0), r.size.y), r.size.y)), color)
 
 
 ## The coins there are, for the head of a page.
@@ -53,9 +53,10 @@ class Goal extends Button:
 		custom_minimum_size.y = 96.0 if large else 58.0
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		focus_mode = Control.FOCUS_NONE
+		theme_type_variation = "Card"
 		if act.is_valid():
 			pressed.connect(act)
-			Slant.Shine.on(self)
+			Slant.Shine.on(self, 0.0)
 		else:
 			mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -65,10 +66,10 @@ class Goal extends Button:
 		var y := size.y * 0.5 + (0.0 if _large else -1.0)
 		var tail := "%d / %d" % [_goal["have"], _goal["goal"]]
 		PurseView.price(self, size.x - side, y, _goal["coins"], font)
-		draw_string(UiKit.HEAD, Vector2(side, y), Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, size.x - 2.0 * side - font * 3.4, font, UiKit.IVORY)
+		draw_string(UiKit.SAY, Vector2(side, y), Goals.text(_goal), HORIZONTAL_ALIGNMENT_LEFT, size.x - 2.0 * side - font * 3.4, font, UiKit.IVORY)
 		var low := size.y - (26.0 if _large else 17.0)
 		var wide := 64.0 if _large else 48.0
-		PurseView.bar(self, Rect2(side, low, size.x - 2.0 * side - wide, 7.0), float(_goal["have"]) / _goal["goal"], Slant.BLUE)
+		PurseView.bar(self, Rect2(side, low, size.x - 2.0 * side - wide, 5.0), float(_goal["have"]) / _goal["goal"])
 		draw_string(UiKit.HEAD, Vector2(size.x - side - wide, low + 9.0), tail, HORIZONTAL_ALIGNMENT_RIGHT, wide, 20 if _large else 15, UiKit.DIM)
 
 

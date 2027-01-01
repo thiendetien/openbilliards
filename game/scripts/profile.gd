@@ -26,7 +26,7 @@ func _init(of: Account, act: Callable) -> void:
 
 
 func _fit() -> void:
-	var long := func(t: String) -> float: return UiKit.HEAD.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	var long := func(t: String) -> float: return UiKit.SAY.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
 	var words := _words()
 	_text = words
 	while long.call(_text) > MOST - 2.0:
@@ -53,9 +53,9 @@ func _draw() -> void:
 	var on := is_hovered() or button_pressed
 	face(self, Vector2(FACE + 1.0, size.y * 0.5), FACE, _of, on)
 	var x := FACE * 2.0 + 14.0
-	draw_string(UiKit.HEAD, Vector2(x, size.y * 0.5 - 4.0), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Slant.BRIGHT if on else UiKit.IVORY)
+	draw_string(UiKit.SAY, Vector2(x, size.y * 0.5 - 4.0), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, UiKit.GOLD if on else UiKit.IVORY)
 	PurseView.coin(self, Vector2(x + 9.0, size.y * 0.5 + 15.0), 9.0)
-	draw_string(UiKit.HEAD, Vector2(x + 24.0, size.y * 0.5 + 22.0), Wallet.number(Wallet.coins()), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiKit.IVORY)
+	draw_string(UiKit.HEAD, Vector2(x + 24.0, size.y * 0.5 + 22.0), Wallet.number(Wallet.coins()), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiKit.GOLD)
 
 
 ## The round picture: theirs, the first letter of their name, or nobody's.
@@ -85,4 +85,4 @@ static func face(on: CanvasItem, at: Vector2, r: float, of: Account, bright := f
 				inside.append(at + p * (r - 1.0))
 			for piece in Geometry2D.intersect_polygons(body, inside):
 				on.draw_colored_polygon(piece, UiKit.DIM)
-	on.draw_arc(at, r - 1.0, 0.0, TAU, 64, Slant.BRIGHT if bright else Slant.BLUE, 2.4, true)
+	on.draw_arc(at, r - 1.0, 0.0, TAU, 64, UiKit.GOLD if bright else Color(UiKit.IVORY, 0.75), 2.0, true)

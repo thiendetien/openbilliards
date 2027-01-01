@@ -2,7 +2,7 @@
 #
 # ui_kit.gd — the look of every panel and button, and small builders for them.
 # The colours are the table's: slate, chalk, ivory and the yellow of the nine-ball,
-# which is also what the main button of a screen is made of. What one presses leans (slant.gd).
+# which is also the main button of a screen. What one presses leans (slant.gd).
 class_name UiKit
 extends RefCounted
 
@@ -11,15 +11,19 @@ const CHALK := Color("4fa3c7")      # what is selected
 const IVORY := Color("f3efe3")      # text, score plates
 const RED := Color("d8402f")        # fouls
 const INK := Color("10191f")        # text on the bright ones
-const PANEL := Color("14232e")      # slate
-const RAISED := Color("1f3543")     # a button lying on it
-const LINE := Color("30495a")
-const WELL := Color("0c161d")       # cut into it: tracks, text fields
-const DIM := Color("9fb3bf")
+const PANEL := Color("15191c")      # slate
+const RAISED := Color("272d32")     # a button lying on it
+const LINE := Color("3c444a")
+const WELL := Color("0b0e10")       # cut into it: tracks, text fields
+const DIM := Color("a8b0b5")
 
 const BODY: Font = preload("res://assets/fonts/Barlow-Medium.ttf")
 const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 const TITLE: Font = preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
+
+# the same leaning, for the menu: a title (label() sets it in capitals) and what one presses
+static var LOUD := _leaning(TITLE)
+static var SAY := _leaning(HEAD)
 
 static var _theme: Theme
 static var touch := false        # fingers: nothing to press is under 56 high (45 pt on an iPad)
@@ -108,6 +112,13 @@ static func finger() -> float:
 	return zoom / 1.35 if phone() else 1.0
 
 
+static func _leaning(f: Font) -> Font:
+	var v := FontVariation.new()
+	v.base_font = f
+	v.variation_transform = Transform2D(Vector2(1.0, 0.16), Vector2(0.0, 1.0), Vector2.ZERO)
+	return v
+
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -116,66 +127,68 @@ static func theme() -> Theme:
 	t.default_font_size = 20
 	t.set_color("font_color", "Label", IVORY)
 
-	_button(t, "Button", Slant.Box.new(Color("284b5e"), Color("12293a")), Slant.Box.new(Color("356481"), Color("1a3d54"), Slant.BLUE, 1.0),
-		Slant.Box.new(Color("4aa0c6"), Color("256a8c"), Slant.BRIGHT, 1.0), IVORY, IVORY, IVORY)
-	t.set_font("font", "Button", HEAD)
+	var mist := func(a: float, pad := 16.0) -> Slant.Box: return Slant.Box.new(Color(1, 1, 1, a), Color(1, 1, 1, a * 0.7), pad)
+	_button(t, "Button", mist.call(0.13), mist.call(0.26), Slant.Box.new(IVORY), IVORY, IVORY, INK)
+	t.set_font("font", "Button", SAY)
 	t.set_font_size("font_size", "Button", 23)
-	t.set_stylebox("disabled", "Button", Slant.Box.new(Color(RAISED, 0.45), Color(RAISED, 0.30), Slant.BLUE, 0.12))
+	t.set_stylebox("disabled", "Button", mist.call(0.05))
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
 
-	_kind(t, "Primary", 26)
-	var sun := func(high: String, low: String, power: float) -> StyleBox:
-		var b := Slant.Box.new(Color(high), Color(low), Slant.SUN, power, 22)
-		b.hollow = 0.0
-		return b
-	_button(t, "Primary", sun.call("ffd566", "e39c0a", 0.7), sun.call("ffe28e", "f2ad1c", 1.0), sun.call("fff0bd", "ffc93e", 1.0), INK, INK, INK)
-	t.set_font("font", "Primary", TITLE)
-	t.set_stylebox("disabled", "Primary", Slant.Box.new(Color(RAISED, 0.45), Color(RAISED, 0.30), Slant.BLUE, 0.12, 22))
+	_kind(t, "Primary", 27)
+	_button(t, "Primary", Slant.Box.new(GOLD, GOLD.darkened(0.10), 22), Slant.Box.new(GOLD.lightened(0.25), GOLD, 22), Slant.Box.new(IVORY, IVORY, 22), INK, INK, INK)
+	t.set_font("font", "Primary", LOUD)
+	t.set_stylebox("disabled", "Primary", mist.call(0.07, 22.0))
 
-	# the tabs over the pages of the menu, and the one that is open
-	_kind(t, "Tab", 25)
-	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		t.set_stylebox(st, "Tab", t.get_stylebox(st, "Button"))
-	_kind(t, "TabOn", 25)
-	var on := Slant.Box.new(Color("4aa7cd"), Color("1f6385"), Slant.BRIGHT, 1.0)
-	on.hollow = 0.15
-	_button(t, "TabOn", on, on, on, IVORY, IVORY, IVORY)
+	# the tabs over the pages of the menu, only words, and the one that is open
+	var none := Color.TRANSPARENT
+	for kind in ["Tab", "TabOn"]:
+		_kind(t, kind, 30)
+		t.set_font("font", kind, LOUD)
+		var face := Slant.Box.new(none, none, 12).lined(GOLD if kind == "TabOn" else none)
+		_button(t, kind, face, face, face, IVORY if kind == "TabOn" else DIM, IVORY, IVORY)
 	# a key to type a number with
 	_kind(t, "Key", 26)
-	_button(t, "Key", Slant.Box.new(Color("30576c"), Color("1a3747"), Slant.BLUE, 0.25), Slant.Box.new(Color("3f7089"), Color("23495d"), Slant.BLUE, 0.8), on, IVORY, IVORY, IVORY)
+	_button(t, "Key", mist.call(0.11), mist.call(0.22), Slant.Box.new(IVORY), IVORY, IVORY, INK)
+	# a tile without a photograph, and the one of them that is chosen
+	for kind in ["Card", "CardOn"]:
+		_kind(t, kind, 21)
+		var rim := IVORY if kind == "CardOn" else none
+		_button(t, kind, Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW).flat().framed(rim), mist.call(0.16).flat().framed(rim), mist.call(0.24).flat().framed(rim), IVORY, IVORY, IVORY)
 
 	# an icon over the table (icon_button.gd)
 	_kind(t, "Tool", 18)
+	t.set_font("font", "Tool", HEAD)
 	_button(t, "Tool", box(Color(PANEL, 0.80), 10), box(Color(PANEL, 0.80), 10), box(CHALK, 10), IVORY, IVORY, INK)
 	t.set_stylebox("disabled", "Tool", box(Color(PANEL, 0.45), 10))
 
 	# the same in a cell of a block (tool_block.gd), which has the plate
 	_kind(t, "Cell", 16)
+	t.set_font("font", "Cell", HEAD)
 	_button(t, "Cell", box(Color.TRANSPARENT, 10), box(Color.TRANSPARENT, 10), box(CHALK, 10), IVORY, IVORY, INK)
 	t.set_stylebox("disabled", "Cell", box(Color.TRANSPARENT, 10))
 
 	# one line of a list
 	_kind(t, "Row", 22)
 	var line := box(Color.TRANSPARENT, 0)
-	line.border_color = LINE
+	line.border_color = Color(1, 1, 1, 0.14)
 	line.border_width_bottom = 1
-	_button(t, "Row", line, box(RAISED), box(LINE), IVORY, IVORY, IVORY)
+	_button(t, "Row", line, box(Color(1, 1, 1, 0.10), 0), box(Color(1, 1, 1, 0.20), 0), IVORY, IVORY, IVORY)
 	t.set_stylebox("disabled", "Row", line)
 
 	# one of a few, side by side in a Track
 	_kind(t, "Segment", 21)
 	# (the same margins as the one that is on: a button does not grow when it is pressed, its text would be cut)
 	var bare := box(Color.TRANSPARENT, 4, Color.TRANSPARENT, 16)
-	_button(t, "Segment", bare, Slant.Box.new(RAISED, RAISED, Slant.BLUE, 0.0).even(), on, DIM, IVORY, IVORY)
+	_button(t, "Segment", bare, mist.call(0.12), Slant.Box.new(IVORY), DIM, IVORY, INK)
 	t.set_stylebox("disabled", "Segment", bare)
 
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 6, Color.TRANSPARENT, 36))
 	t.set_type_variation("Track", "PanelContainer")
-	t.set_stylebox("panel", "Track", Slant.Box.new(WELL, WELL, Slant.BLUE, 0.0, 0).even())
+	t.set_stylebox("panel", "Track", Slant.Box.new(Color(0, 0, 0, 0.42), Color(0, 0, 0, 0.42), 0))
 
 	for kind in ["HSlider", "VSlider"]:
 		var groove := box(WELL, 4, Color.TRANSPARENT, 4)   # the margins are its thickness
-		var done := box(CHALK, 4, Color.TRANSPARENT, 4)
+		var done := box(GOLD if kind == "HSlider" else CHALK, 4, Color.TRANSPARENT, 4)
 		for b: StyleBoxFlat in [groove, done]:
 			b.content_margin_top = 4
 			b.content_margin_bottom = 4
@@ -185,8 +198,8 @@ static func theme() -> Theme:
 		t.set_icon("grabber", kind, _knob(IVORY))
 		t.set_icon("grabber_highlight", kind, _knob(Color.WHITE))
 
-	t.set_stylebox("normal", "LineEdit", Slant.Box.new(WELL, WELL, Slant.BLUE, 0.0).even())
-	t.set_stylebox("focus", "LineEdit", Slant.Box.new(Color.TRANSPARENT, Color.TRANSPARENT, Slant.BRIGHT, 0.8))
+	t.set_stylebox("normal", "LineEdit", Slant.Box.new(Color(0, 0, 0, 0.45)))
+	t.set_stylebox("focus", "LineEdit", Slant.Box.new(Color.TRANSPARENT).lined(GOLD))
 	t.set_color("font_color", "LineEdit", IVORY)
 	t.set_color("caret_color", "LineEdit", GOLD)
 	_theme = t
@@ -233,8 +246,8 @@ static func button(text: String, cb: Callable, w := 0, h := 52, kind := "") -> B
 	b.theme_type_variation = kind
 	if cb.is_valid():
 		b.pressed.connect(cb)
-	if kind in ["", "Primary", "Tab", "TabOn", "Key"]:
-		Slant.Shine.on(b, Slant.SUN if kind == "Primary" else Slant.BLUE)
+	if kind in ["", "Primary", "Key", "Card"]:
+		Slant.Shine.on(b, 0.0 if kind == "Card" else Slant.LEAN)
 	return b
 
 
@@ -259,6 +272,7 @@ static func label(text: String, size := 20, color := IVORY, font: Font = null) -
 	l.add_theme_color_override("font_color", color)
 	if font:
 		l.add_theme_font_override("font", font)
+		l.uppercase = font == LOUD
 	return l
 
 
