@@ -382,7 +382,7 @@ static func gather() -> Dictionary:
 		"runs": _section(Cup._file(), "runs"),
 		"cues": _section(Wallet.file(), "cues"),
 		"goals": _section(Wallet.file(), "goals"),
-		"me": {"name": "" if called == Lang.t(GameSettings.DEFAULTS["match/name1"]) else called, "cue": CueParts.chosen(), "target": Wallet.target()},
+		"me": {"name": "" if called == Lang.t(GameSettings.DEFAULTS["match/name1"]) else called, "cue": CueParts.chosen()},
 		"best": best,
 	}
 	return whole(JSON.parse_string(JSON.stringify(out)))
@@ -397,7 +397,7 @@ static func put(all: Dictionary) -> void:
 			f.set_value(part[1], key, all[part[1]][key])
 	Stats._file().save(Stats.path)
 	Cup._file().save(Cup.path)
-	Wallet.aim_for(all["me"]["target"])        # (saves)
+	Wallet.save()
 	if all["me"]["name"] != "":
 		GameSettings.write("match/name1", all["me"]["name"])
 	CueParts.choose(all["me"]["cue"])

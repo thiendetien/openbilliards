@@ -101,17 +101,4 @@ static func earned(e: Earnings) -> Control:
 		say.call(Lang.t("Xong: %s, +%d xu") % g, 21, UiKit.IVORY, UiKit.HEAD)
 	if e.band != "":
 		say.call(Lang.t("Cơ %s: %s") % [CueParts.name_of(CueParts.chosen()), Lang.t(e.band).to_lower()], 21, UiKit.IVORY, UiKit.HEAD)
-	if v.get_child_count() == 0:
-		return null
-	var id := Wallet.target()
-	if id != "":
-		var b := Control.new()
-		b.custom_minimum_size = Vector2(380, 46)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var have := mini(Wallet.coins(), Wallet.price("cue", id))
-		b.draw.connect(func():
-			b.draw_string(UiKit.HEAD, Vector2(4, 24), CueParts.name_of(id), HORIZONTAL_ALIGNMENT_LEFT, 220, 20, UiKit.IVORY)
-			b.draw_string(UiKit.HEAD, Vector2(196, 24), "%s / %s" % [Wallet.number(have), Wallet.number(Wallet.price("cue", id))], HORIZONTAL_ALIGNMENT_RIGHT, 180, 20, UiKit.IVORY)
-			bar(b, Rect2(2, 33, 376, 9), float(have) / Wallet.price("cue", id)))
-		v.add_child(b)
-	return v
+	return v if v.get_child_count() > 0 else null

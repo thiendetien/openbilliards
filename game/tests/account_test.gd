@@ -13,7 +13,7 @@ func ok(what: String, good: bool) -> void:
 
 func _init() -> void:
 	var base := {"stats": {"racks": 10, "best_run": 4, "streak": 2}, "won": {"0": 1}, "runs": {"1": {"round": 1}}, "cues": {"ebony": {"racks": 5, "run": 3, "cups": [0]}},
-		"goals": {"done": 2, "open": ["a"]}, "me": {"name": "Tí", "cue": "ebony", "target": ""}, "best": {"solo/best": 4, "drill/row": 5}}
+		"goals": {"done": 2, "open": ["a"]}, "me": {"name": "Tí", "cue": "ebony"}, "best": {"solo/best": 4, "drill/row": 5}}
 	var mine := base.duplicate(true)
 	var theirs := base.duplicate(true)
 	ok("nothing new", Account.merge(base, mine, theirs) == base)

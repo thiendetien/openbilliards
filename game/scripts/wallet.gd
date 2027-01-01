@@ -1,7 +1,6 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# wallet.gd — the player's coins, what they have bought with them and which cue they are
-# saving for, in user://wallet.cfg. Coins come from playing (earnings.gd, goals.gd) and buy
+# wallet.gd — the player's coins and what they have bought with them, in user://wallet.cfg. Coins come from playing (earnings.gd, goals.gd) and buy
 # cues and cloths; they are never staked. What has come and gone is noted by the day, for the
 # server to count again when the player is signed in (account.gd): there its number holds, not
 # the one in this file.
@@ -174,21 +173,8 @@ static func buy(kind: String, id: String) -> bool:
 		return false
 	file().set_value("bought", kind + "_" + id, true)
 	_note("buys", kind + "_" + id)
-	if kind == "cue" and target() == id:
-		file().set_value("coins", "target", "")
 	_add(-cost)
 	return true
-
-
-## The cue being saved for, "" for none.
-static func target() -> String:
-	var id: String = file().get_value("coins", "target", "")
-	return id if price("cue", id) > 0 and not owned("cue", id) else ""
-
-
-static func aim_for(id: String) -> void:
-	file().set_value("coins", "target", id)
-	save()
 
 
 ## 1200 as one writes it.

@@ -167,13 +167,8 @@ func _look(id: String) -> void:
 		var cost := Wallet.price("cue", id)
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
 		_story.text = Lang.t("Giá %s xu, bạn có %s.") % [Wallet.number(cost), Wallet.number(Wallet.coins())]
-		_do.disabled = false
-		if Wallet.coins() >= cost:
-			_do.text = Lang.t("Mua")
-		else:
-			_do.text = Lang.t("Thôi nhắm cây này") if Wallet.target() == id else Lang.t("Nhắm cây này")
-			if Wallet.target() == id:
-				_story.text += " " + Lang.t("Sau mỗi ván sẽ thấy còn thiếu bao nhiêu.")
+		_do.disabled = Wallet.coins() < cost
+		_do.text = Lang.t("Chưa đủ xu") if _do.disabled else Lang.t("Mua")
 	elif id in Wallet.PACK:
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
 		_story.text = Lang.t("Có trong gói Mở khóa tất cả.")
@@ -194,9 +189,7 @@ func _look(id: String) -> void:
 func _act() -> void:
 	var cost := Wallet.price("cue", _seen)
 	if not CueParts.owned(_seen) and cost > 0:
-		if Wallet.coins() < cost:
-			Wallet.aim_for("" if Wallet.target() == _seen else _seen)
-		elif not _sure:
+		if not _sure:
 			_sure = true
 			_do.text = Lang.t("Bấm lần nữa để mua")
 			return
@@ -225,9 +218,6 @@ func _draw_card(b: Button, id: String) -> void:
 	var at := Vector2(b.size.x - 20.0, 22.0)
 	if id == CueParts.chosen():        # a tick
 		b.draw_polyline(PackedVector2Array([at + Vector2(-8, 0), at + Vector2(-2.5, 6), at + Vector2(8, -6)]), UiKit.GOLD, 3.5, true)
-	elif id == Wallet.target():        # what one aims at
-		b.draw_arc(at, 7.0, 0, TAU, 24, UiKit.GOLD, 2.2, true)
-		b.draw_circle(at, 2.8, UiKit.GOLD, true, -1.0, true)
 	elif not own and Wallet.price("cue", id) == 0:       # a padlock
 		b.draw_arc(at + Vector2(0, -3), 4.5, PI, TAU, 12, UiKit.DIM, 2.2, true)
 		b.draw_style_box(UiKit.box(UiKit.DIM, 2), Rect2(at + Vector2(-7, -3), Vector2(14, 11)))

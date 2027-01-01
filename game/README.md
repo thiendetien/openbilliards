@@ -404,7 +404,7 @@ Tất cả nằm trong `user://wallet.cfg`. Đăng nhập thì máy chủ đếm
 - `scripts/account.gd`: đăng nhập Google (`login_door.gd`: đường từ trình duyệt về game), lưu và gộp tiến trình giữa các máy. Không đăng nhập hay mất mạng vẫn chơi được, có mạng thì tự lưu.
   Chỉ lưu và nhận khi đang ở menu, không đụng vào giữa trận. Đăng xuất thì máy trở về như mới.
 
-- `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày, cây cơ đang nhắm. Xu không bao giờ được đem cược.
+- `scripts/wallet.gd`: số xu, giá cơ và nỉ, trần xu mỗi ngày. Đủ xu thì vào Cửa hàng mua, không có "nhắm cây". Xu không bao giờ được đem cược.
 - `scripts/earnings.gd`: một trận đấu máy cho bao nhiêu xu. Trận thắng qua mạng tính riêng, luyện tập và hai người một máy không có xu.
 - `scripts/goals.gd` (xem ở Thống kê, nút Mục tiêu; không để ở trang chính): luôn có 3 mục tiêu, không hết hạn, đổi cái khác lúc nào cũng được.
 - `scripts/cue_log.gd`: mỗi cây cơ nhớ số ván thắng, lượt dài nhất và giải đã vô địch; 10, 50, 150 ván thắng thì thêm một vạch vàng.
