@@ -98,11 +98,20 @@ static var _shell := {}          # what (see table.gdshaderinc): material
 static var _built: Array[Node3D] = []      # the bed and the cushions as build() made them
 static var _lit := {}            # name of a surface in lit_*.res: its material
 static var _lit_on := false
+static var _look := {}           # of the cloth in this hall (look.gd)
 static var _tint := Color(0.3, 0.3, 0.3)
 
 # Tables whose light has been worked out (tools/table_light.gd): the whole table is one mesh.
 const LIT_WHAT := {"BS_Black": 5, "BS_Chrome": 6, "BS_Collar": 7, "BS_Diamond": 8, "BS_Side": 5}
 const LIT_GAIN := 3.1            # brightness of the cloth on the screen
+
+
+static func set_look(how: Dictionary) -> void:
+	_look = how
+	for id: String in ["cloth", "lip", "cushions"]:
+		if _lit.has(id):
+			for what: String in how:
+				_lit[id].set_shader_parameter(what, how[what])
 
 
 ## The black wood polished (1) or as it is in a game (0).
@@ -146,6 +155,7 @@ static func lit(model: String, light: String, around: Cubemap, hall_half: Vector
 		_lit[id].set_shader_parameter("edge", edge)
 		_lit[id].set_shader_parameter("hall", around)
 		_lit[id].set_shader_parameter("hall_half", hall_half)
+	set_look(_look)
 	var mi := MeshInstance3D.new()
 	mi.mesh = load("res://assets/table/lit_%s.res" % model)
 	for s in mi.mesh.get_surface_count():      # the leather in the pockets keeps its own light: smoother than a bake

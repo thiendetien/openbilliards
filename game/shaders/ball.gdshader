@@ -10,6 +10,8 @@ render_mode unshaded;
 
 uniform sampler2DArray paints : source_color, filter_linear_mipmap_anisotropic;   // of every ball
 uniform int layer = 0;                          // this one's
+uniform vec3 stain = vec3(1.0);                  // of the resin
+uniform float bounce = 1.0;                     // how much of its colour the cloth throws up at it
 uniform float lamp_y = 1.05;                    // world height of the lamp
 uniform float radius = 0.028575;
 uniform vec3 cloth_tint : source_color = vec3(0.3);
@@ -82,13 +84,13 @@ void fragment() {
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 c0 = NODE_POSITION_WORLD;
-	vec3 base = texture(paints, vec3(UV, float(layer))).rgb;
+	vec3 base = texture(paints, vec3(UV, float(layer))).rgb * stain;
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 
 	// The lamp above leaves the belly dark but for what the cloth throws back: that makes it round.
 	float lit = smoothstep(-0.52, 0.62, n.y);
 	vec3 cloth = 1.0 - exp(-6.0 * cloth_tint);
-	vec3 col = base * (vec3(0.012) + 0.95 * cloth * cloth * (0.5 - 0.5 * n.y) + 1.02 * lit);
+	vec3 col = base * (vec3(0.012) + 0.95 * bounce * cloth * cloth * (0.5 - 0.5 * n.y) + 1.02 * lit);
 	col = max(mix(vec3(dot(col, vec3(0.3, 0.5, 0.2))), col, 1.10), vec3(0.0));      // lacquer deepens a colour
 	// no light gets in where it touches the cloth or a neighbour
 	col *= mix(0.12, 1.0, smoothstep(-1.0, -0.4, n.y + max(c0.y - radius, 0.0) * 40.0));

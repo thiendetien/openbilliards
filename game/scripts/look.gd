@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+#
+# look.gd — how the light of each hall falls on the table and on the balls, and the hall
+# behind the table out of focus. On top of the light Blender worked out (table_light.gd).
+class_name Look
+extends RefCounted
+
+# how much the light gathers in the middle of the table, and shows in the nap of the cloth
+const POOL := {"studio": 0.55, "hanoi": 0.65, "emerald": 0.70, "red": 0.75, "club": 0.75, "street": 0.35}
+const SHEEN := {"studio": 0.35, "hanoi": 0.40, "emerald": 0.40, "red": 0.40, "club": 0.45, "street": 0.25}
+const UNEVEN := 0.10               # how much the nap lies this way and that
+const UNDER := 0.60                # the wide dark round the foot of a ball
+const BOUNCE := 1.9                # how much of its colour the cloth throws up at a ball
+const WHITER := Vector3(0.99, 1.04, 1.22)      # the cue ball: new, not old ivory
+const BLUR := 0.11
+const BEHIND := 0.25               # the blur sets in this far behind the table [m]
+
+
+static func cloth(hall: String) -> void:
+	var low := GameSettings.level() == "low"
+	TableBuilder.set_look({
+		"nap": CueStick.grain(), "pool": POOL.get(hall, 0.6),
+		"sheen": 0.0 if low else SHEEN.get(hall, 0.35), "uneven": 0.0 if low else UNEVEN,
+	})
+	BallTextures.shadow().set_shader_parameter("around", UNDER)
+
+
+## `id`: of the ball.
+static func ball(m: ShaderMaterial, id: int) -> void:
+	m.set_shader_parameter("bounce", BOUNCE)
+	m.set_shader_parameter("stain", WHITER if id == 0 else Vector3.ONE)
+
+
+## The hall out of focus, the whole table sharp wherever the camera is.
+static func focus(cam: Camera3D, half: Vector2) -> void:
+	if GameSettings.level() == "low" or not GameSettings.read("video/blur"):
+		cam.attributes = null
+		return
+	var a := cam.attributes as CameraAttributesPractical
+	if a == null or a.dof_blur_near_enabled:       # (the film has its own)
+		a = CameraAttributesPractical.new()
+		a.dof_blur_far_enabled = true
+		a.dof_blur_far_transition = 1.6
+		a.dof_blur_amount = BLUR
+		cam.attributes = a
+	var far := 0.0
+	for x in [-half.x, half.x]:
+		for z in [-half.y, half.y]:
+			far = maxf(far, (Vector3(x, 0, z) - cam.global_position).dot(-cam.global_basis.z))
+	a.dof_blur_far_distance = far + BEHIND

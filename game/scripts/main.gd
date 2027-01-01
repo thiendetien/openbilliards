@@ -564,6 +564,8 @@ func _mirror_hall(id: String) -> void:
 		m.set_shader_parameter("hall_half", HALF[id])
 		m.set_shader_parameter("ring_lamp", not id in OWN_LAMP)
 		m.set_shader_parameter("shades", id in SHADES)
+		Look.ball(m, _all_balls.find(n))
+	Look.cloth(id)
 
 
 func _build_balls(tex: Texture2DArray) -> void:
@@ -865,6 +867,7 @@ func _apply_settings() -> void:
 	show_stats = GameSettings.read("video/fps")
 	_fit_cue()
 	_set_hall()
+	_mirror_hall(_hall_id)
 	slider_box.visible = shoot_style == "slider"
 
 
@@ -1105,8 +1108,8 @@ func _process(delta: float) -> void:
 	if intro.rolling():
 		_film_frame()
 		return
-	cam.attributes = null
 	cam.global_transform = cam.global_transform.interpolate_with(goal, 1.0 - exp(-10.0 * delta))
+	Look.focus(cam, table_half)
 	var lens := lerpf(_aim_fov(), TABLE_FOV, smoothstep(0.0, 1.0, _risen)) if _at_the_cue() else TABLE_FOV
 	cam.fov = lerpf(cam.fov, lens, 1.0 - exp(-10.0 * delta))
 	cam.h_offset = lerpf(cam.h_offset, 0.0, 1.0 - exp(-10.0 * delta))

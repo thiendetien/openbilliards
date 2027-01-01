@@ -267,6 +267,9 @@ Làm lại: `street_art.py` → `street_shops.py` → `street_bar.py` → (xe m�
 **Emerald Arena** – `scripts/emerald.gd` + `assets/emerald/`: sân truyền hình tối, thảm gân xám nâu, vành bàn có màn hình LED xanh lá và
 nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối. Tên và hình trên màn hình tự đặt, tự vẽ. Gân thảm vẽ bằng code
 (`Emerald._ribs`). Làm lại: `emerald_art.py` → `emerald.py -- bake` (Blender, có `BAKE_TMP`) → `studio_pack.py <thư mục> emerald`.
+Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
+Máy yếu đang để đồ họa Tự động thì bỏ nhòe phông trước, rồi mới hạ mức; mức Thấp không có nhòe.
+
 Sửa phòng nào thì chụp lại ảnh của phòng đó: `tools/hall_mirrors.gd -- emerald`, rồi `tools/hall_pictures.gd -- emerald`.
 
 **Velvet Theatre** – `scripts/theatre.gd` + `assets/theatre/`: nhà hát nhung đỏ tám cạnh, thảm đỏ rượu viền vàng, thành gỗ óc chó

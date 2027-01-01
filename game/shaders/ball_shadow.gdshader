@@ -10,6 +10,7 @@ render_mode unshaded, depth_draw_never;
 uniform float radius = 0.028575;
 uniform float close = 1.12;           // how far the close one reaches [ball radii]
 uniform float cast = 0.80;            // how dark the lamp's shadow gets; the hall lights it too. 0: none, for slow devices
+uniform float around = 0.0;            // the wide soft dark round its foot, where it keeps the hall off
 uniform bool shades = false;          // two round lamps instead
 const vec2 LAMP = vec2(0.53, 1.12);   // the two rows of light (x), and the ends of them (z)
 const float LAMP_Y = 1.05;
@@ -27,6 +28,8 @@ void vertex() {
 void fragment() {
 	float x = length(at.xz - ball.xz) / (radius * close * (1.0 + 6.0 * rise));
 	float under = 0.92 * (1.0 - smoothstep(0.22, 1.0, x)) * (1.0 - clamp(rise * 4.0, 0.0, 0.9));
+	float wide = length(at.xz - ball.xz) / (radius * 2.6);
+	under = 1.0 - (1.0 - under) * (1.0 - around * pow(1.0 - min(wide, 1.0), 1.6) * (1.0 - clamp(rise * 8.0, 0.0, 1.0)));
 	// ten pieces of the lamp: how much of each the ball hides from this place
 	vec3 to = ball - at;
 	float hidden = 0.0;

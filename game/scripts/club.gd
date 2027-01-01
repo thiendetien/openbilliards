@@ -22,7 +22,7 @@ func _ready() -> void:   # origin: the floor under the middle of the table
 	ceiling.set_shader_parameter("dim", 1.2)
 	var walls := _shown("")
 	walls.set_shader_parameter("soft", 1.5)       # behind the table: neither sharp nor bright
-	walls.set_shader_parameter("dim", 0.70)
+	walls.set_shader_parameter("dim", 0.50)
 	var tables := _shown("")
 	tables.set_shader_parameter("dim", 0.75)
 	var carpet := _shown("floor")

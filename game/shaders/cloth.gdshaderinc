@@ -6,6 +6,10 @@
 #ifdef LIT
 #include "lit.gdshaderinc"
 uniform float gain = 1.0;         // the screen brightness of a cloth in full light
+uniform float pool = 0.0;         // how much the light gathers in the middle of the table, 0: even all over
+uniform float sheen = 0.0;        // how much of the lamp shows in the nap where the eye skims over it
+uniform float uneven = 0.0;       // how much the nap lies this way and that
+uniform sampler2D nap : filter_linear_mipmap, repeat_enable;
 uniform float fill = 0.0;         // light from all round the hall, for one whose lamps only reach the bed
 #endif
 
@@ -52,6 +56,20 @@ void fragment() {
 	float skim = 1.0 - abs(dot(normalize(NORMAL), VIEW));
 	skim *= skim * skim;
 	ALBEDO = (ALBEDO * (0.95 + 0.30 * skim) + vec3(0.003 + 0.011 * skim)) * gain;
+	if (uneven > 0.0) {
+		float lie = texture(nap, at.xz * vec2(7.0, 5.0)).r * 0.5 + texture(nap, at.zx * vec2(19.0, 23.0)).r * 0.5 - 0.5;
+		ALBEDO *= 1.0 + uneven * lie * (0.6 + 1.4 * skim);
+	}
+	if (pool > 0.0) {
+		float far = smoothstep(0.10, 1.25, length(at.xz / vec2(0.74, 1.36)));
+		ALBEDO *= mix(vec3(1.0), mix(vec3(1.42, 1.38, 1.30), vec3(0.34, 0.38, 0.46), far), pool);
+	}
+	if (sheen > 0.0) {
+		vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		vec2 up = at.xz - v.xz / max(v.y, 0.04) * 1.05;                 // where the lamp's height is met
+		vec2 off = max(abs(up) - vec2(0.45, 0.95), 0.0);
+		ALBEDO += (ALBEDO * 0.9 + vec3(0.05, 0.048, 0.045)) * sheen * exp(-dot(off, off) * 1.1) * pow(1.0 - clamp(v.y, 0.0, 1.0), 2.5);
+	}
 	vec4 light = light_at(UV2, cue_light(at));
 	ALBEDO *= light.rgb + fill * mix(0.45, 1.0, light.a) * (1.0 - smoothstep(0.0, 0.55, light.g));      // only where the lamps do not reach
 #else
