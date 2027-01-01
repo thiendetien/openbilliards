@@ -256,7 +256,8 @@ Phòng tối, đèn dồn vào bàn. Bàn có ánh sáng riêng theo hai dàn đ
 đường và quạt trần chuyển động bằng shader/code; sửa phòng xong phải chạy lại
 `hall_mirrors.gd -- street` (bi soi phòng). Đèn bàn là hai chụp tròn. Màu lên đúng như Blender: ánh sáng giữ nguyên, qua bảng `film.res` (AgX), còn đồ bóng và nền soi `seen.res`
 (`shaders/film.gdshaderinc`). Dãy quán bên kia đường là một tấm ảnh (`shops.webp`, gốc ở `tools/blender/pictures/`, ghép bằng `street_shops.py`; nguồn: `assets/street/PICTURES.md`).
-Làm lại: `street_art.py` → `street_shops.py` → (xe máy: `scooter.py`, nguồn ở `models/README.md`) → `street.py -- bake` (Blender, có `BAKE_TMP`; `PICTURES="road"`: chỉ nướng lại ảnh đó và đồ nhỏ)
+Quầy và tủ mát ở cuối phòng cũng là một tấm ảnh (`bar.webp`, `street_bar.py` làm dịu), trải lên khối thật trong `street.py` để nhìn nghiêng vẫn có chiều sâu.
+Làm lại: `street_art.py` → `street_shops.py` → `street_bar.py` → (xe máy: `scooter.py`, nguồn ở `models/README.md`) → `street.py -- bake` (Blender, có `BAKE_TMP`; `PICTURES="road"`: chỉ nướng lại ảnh đó và đồ nhỏ)
 → `studio_pack.py <thư mục> street`; `street.py -- film <dir>` → `film.py <dir>` → `film.gd -- <dir>`; so với `street.py -- look`.
 
 **Ánh sáng tính sẵn cho bàn** – phòng có tên trong `LIT` (`main.gd`): cả bàn là một lưới `assets/table/lit_*.res` với ảnh sáng

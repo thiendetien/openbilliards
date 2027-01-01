@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # street.py — a small pool hall in a tube house, its shutter rolled up on a street in the
-# rain: cement tiles, plastic stools, a blackboard, a fridge, two motorbikes at the door,
+# rain: cement tiles, plastic stools, a blackboard, a bar, two motorbikes at the door,
 # shop signs and a tangle of wires across. Metres; z up, the long side of the table along
-# y, the street at +y, floor at 0. Run from game/, after street_art.py:
+# y, the street at +y, floor at 0. Run from game/, after street_art.py and street_bar.py:
 #   blender -b --python tools/blender/street.py -- look out.png [camera ...]   pictures
 #   blender -b --python tools/blender/street.py -- film <dir>                  what film.gd needs: how the picture is
 #                                                                             developed, and what the wet ground mirrors
@@ -30,6 +30,7 @@ LAMP = 1.80                        # mouth of the lamp shades (table_light.py: s
 SHADES = (-0.62, 0.62)
 POLES = (-4.77, 5.57, 12.6)         # where one picture ends and the next begins
 PHOTO = 1.5                        # how bright the photographs are, as BRIGHT["shops"] in street.gd
+BAR = 0.5                          # and the one of the bar, as BRIGHT["bar"]
 WARM = (1.0, 0.72, 0.42)
 TILE = (0.318, 0.271, 0.184)       # the mean of tile.webp, by which street_wet.gdshader divides
 hall_kit.HALF_RANGE = 4.0          # as in film_hall.gdshader
@@ -67,26 +68,26 @@ MAT.update({
     "window": material("window", (1.0, 0.56, 0.24), emit=0.9),
     "window2": material("window2", (0.50, 0.72, 1.0), emit=0.55),
     "art": art_material("art", 0.0, ART),
-    "sign": art_material("sign", 3.2, ART),
-    "shop": art_material("shop", 0.9, ART),
     "photo": art_material("photo", 1.0, os.path.join(OUT, "shops.webp")),
+    "bar": art_material("bar", 1.0, os.path.join(OUT, "bar.webp")),
 })
-# shops.webp holds sqrt(light): squared again here, and it only shines
-nt = MAT["photo"].node_tree
-sq = nt.nodes.new("ShaderNodeVectorMath")
-sq.operation = "MULTIPLY"
-tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
-tex.image.colorspace_settings.name = "Non-Color"
-glow = next(n for n in nt.nodes if n.type == "EMISSION")
-glow.inputs[1].default_value = PHOTO
-for i in (0, 1):
-    nt.links.new(tex.outputs[0], sq.inputs[i])
-nt.links.new(sq.outputs[0], glow.inputs[0])
-nt.links.new(glow.outputs[0], nt.nodes["Material Output"].inputs[0])
+# these hold sqrt(light): squared again here, and they only shine
+for name, bright in (("photo", PHOTO), ("bar", BAR)):
+    nt = MAT[name].node_tree
+    sq = nt.nodes.new("ShaderNodeVectorMath")
+    sq.operation = "MULTIPLY"
+    tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    tex.image.colorspace_settings.name = "Non-Color"
+    glow = next(n for n in nt.nodes if n.type == "EMISSION")
+    glow.inputs[1].default_value = bright
+    for i in (0, 1):
+        nt.links.new(tex.outputs[0], sq.inputs[i])
+    nt.links.new(sq.outputs[0], glow.inputs[0])
+    nt.links.new(glow.outputs[0], nt.nodes["Material Output"].inputs[0])
 FRONTS = [(0.10, 0.20, 0.21), (0.32, 0.27, 0.20), (0.34, 0.23, 0.075), (0.36, 0.115, 0.060), (0.19, 0.225, 0.14), (0.34, 0.26, 0.10), (0.27, 0.10, 0.07)]
 for i, c in enumerate(FRONTS):
     MAT["front%d" % i] = material("front%d" % i, c, 0.40, 1.3)
-GLOW = {"art": 0.0, "sign": 3.2, "shop": 0.9}
+GLOW = {"art": 0.0}
 SHINE = {"panel": (4.0, 3.0, 1.9), "tube": (3.2, 3.8, 4.0)}
 # how rough each thing is, and so how much it shines back; what is not here is dull
 ROUGH = {"tile": 0.28, "dado": 0.40, "wood": 0.30, "shutter": 0.42, "road": 0.30, "kerb": 0.40, "iron": 0.35, "steel": 0.28, "cream": 0.35, "red": 0.30, "wine": 0.16, "teal": 0.16, "amber": 0.2,
@@ -118,9 +119,14 @@ def room():
         b.box((0, Y, 3.33 - i * 0.045), (2 * X - 0.2, 0.022, 0.036), "shutter")
     # the door to the kitchen at the back
     b.box((-1.9, -Y + 0.05, 1.05), (1.0, 0.10, 2.1), "wood", skip="-y")
-    b.box((-1.9, -Y + 0.105, 1.05), (0.84, 0.02, 1.94), "green", skip="-y")
-    fridge_body(b, -0.72, -Y + 0.36)       # big and plain: better in the picture than by its corners
-    counter_body(b, 0.95, -Y + 0.75)
+    b.box((-1.9, -Y + 0.105, 1.05), (0.84, 0.02, 1.94), "dado", skip="-y")
+    for x in (-2.095, -1.705):             # four panels, a handle
+        for z, h in ((0.52, 0.66), (1.43, 0.94)):
+            b.box((x, -Y + 0.120, z), (0.31, 0.014, h), "wood", skip="-y")
+            b.box((x, -Y + 0.131, z), (0.275, 0.014, h - 0.035), "dado", skip="-y")
+            b.box((x, -Y + 0.140, z), (0.20, 0.010, h - 0.12), "dado", skip="-y")
+    b.box((-1.535, -Y + 0.120, 1.02), (0.035, 0.012, 0.16), "steel", skip="-y")
+    b.box((-1.575, -Y + 0.155, 1.05), (0.115, 0.018, 0.020), "steel")
     return b.done()
 
 
@@ -175,30 +181,35 @@ def frame(b, at, w, h, rect, normal, mat="art", edge="wood", deep=0.03, rim=0.02
     b.sheet(at + n * (deep / 2 + 0.001) - u * w / 2 - V((0, 0, h / 2)), u * w, V((0, 0, h)), mat, rect, 4, 3)
 
 
-def fridge(b, x, y):
-    b.sheet((x + 0.275, y + 0.318, 0.24), (-0.55, 0, 0), (0, 0, 1.28), "shop", (820, 1280, 460, 760), 3, 5)
-
-
-def fridge_body(b, x, y):
-    b.box((x, y, 0.92), (0.66, 0.62, 1.84), "red", skip="-z")
-    b.box((x, y + 0.316, 1.68), (0.58, 0.02, 0.22), "cream", skip="-y")
-    b.box((x - 0.30, y + 0.33, 0.90), (0.022, 0.03, 0.50), "steel")
-
-
-def counter_body(b, x, y):
-    b.box((x, y, 0.50), (1.70, 0.50, 1.00), "wood", skip="-z")
-    b.box((x, y, 1.015), (1.80, 0.58, 0.035), "cream")
-    for i in range(4):                     # panels on its front
-        b.box((x - 0.63 + i * 0.42, y + 0.255, 0.52), (0.36, 0.02, 0.78), "wood", skip="-y")
-
-
-def counter(b, x, y):
-    b.box((x - 0.5, y, 1.13), (0.34, 0.26, 0.20), "iron", cut=0.2)          # the till, jars, glasses, a tin of chalk
-    for i in range(4):
-        b.tube((x + 0.05 + i * 0.13, y + 0.02, 1.033), (x + 0.05 + i * 0.13, y + 0.02, 1.20), 0.045, ("coffee", "clay", "cream", "leaf")[i], 10, caps=True)
-        b.tube((x + 0.05 + i * 0.13, y + 0.02, 1.20), (x + 0.05 + i * 0.13, y + 0.02, 1.225), 0.047, "red", 10, caps=True)
-    for i in range(5):
-        b.tube((x + 0.62 + (i % 3) * 0.075, y - 0.08 + (i // 3) * 0.09, 1.033), (x + 0.62 + (i % 3) * 0.075, y - 0.08 + (i // 3) * 0.09, 1.13), 0.028, "steel", 8, caps=True, r2=0.032)
+def bar():
+    """The bar with its fridge: one picture, laid on what stands forward and what stands back."""
+    b = Build("bar")
+    wide, high, left = 3.45, 2.30, 2.25    # the picture is 1536 x 1024; its left is at +x
+    DOOR, TOP = 1212, 558                  # the fridge begins; the top of the counter [px]
+    BACK, FRIDGE, FRONT = -Y + 0.26, -Y + 0.60, -Y + 0.76
+    x = lambda u: left - wide * u / 1536
+    z = lambda v: high * (1 - v / 1024)
+    uv = lambda u0, v0, u1, v1: [(u0 / 1536, 1 - v1 / 1024), (u1 / 1536, 1 - v1 / 1024), (u1 / 1536, 1 - v0 / 1024), (u0 / 1536, 1 - v0 / 1024)]
+    def front(u0, v0, u1, v1, y):
+        b.face([(x(u0), y, z(v1)), (x(u1), y, z(v1)), (x(u1), y, z(v0)), (x(u0), y, z(v0))], "bar", uv(u0, v0, u1, v1))
+    def side(u, y0, y1, v0, v1, grain, way):           # wood from a strip of the frame, 14 px wide
+        q = [(x(u), y0, z(v1)), (x(u), y1, z(v1)), (x(u), y1, z(v0)), (x(u), y0, z(v0))]
+        t = uv(grain, v0, grain + 14, v1)
+        b.face(q if way > 0 else q[::-1], "bar", t if way > 0 else t[::-1])
+    def top(u0, u1, y0, y1, v, rows):
+        b.face([(x(u0), y1, z(v)), (x(u1), y1, z(v)), (x(u1), y0, z(v)), (x(u0), y0, z(v))], "bar", uv(u0, rows, u1, rows + 14))
+    front(0, 0, DOOR, TOP, BACK)
+    front(0, TOP, DOOR, 1024, FRONT)
+    front(DOOR, 0, 1536, 1024, FRIDGE)
+    top(0, DOOR, BACK, FRONT, TOP, 564)
+    top(0, DOOR, -Y, BACK, 0, 4)
+    top(DOOR, 1536, -Y, FRIDGE, 0, 10)
+    side(0, -Y, BACK, 0, TOP, 0, 1)
+    side(0, -Y, FRONT, TOP, 1024, 0, 1)
+    side(DOOR, BACK, FRIDGE, 0, TOP, 1196, 1)
+    side(DOOR, FRIDGE, FRONT, TOP, 1024, 1196, -1)
+    side(1536, -Y, FRIDGE, 0, 1024, 1522, -1)
+    return b.done()
 
 
 def plant(b, x, y, high, n, z=0.0):
@@ -238,7 +249,6 @@ def furniture():
     frame(b, (-X + 0.02, -2.1, 1.90), 0.56, 0.80, (1520, 560, 420, 600), (1, 0, 0), edge="iron", rim=0.012, deep=0.02)
     frame(b, (-X + 0.02, 2.3, 1.95), 0.56, 0.80, (1520, 1200, 420, 600), (1, 0, 0), edge="iron", rim=0.012, deep=0.02)
     frame(b, (0.0, -Y + 0.02, 2.75), 0.36, 0.36, (1200, 640, 300, 300), (0, 1, 0), edge="iron", rim=0.015)
-    counter(b, 0.95, -Y + 0.75)
     for s, y in ((1, 2.0), (-1, -3.0)):    # neon tubes
         b.box((s * (X - 0.03), y, 2.78), (0.06, 1.26, 0.07), "cream", cut=0.3)
         b.tube((s * (X - 0.085), y - 0.59, 2.78), (s * (X - 0.085), y + 0.59, 2.78), 0.016, "tube", 8, caps=True)
@@ -320,14 +330,6 @@ def shops():
     return b.done()
 
 
-def signs():
-    """What is printed or lit indoors."""
-    lit = Build("signs")
-    frame(lit, (0.75, -Y + 0.05, 2.05), 1.35, 0.633, (200, 320, 640, 300), (0, 1, 0), "sign", "iron", 0.08)
-    fridge(lit, -0.72, -Y + 0.36)
-    return lit.done()
-
-
 def wires():
     b = Build("wires")
     y = ACROSS - 1.35
@@ -389,8 +391,8 @@ def lights():
     light("POINT", (-1.7, ACROSS - 1.7, 4.2), 90, (0.10, 0.75, 0.62), 0.4)
     light("POINT", (0.4, ACROSS - 1.7, 2.2), 60, (0.80, 0.90, 1.0), 0.6)
     light("POINT", (2.8, ACROSS - 1.7, 4.2), 120, (1.0, 0.20, 0.05), 0.4)
-    light("POINT", (0.75, -Y + 0.7, 2.05), 5, (0.12, 0.95, 0.55), 0.3)
-    light("AREA", (-0.72, -Y + 0.80, 0.95), 7, (0.80, 0.92, 1.0), 0.5, 1.2, (-0.72, 0, 0.6))
+    light("AREA", (0.90, -Y + 0.95, 1.70), 3, WARM, 2.4, 0.5, (0.90, 0, 0.8))          # the shelves of the bar
+    light("AREA", (-0.83, -Y + 0.80, 1.15), 4, (0.80, 0.92, 1.0), 0.5, 1.6, (-0.83, 0, 0.6))
 
 
 def table():
@@ -414,7 +416,7 @@ def table():
 
 FLOOR, ROOM, FURNITURE, RIG, BULBS = floor(), room(), furniture(), rig(), bulbs()
 RODS, SPIN = fans()
-ROAD, SHOPFRONTS, SIGNS, WIRES, BIKES = road(), shops(), signs(), wires(), bikes()
+ROAD, SHOPFRONTS, BAR_UNIT, WIRES, BIKES = road(), shops(), bar(), wires(), bikes()
 TABLE = table()
 lights()
 world = bpy.data.worlds.new("w")
@@ -429,6 +431,7 @@ CAMERAS = {
     "draft": ((-1.35, -4.25, 1.62), (0.22, 1.6, 1.02), 24),
     "wide": ((-1.55, -4.55, 1.62), (0.22, 1.6, 1.05), 24),
     "back": ((1.7, 4.3, 1.62), (-0.35, -2.0, 1.05), 24),
+    "bar": ((0.5, 0.9, 1.25), (0.35, -4.9, 1.05), 26),
     "bikes": ((-0.4, 2.6, 1.35), (0.3, 6.4, 0.55), 26),
     "street": ((0, 3.2, 1.6), (0, 14, 2.6), 26),
 }
@@ -484,7 +487,7 @@ if args[0] == "bake":
     for ob, size, samples in ((FLOOR, big, 400), (ROOM, big, 400), (ROAD, 1024, 400)):
         if ob.name in todo:
             bake_picture(ob, size, int(samples * k), OUT)
-    for ob in (FURNITURE, RIG, RODS, *SPIN, SIGNS, WIRES, BIKES):
+    for ob in (FURNITURE, RIG, RODS, *SPIN, WIRES, BIKES):
         bake_corners(ob, int(600 * k), paints(), GLOW, SHINE)
         shine_back(ob, ROUGH)
     for o in [*TABLE.children, TABLE]:

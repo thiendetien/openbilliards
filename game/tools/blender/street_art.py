@@ -1,8 +1,7 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # street_art.py — the printed things of the pool hall on the rainy street, all drawn here:
-# signs, blackboard, calendar, clock, posters, the shelves of the fridge and of the shop
-# across, and the cement tiles of its floor.
+# signs, blackboard, calendar, clock, posters, the shelves of a shop, and the cement tiles of its floor.
 #   python tools/blender/street_art.py  ->  assets/street/art.webp, tile.webp
 import os
 import random
@@ -148,13 +147,11 @@ os.makedirs(OUT, exist_ok=True)
 put(neon("COFFEE", 900, 300, 210, (255, 58, 30), (74, 20, 12)), 200, 0)
 put(neon("OPEN 24H", 800, 260, 170, (40, 190, 255), (10, 40, 50)), 1120, 0)
 put(neon("NOODLES", 800, 260, 180, (255, 176, 40), (74, 50, 12)), 1120, 280)
-put(neon("POOL", 640, 300, 230, (40, 230, 150)), 200, 320)
 put(blackboard(), 0, 640)
 put(calendar(), 920, 640)
 put(clock(), 1200, 640)
 put(poster("SATURDAY NIGHT", "9", "NINE BALL", (28, 58, 60), (226, 200, 140), 6), 1520, 560)
 put(shelves(700, 760, 5, (30, 28, 26), (255, 196, 120)), 100, 1280)
-put(shelves(460, 760, 4, (24, 30, 36), (206, 230, 255)), 820, 1280)
 put(poster("EVERY MONDAY", "8", "HALF PRICE", (96, 28, 22), (236, 214, 168), 7), 1520, 1200)
 art.save(os.path.join(OUT, "art.webp"), quality=94, method=6)
 tile().save(os.path.join(OUT, "tile.webp"), quality=94, method=6)
