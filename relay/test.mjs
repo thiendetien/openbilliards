@@ -119,6 +119,73 @@ try {
   ok("or to the app", (await direct({ app: true })).to.startsWith("bidasim://in?k="));
   const odd = await (await call("/login/new", { port: "80@evil.example" })).json();
   ok("nowhere else", (await fetch(odd.url, { redirect: "manual" })).status === 200);
+
+  // ---- the halls
+  const wire = at.replace(/^http/, "ws");
+  const open = (path) => new Promise((done, no) => {
+    const ws = new WebSocket(wire + path), heard = [];
+    Object.assign(ws, { heard, tell: (m) => ws.send(JSON.stringify(m)), until: async (is) => {
+      for (let i = 0; i < 100; i++) {
+        const m = heard.find(is);
+        if (m) return m;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      return null;
+    } });
+    ws.onmessage = (e) => heard.push(JSON.parse(e.data));
+    ws.onopen = () => done(ws);
+    ws.onerror = no;
+  });
+  const sit = (more = {}) => ({ t: "open", v: 77, id: "h", name: "Chủ", game: "nine", race: 5, secs: 30, hall: "plain", table: 12, ...more });
+  const on = (n, hall = "plain") => (m) => m.t === "hall" && !m.first && m.tables.some((t) => t.n === n && t.hall === hall);
+  const seen = async (ws, is) => (await ws.until((m) => on(...is)(m)))?.tables[0];
+  const eye = await open("/hall/77");
+  const first = await eye.until((m) => m.first);
+  ok("an empty hall", first.tables.length === 0 && first.more === false && first.size.plain === 50 && first.size.club === 24);
+  const h1 = await open("/new"), h2 = await open("/new"), h3 = await open("/new"), other = await open("/new");
+  h1.tell(sit());
+  const got1 = await h1.until((m) => m.t === "table");
+  h2.tell(sit({ name: "Hai" }));
+  const got2 = await h2.until((m) => m.t === "table");
+  h3.tell(sit({ game: "ten", table: 999 }));
+  const got3 = await h3.until((m) => m.t === "table");
+  other.tell(sit({ v: 78 }));
+  ok("the table asked for, else a free one", got1.n === 12 && got2.n === 1 && got2.hall === "plain");
+  ok("only 9-ball in the plain hall", got3.hall === "club" && got3.n === 1);
+  ok("other versions are elsewhere", (await other.until((m) => m.t === "table")).n === 12 && !eye.heard.some((m) => m.tables.some((t) => t.v === 78)));
+  const card = await seen(eye, [12]);
+  ok("who waits there, and the way in", card.name === "Chủ" && /^\d{5}$/.test(card.code) && card.race === 5);
+  const guest = await open(`/join/${card.code}`);
+  eye.heard.length = 0;
+  guest.tell({ t: "hello", id: "g", name: "Khách", game: { x: 1 } });
+  const both = (await eye.until((m) => m.tables?.some((t) => t.name2 === "Khách")))?.tables[0];
+  ok("two sit there, nobody else gets in", both?.n === 12 && both.code === undefined && (await (await open(`/join/${card.code}`)).until((m) => m.t === "no"))?.why === "full");
+  eye.heard.length = 0;
+  h1.tell({ t: "score", s: [2, 1] });
+  ok("the score", (await seen(eye, [12]))?.s.join() === "2,1" && (await guest.until((m) => m.t === "score")) !== null);
+  guest.tell({ t: "score", s: [9, 9] });
+  const late = await open("/hall/77");
+  const all = (await late.until((m) => m.first)).tables;
+  ok("only as the host tells it; who comes later sees it all", all.length === 3 && all.find((t) => t.n === 12).s.join() === "2,1");
+  ok("old games still have their list", (await (await fetch(`${at}/list/77`)).json()).length === 2);
+  eye.heard.length = 0;
+  guest.close();
+  await new Promise((r) => setTimeout(r, 100));
+  ok("one cut off: the table stays", eye.heard.length === 0);
+  h1.close();
+  const gone = await seen(eye, [12]);
+  ok("both gone: it is free", gone && gone.name === undefined);
+  eye.heard.length = 0;
+  for (let i = 0; i < 60; i++) h2.tell(sit({ name: `x${i}` }));
+  await new Promise((r) => setTimeout(r, 300));
+  ok("nobody floods the hall", eye.heard.length > 0 && eye.heard.length <= 21);
+  const many = await Promise.all([...Array(45)].map(() => open("/new")));
+  for (const m of many) m.tell(sit({ table: 0 }));
+  await Promise.all(many.map((m) => m.until((x) => x.t === "table")));
+  const full = await open("/hall/77"), a1 = await full.until((m) => m.first), a2 = await full.until((m) => m.t === "hall" && !m.first);
+  ok("more tables before it is full, told in pieces if need be", a1.size.plain === 100 && new Set([...a1.tables, ...(a2?.tables ?? [])].filter((t) => t.hall === "plain").map((t) => t.n)).size === 46);
+  for (const ws of [eye, late, full, h2, h3, other, ...many]) ws.close();
+
   let last = 0;
   for (let i = 0; i < 40; i++) last = (await as(two, "sync")).status;
   ok("not too often", last === 429);

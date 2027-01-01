@@ -56,7 +56,9 @@ Sửa phần iOS (`web_sign_in.rs`) thì trên Mac phải chạy lại `./game/b
 
 ## Phòng công khai và báo cáo
 
-Phòng chỉ lên danh sách khi người tạo chọn "Mọi người", và ra khỏi danh sách khi có người vào hoặc người tạo thoát.
+Người lạ gặp nhau ở hai sảnh (`HALLS` trong `worker.mjs`: số bàn, mở thêm bao nhiêu, khi còn mấy bàn trống). Ngồi vào bàn trống là phòng
+lên sảnh, bàn trống lại khi cả hai đã đi. Phòng có mã không lên sảnh. Máy chủ chỉ nhận 9 bi ở sảnh thường, nhưng **chưa** kiểm tra ai được
+mở bàn ở Sảnh Câu lạc bộ: phải làm trước khi bán gói.
 Báo cáo của người chơi giữ 90 ngày. Muốn xem thì đặt một mật khẩu dài, chỉ làm một lần:
 
 ```bash
@@ -75,4 +77,4 @@ Tin nhắn là thứ hết trước. Người đang ngắm gửi tối đa 5 tin
 của hai máy, tức khoảng 1.000 lượt gọi mỗi giờ một bàn: ít nhất khoảng 100 giờ chơi mỗi ngày, cộng cả các bàn lại. Đây là tính trên giấy, chưa đo trên Cloudflare thật.
 Hết hạn mức thì việc nối và chuyển tin có thể báo lỗi cho tới 7 giờ sáng giờ Việt Nam.
 
-Mỗi người mở trang Đấu qua mạng hỏi danh sách phòng 6 giây một lần (`EVERY` trong `lobby.gd`), tức khoảng 600 lượt gọi mỗi giờ.
+Người đang xem sảnh giữ một đường nối, máy chủ báo khi có bàn thay đổi: mở sảnh là một lượt gọi, xem bao lâu cũng vậy.

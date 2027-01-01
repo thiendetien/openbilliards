@@ -8,13 +8,17 @@
 //   /new          open a room            → {"t":"room","code","seat":0,"key","peer":false}
 //   /join/12345   take the other seat    → the same with seat 1, or {"t":"no","why"}
 //   header X-Bida-Key: a player who was cut off comes back to their own seat
-//   /list/7       the open rooms of that version of the game → [{"code","id","name","game","race","secs"}]
+//   /hall/10      the tables of the open halls, for that version of the game, and every change from then on:
+//                 {"t":"hall","first":true,"more":true,"size":{"plain":50,"club":24},"tables":[...]}, see Lobby
+//   /list/9       the open rooms, for the game as it was before the halls
 //   /report       a player reports another (POST); /reports shows them to whoever has REPORT_KEY
 //
-// A room is private until its host says {"t":"open", ...what to put on the list}. It leaves the list
-// when somebody sits down, or the host goes. The list is one more Durable Object, the Lobby.
+// A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
+// where anybody may sit down. The host is told which, {"t":"table","hall","n"}: the one asked for, or
+// the next free one. While two play there the table stays, with both names and {"t":"score"} as the host
+// tells it. The halls are one more Durable Object, the Lobby.
 //
-// The relay itself says: room, no, peer. Everything else is the players'.
+// The relay itself says: room, no, peer, table. Everything else is the players'.
 
 // /login and /me are the accounts: account.mjs.
 import { accounts } from "./account.mjs";
@@ -26,6 +30,11 @@ const NO_ROOM = "no-room", FULL = "full";
 const LISTED_MS = 15 * 60_000;       // the host says it again every five minutes
 const REPORT_MS = 90 * 86_400_000;   // as the privacy policy has it
 const REPORTS = 1000;                // no more than this are kept
+// the halls: so many tables, and so many more as soon as fewer than `spare` are free
+const HALLS = { plain: { size: 50, more: 50, spare: 6 }, club: { size: 24, more: 12, spare: 6 } };
+const MOST_TABLES = 1000;            // in one hall
+const AT_ONCE = 60;                  // tables in one message: the game takes none over 16 KB
+const WATCHERS = 3000;
 
 const digits = () => String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
 const lobby = (env, how, body) => env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/${how}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }));
@@ -42,6 +51,10 @@ export default {
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
       return new Response("Bida relay\n");
+    }
+    if (what === "hall" && /^\d{1,4}$/.test(code ?? "")) {
+      if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
+      return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/hall/${code}`, request));
     }
     const ask = (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}`, request));
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
@@ -102,7 +115,6 @@ export class Room {
 
   async seat(room, seat) {
     await this.ctx.storage.put("room", room);
-    if (seat === 1 && room.open) await lobby(this.env, `drop/${room.code}`);
     const [client, server] = Object.values(new WebSocketPair());
     const before = this.at(seat);
     this.ctx.acceptWebSocket(server, [String(seat)]);
@@ -110,6 +122,7 @@ export class Room {
     const others = this.at(1 - seat);
     say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true });
     for (const o of others) say(o, { t: "peer", on: true });
+    await this.show(room);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -131,19 +144,43 @@ export class Room {
     const seat = Number(this.ctx.getTags(ws)[0]);
     const others = this.at(1 - seat);
     for (const o of others) o.send(message);
-    if (seat === 0 && others.length === 0 && message.includes('"open"')) await this.open(message);
+    // (looked into only when it may be meant for the hall)
+    if (seat === 0 ? /"t":"(open|score)"/.test(message) : /"t":"hello"/.test(message)) await this.listen(seat, message);
   }
 
-  /// The host wants anybody to find this room.
-  async open(message) {
+  /// What the players say that the hall shows: where the host sits, the guest's name, the score.
+  async listen(seat, message) {
     let m;
     try {
       m = JSON.parse(message);
     } catch {}
     const room = await this.ctx.storage.get("room");
-    if (m?.t !== "open" || !room || room.keys[1]) return;
-    if (!room.open) await this.ctx.storage.put("room", { ...room, open: true });
-    await lobby(this.env, `put/${room.code}`, { v: whole(m.v), id: text(m.id, 32), name: text(m.name, 16), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs) });
+    if (!m || typeof m !== "object" || !room) return;
+    if (m.t === "open" && seat === 0) {
+      room.open = true;
+      room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 16), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
+    } else if (m.t === "hello" && seat === 1 && room.card) Object.assign(room.card, { id2: text(m.id, 32), name2: text(m.name, 16) });
+    else if (m.t === "score" && seat === 0 && room.card && Array.isArray(m.s)) room.card.s = [whole(m.s[0]), whole(m.s[1])];
+    else return;
+    await this.ctx.storage.put("room", room);
+    await this.show(room);
+  }
+
+  /// Puts this table in the hall as it is now.
+  async show(room) {
+    if (!room.open || !room.card) return;
+    // everybody in the hall hears of it: not as often as somebody may like
+    const now = Date.now();
+    this.tokens = Math.min(20, (this.tokens ?? 20) + (now - (this.shown ?? now)) / 5000);
+    this.shown = now;
+    if (this.tokens < 1) return;
+    this.tokens -= 1;
+    const { n } = await (await lobby(this.env, `put/${room.code}`, { ...room.card, two: room.keys[1] !== null })).json();
+    const then = await this.ctx.storage.get("room");      // (somebody may have sat down meanwhile)
+    if (!then?.card || then.card.n === n) return;
+    then.card.n = n;
+    await this.ctx.storage.put("room", then);
+    for (const o of this.at(0)) say(o, { t: "table", hall: then.card.hall, n });
   }
 
   async webSocketClose(ws) {
@@ -160,8 +197,8 @@ export class Room {
     if (this.at(seat).some((s) => s !== ws)) return;   // already back
     const others = this.at(1 - seat);
     for (const o of others) say(o, { t: "peer", on: false });
-    const room = seat === 0 ? await this.ctx.storage.get("room") : null;
-    if (room?.open && !room.keys[1]) await lobby(this.env, `drop/${room.code}`);
+    const room = await this.ctx.storage.get("room");
+    if (room?.open && (others.length === 0 || (seat === 0 && !room.keys[1]))) await lobby(this.env, `drop/${room.code}`);
     if (others.length === 0) await this.ctx.storage.setAlarm(Date.now() + EMPTY_MS);
   }
 
@@ -170,24 +207,117 @@ export class Room {
   }
 }
 
-/// The list of open rooms, and what players report about each other.
+/// The tables of the halls with those who watch them, and what players report about each other.
+/// A table: {"hall","n","game","race","secs","id","name"}, and "code" while one may sit down,
+/// else "id2","name2","s". One that is empty again: {"hall","n"}.
 export class Lobby {
   constructor(ctx) {
+    this.ctx = ctx;
     this.kept = ctx.storage;
+    this.rooms = null;     // code → what is kept of it
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  async load() {
+    if (this.rooms) return;
+    const all = await this.kept.list({ prefix: "room:" });
+    this.rooms ??= new Map([...all].map(([key, r]) => [key.slice(5), r]));
+  }
+
+  of(v, hall) {
+    return [...this.rooms.values()].filter((r) => r.v === v && r.hall === hall);
+  }
+
+  size(v, hall) {
+    const { size, more, spare } = HALLS[hall], here = this.of(v, hall), last = Math.max(0, ...here.map((r) => r.n));
+    let n = size;
+    while (n < MOST_TABLES && (n < last || n - here.length < spare)) n += more;
+    return Math.min(n, MOST_TABLES);
+  }
+
+  /// The table asked for, or the first free one; 0: there is none.
+  free(v, hall, wanted) {
+    const taken = new Set(this.of(v, hall).map((r) => r.n)), size = this.size(v, hall);
+    if (wanted > 0 && wanted <= size && !taken.has(wanted)) return wanted;
+    for (let n = 1; n <= size; n++) if (!taken.has(n)) return n;
+    return 0;
+  }
+
+  told(code, r) {
+    const card = { hall: r.hall, n: r.n, game: r.game, race: r.race, secs: r.secs, id: r.id, name: r.name };
+    return r.two ? { ...card, id2: r.id2 ?? "", name2: r.name2 ?? "", s: r.s ?? [0, 0] } : { ...card, code };
+  }
+
+  sizes(v) {
+    return Object.fromEntries(Object.keys(HALLS).map((h) => [h, this.size(v, h)]));
+  }
+
+  news(v, tables) {
+    const what = { t: "hall", size: this.sizes(v), tables };
+    for (const ws of this.ctx.getWebSockets(`v${v}`)) if (ws.readyState === 1) say(ws, what);
+  }
+
+  async drop(code) {
+    const r = this.rooms.get(code);
+    if (!r) return;
+    this.rooms.delete(code);
+    await this.kept.delete(`room:${code}`);
+    if (r.n > 0) this.news(r.v, [{ hall: r.hall, n: r.n }]);
+  }
+
+  /// Those whose host has not been heard of for too long.
+  async sweep(now) {
+    for (const [code, r] of [...this.rooms]) if (now - r.at > LISTED_MS) await this.drop(code);
+  }
+
+  async put(code, { table, n: _, ...card }, now) {
+    await this.sweep(now);
+    const old = this.rooms.get(code);
+    const stays = old && old.hall === card.hall && old.v === card.v && old.n > 0;
+    if (old && !stays) await this.drop(code);
+    const r = { ...card, n: stays ? old.n : this.free(card.v, card.hall, table), at: now };
+    this.rooms.set(code, r);
+    await this.kept.put(`room:${code}`, r);
+    if (r.n > 0) this.news(r.v, [this.told(code, r)]);
+    return r.n;
+  }
+
+  watch(v) {
+    const [client, server] = Object.values(new WebSocketPair());
+    if (this.ctx.getWebSockets(`v${v}`).length >= WATCHERS) return new Response("full\n", { status: 503 });
+    this.ctx.acceptWebSocket(server, [`v${v}`]);
+    const all = [...this.rooms].filter(([, r]) => r.v === v && r.n > 0).map(([code, r]) => this.told(code, r));
+    for (let i = 0; i === 0 || i < all.length; i += AT_ONCE) say(server, { t: "hall", first: i === 0, more: i + AT_ONCE < all.length, size: this.sizes(v), tables: all.slice(i, i + AT_ONCE) });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // (who watches has nothing to say)
+  webSocketMessage(ws) {
+    shut(ws, 1008, "only look");
+  }
+
+  webSocketClose(ws) {
+    shut(ws, 1000, "bye");
+  }
+
+  webSocketError(ws) {
+    shut(ws, 1011, "bye");
   }
 
   async fetch(request) {
     const [how, which] = new URL(request.url).pathname.split("/").filter(Boolean);
     const now = Date.now();
-    if (how === "put") await this.kept.put(`room:${which}`, { ...(await request.json()), at: now });
-    if (how === "drop") await this.kept.delete(`room:${which}`);
+    await this.load();
+    if (how === "put") return json({ n: await this.put(which, await request.json(), now) });
+    if (how === "drop") await this.drop(which);
+    if (how === "hall") {
+      await this.sweep(now);
+      return this.watch(Number(which));
+    }
     if (how === "list") {
-      const out = [];
-      for (const [key, { v, at, ...card }] of await this.kept.list({ prefix: "room:" })) {
-        if (now - at > LISTED_MS) await this.kept.delete(key);
-        else if (v === Number(which)) out.push({ code: key.slice(5), at, ...card });
-      }
-      return json(out.sort((a, b) => b.at - a.at).slice(0, 50).map(({ at, ...card }) => card));
+      await this.sweep(now);
+      const open = [...this.rooms].filter(([, r]) => r.v === Number(which) && !r.two).sort(([, a], [, b]) => b.at - a.at).slice(0, 50);
+      return json(open.map(([code, r]) => ({ code, id: r.id, name: r.name, game: r.game, race: r.race, secs: r.secs })));
     }
     if (how === "report" || how === "reports") {
       const all = await this.kept.list({ prefix: "report:" });

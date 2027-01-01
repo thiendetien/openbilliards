@@ -153,7 +153,8 @@ class Ctx {
 }
 
 const rooms = new Map();
-const hall = new Lobby(new Ctx(() => {}));
+const below = new Ctx(() => {});
+const hall = (below.room = new Lobby(below));
 
 /// Objects of one kind, each made when somebody asks for it.
 function kind(Kind) {
