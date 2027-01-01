@@ -79,3 +79,12 @@ của hai máy, tức khoảng 1.000 lượt gọi mỗi giờ một bàn: ít n
 Hết hạn mức thì việc nối và chuyển tin có thể báo lỗi cho tới 7 giờ sáng giờ Việt Nam.
 
 Người đang xem sảnh giữ một đường nối, máy chủ báo khi có bàn thay đổi: mở sảnh là một lượt gọi, xem bao lâu cũng vậy.
+
+## Rank
+
+`rank.mjs`: tìm trận, tính điểm, đếm lượt. Trận Rank chơi trong một phòng như phòng bạn bè; điểm chỉ
+đổi khi hai máy báo cùng một tỉ số, hoặc khi một người bỏ trận. Hai máy báo lệch thì hủy trận và lưu lại,
+xem ở `/disputes` bằng `REPORT_KEY`.
+
+`FREE_A_DAY` trong `wrangler.toml` là số trận Online miễn phí mỗi ngày, đang để `0` là không giới hạn.
+Chỉ bật khi đã có gói để mua. Khách chưa đăng nhập thì máy chủ không đếm được.

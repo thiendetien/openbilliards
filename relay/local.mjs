@@ -105,7 +105,7 @@ globalThis.Request = class {   // (and drops the header Upgrade)
   }
 };
 
-const { default: worker, Room, Lobby, Account, Login, Nick } = await import("./worker.mjs");
+const { default: worker, Room, Lobby, Account, Login, Nick, Ladder } = await import("./worker.mjs");
 const { PROVIDERS } = await import("./account.mjs");
 if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player there is (BIDA_WHO: another)
   PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async (_env, _back, code) => ({ who: `trial:${process.env.BIDA_WHO ?? 1}${code === "x" ? "" : code}`, name: "Người chơi thử" }) };
@@ -144,7 +144,7 @@ class Ctx {
   }
 
   getWebSockets(tag) {
-    return [...this.sockets].filter(([, tags]) => tags.includes(tag)).map(([ws]) => ws);
+    return [...this.sockets].filter(([, tags]) => tag === undefined || tags.includes(tag)).map(([ws]) => ws);
   }
 
   getTags(ws) {
@@ -165,7 +165,8 @@ function kind(Kind) {
       if (!all.has(name)) {
         const ctx = new Ctx(() => {}, () => all.get(name)?.alarm?.());
         ctx.id = name;
-        all.set(name, new Kind(ctx, env));
+        ctx.room = new Kind(ctx, env);
+        all.set(name, ctx.room);
       }
       return all.get(name);
     },
@@ -179,6 +180,8 @@ const env = {
   ACCOUNT: kind(Account),
   LOGIN: kind(Login),
   NICK: kind(Nick),
+  LADDER: kind(Ladder),
+  FREE_A_DAY: process.env.FREE_A_DAY,
   LOBBY: { idFromName: (name) => name, get: () => hall },
   ROOM: {
     idFromName: (name) => name,

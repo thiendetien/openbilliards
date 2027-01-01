@@ -16,6 +16,7 @@
 //   POST /me/sync              what was earned, bought and played since; answers with what holds
 //   POST /me/name              {"name"}: the name others see, once for each account and for one account only
 //                              → {"name"}, or 409 {"why":"taken"}, or 409 {"why":"has","name"}
+//   POST /me/rank              how they stand in ranked play, and how many matches are left today (rank.mjs)
 //   POST /me/out, /me/delete   (deleted: the name is free again)
 //
 // Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
@@ -24,12 +25,14 @@
 // Coins are counted here: how many a day can bring and what things cost is decided by this file.
 
 import { often } from "./worker.mjs";
+import { inAccount } from "./rank.mjs";
 
 const LOGIN_MS = 10 * 60_000;
 const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
 const SESSIONS = 10;                   // devices to an account
 const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
+const OWN = ["seek", "may", "played", "begin", "release", "settle"];   // asked by the relay itself, never from outside (me())
 const SYNCS = 30;                      // for one account in a minute
 const NAME = /^[a-z0-9]{3,16}$/;       // as in game/scripts/nick.gd
 const OURS = ["admin", "administrator", "bidasim", "bida", "support", "hotro", "system", "hethong", "moderator", "mod", "quantri", "nguoichoi", "player"];
@@ -102,15 +105,16 @@ async function forget(env, keep) {
   return Boolean(got?.id_token && (await ask(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${env.FIREBASE_KEY}`, { idToken: got.id_token })));
 }
 
-/// The name that belongs to whoever sent this, "" for a guest.
+/// Who sent this: their account and the name that belongs to them, both "" for a guest.
 export async function named(request, env) {
   const token = bearer(request);
-  if (!token) return "";
+  const guest = { id: "", name: "" };
+  if (!token) return guest;
   try {
     const got = await post(account(env, token[1]), "who", { key: await hash(token[2]) });
-    return got.status === 200 ? (await got.json()).name : "";
+    return got.status === 200 ? { id: token[1], name: (await got.json()).name } : guest;
   } catch {
-    return "";
+    return guest;
   }
 }
 
@@ -199,7 +203,7 @@ async function take(request, env, id) {
 async function me(request, env, how) {
   const token = bearer(request);
   if (!token) return no(401);
-  if (!["sync", "name", "out", "delete"].includes(how)) return no(404);
+  if (!["sync", "name", "rank", "out", "delete"].includes(how)) return no(404);
   const said = await body(request, SAID);
   if (!said) return no(400);
   const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
@@ -296,7 +300,7 @@ export class Account {
   }
 
   async answer(request) {
-    const how = new URL(request.url).pathname.slice(1), { key, said, keep } = await request.json();
+    const how = new URL(request.url).pathname.slice(1), sent = await request.json(), { key, said, keep } = sent;
     const now = Date.now();
     let sessions = ((await this.kept.get("sessions")) ?? []).filter((s) => now - s.seen < SESSION_MS);
     if (how === "in") {
@@ -307,6 +311,7 @@ export class Account {
       if (keep) await this.kept.put("keep", keep);
       return answer({ key: fresh });
     }
+    if (OWN.includes(how)) return answer(await inAccount(this.kept, this.env, how, sent, now));
     const session = sessions.find((s) => s.key === key);
     if (!session) return no(401);
     if (how === "who") return answer({ name: (await this.kept.get("name")) ?? "" });
@@ -325,6 +330,7 @@ export class Account {
     if (this.times.length >= SYNCS) return no(429);
     this.times.push(now);
     if (how === "name") return this.call(said.name);
+    if (how === "rank") return answer(await inAccount(this.kept, this.env, "rank", {}, now));
     if (now - session.seen > 3_600_000) {
       session.seen = now;
       await this.kept.put("sessions", sessions);

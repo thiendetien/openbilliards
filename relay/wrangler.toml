@@ -23,6 +23,10 @@ class_name = "Login"
 name = "NICK"
 class_name = "Nick"
 
+[[durable_objects.bindings]]
+name = "LADDER"
+class_name = "Ladder"
+
 # (the free plan only has rooms with SQLite storage)
 [[migrations]]
 tag = "v1"
@@ -39,6 +43,14 @@ new_sqlite_classes = ["Account", "Login"]
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["Nick"]
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["Ladder"]
+
+# how many matches online a day are free, 0: no limit. Turned on when there are packs to buy.
+[vars]
+FREE_A_DAY = "0"
 
 # how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
 [[ratelimits]]

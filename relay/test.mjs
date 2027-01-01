@@ -3,6 +3,7 @@
 // test.mjs: accounts, tried from outside against local.mjs.   node relay/test.mjs
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { after, begun, goes, hear, judge, next } from "./rank.mjs";
 import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
@@ -64,9 +65,48 @@ p = purse();
 p.days["2027-03-01"] = { play: 200, net: 120, goal: 60 };      // from when there were three kinds
 ok("an old day that gave more gives no more, and takes nothing", count(p, { batch: id(5), days: { "2027-03-01": { play: 50 } } }, now) && p.coins === 100);
 
+// ---- ranked: the points and who has won
+{
+  const r = (points, games = 9) => ({ points, games });
+  ok("the stronger the other, the more", after(r(1500), 1900, true) > after(r(1500), 1500, true) && after(r(1500), 1500, true) === 1525 && after(r(1500), 1500, false) === 1475 && after(r(1000), 1000, false) === 980);
+  ok("always something, never below nothing", after(r(9000), 0, true) === 9001 && after(r(5), 5, false) === 0);
+  let p = 800, q = 800;
+  for (let i = 0; i < 5; i++) [p, q] = [after(r(p, i), 900, true), after(r(q, i), 700, false)];
+  ok(`the first five move far: ${p}, ${q}`, p >= 1200 && q <= 400);
+  const at = 1e12, two = () => {
+    const k = begun({ id: "x", who: ["a", "b"], names: ["a", "b"], points: [1, 2] }, at);
+    k.sat = [true, true];
+    return k;
+  };
+  const over = (k, s) => JSON.stringify(k.over) === JSON.stringify(s);
+  let k = two();
+  hear(k, 0, [3, 1], at), judge(k, at + 29_000);
+  ok("one word is not enough", k.over === null && next(k) === at + 30_000);
+  hear(k, 1, [3, 1], at);
+  ok("two are", over(k, { why: "played", won: 0 }));
+  k = two(), hear(k, 0, [3, 1], at), hear(k, 1, [1, 3], at), judge(k, at + 30_000);
+  ok("they do not agree: nobody wins", over(k, { why: "argued", won: -1 }));
+  k = two(), hear(k, 0, [3, 3], at), hear(k, 0, [9, 0], at), hear(k, 0, ["3", 0], at), hear(k, 0, null, at);
+  ok("odd scores are not heard", k.said[0].join() === "0,0" && k.argue === 0);
+  k = two(), k.away[1] = at, judge(k, at + 59_000);
+  const still = k.over === null;
+  judge(k, at + 60_000);
+  ok("a minute to come back", still && over(k, { why: "left", won: 0 }));
+  k = two(), k.away = [at, at + 20_000], judge(k, at + 60_000);
+  ok("both gone: the first has lost", over(k, { why: "left", won: 1 }));
+  k = two(), k.away = [at, at + 3000], judge(k, at + 60_000);
+  ok("both at once: nobody", over(k, { why: "cut", won: -1 }));
+  k = two(), goes(k, 0, at);
+  const walked = over(k, { why: "left", won: 1 });
+  k = two(), k.away[1] = at, goes(k, 0, at + 30_000), judge(k, at + 60_000);
+  ok("who walks out has lost, unless the other went first", walked && over(k, { why: "left", won: 0 }));
+  k = two(), k.sat[1] = false, judge(k, at + 30_000);
+  ok("one never came: nobody", over(k, { why: "absent", won: -1 }));
+}
+
 // ---- over the wire
 const port = 8791, at = process.env.BIDA_AT ?? `http://127.0.0.1:${port}`;   // (another: one that has the stand-in for Google too)
-const env = { ...process.env, BIDA_WHO: "tester" };
+const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2" };
 delete env.GOOGLE_ID;
 const relay = spawn(process.execPath, [here("local.mjs").pathname.replace(/^\/(\w:)/, "$1"), String(port)], { env, stdio: ["ignore", "ignore", "inherit"] });
 const call = (path, body, headers = {}) => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body ?? {}), headers, redirect: "manual" });
@@ -224,6 +264,78 @@ try {
   }
   room.close(), liar.close();
   ok("deleted: the name is free again", (await as(ann, "delete")).status === 200 && (await as((await signIn("cat")).got, "name", { name: "teo99" })).status === 200);
+
+  // ---- ranked, over the wire (two matches a day are free here)
+  const named = async (name) => {
+    const who = (await signIn(name)).got;
+    await as(who, "name", { name });
+    return who;
+  };
+  const why = async (path, token) => (await (await open(path, token)).until((m) => m.t === "no" || m.t === "wait"))?.why;
+  const stands = async (who) => (await as(who, "rank")).json();
+  const [dan, eve, fay] = await Promise.all(["dan01", "eve01", "fay01"].map(named));
+  ok("ranked is for who has signed in and has a name", (await why("/rank/77")) === "sign-in" && (await why("/rank/77", bob.token.replace(/.$/, (c) => (c === "0" ? "1" : "0")))) === "sign-in" && (await why("/rank/77", (await signIn("nameless")).got.token)) === "name");
+  const begin = async () => {
+    const q = [await open("/rank/77", dan.token), await open("/rank/77", eve.token)];
+    const m = await Promise.all(q.map((w) => w.until((x) => x.t === "match")));
+    for (const w of q) w.close();
+    const sits = await Promise.all(m.map((x) => new Promise((done) => {
+      const ws = new WebSocket(`${wire}/join/${x.code}`, { headers: { "X-Bida-Key": x.key } });
+      ws.heard = [], ws.onmessage = (e) => ws.heard.push(JSON.parse(e.data)), ws.onopen = () => done(ws);
+      ws.tell = (w) => ws.send(JSON.stringify(w));
+      ws.until = async (is) => {
+        for (let i = 0; i < 100 && !ws.heard.some(is); i++) await new Promise((r) => setTimeout(r, 20));
+        return ws.heard.find(is);
+      };
+    })));
+    return { m, sits };
+  };
+  const alone = await open("/rank/78", fay.token);
+  const g1 = await begin(), [d, e] = g1.sits;
+  const in1 = await d.until((m) => m.t === "room"), in2 = await e.until((m) => m.t === "room");
+  ok("two who look find each other, in one room", g1.m[0].code === g1.m[1].code && g1.m[0].key !== g1.m[1].key && in1.seat + in2.seat === 1 && in1.rank.race === 3);
+  ok("not one with another version", !alone.heard.some((m) => m.t === "match"));
+  ok("nobody else gets in", (await (await open(`/join/${g1.m[0].code}`)).until((m) => m.t === "no"))?.why === "full");
+  const again = await open("/rank/77", dan.token);
+  ok("who comes back is sent to their match", (await again.until((m) => m.t === "match"))?.key === g1.m[0].key);
+  d.tell({ t: "hello", id: "", name: "liar" });
+  ok("under their own name", (await e.until((m) => m.t === "hello"))?.name === "dan01");
+  const s = in1.seat === 0 ? [3, 1] : [1, 3];
+  d.tell({ t: "score", s });
+  await new Promise((r) => setTimeout(r, 150));
+  ok("not on one word", !d.heard.some((m) => m.t === "rank") && (await stands(dan)).games === 0);
+  e.tell({ t: "score", s });
+  const w1 = await d.until((m) => m.t === "rank"), l1 = await e.until((m) => m.t === "rank");
+  ok(`the points: ${w1?.points}, ${l1?.points}`, w1.won === true && l1.won === false && w1.points === 900 && l1.points === 700 && w1.left === 1 && l1.left === 1);
+  e.tell({ t: "score", s: [3, 0] }), d.tell({ t: "score", s: [3, 0] }), d.tell({ t: "bye" });
+  await new Promise((r) => setTimeout(r, 150));
+  const now1 = await stands(dan);
+  ok("once", now1.points === 900 && now1.games === 1 && now1.wins === 1 && (await stands(eve)).points === 700);
+  for (const ws of [d, e, again]) ws.close();
+
+  const g2 = await begin();
+  await Promise.all(g2.sits.map((ws) => ws.until((m) => m.t === "room")));
+  g2.sits[1].tell({ t: "bye" });
+  const w2 = await g2.sits[0].until((m) => m.t === "rank");
+  ok("who walks out loses, and only they lose a turn", w2?.why === "left" && w2.won && w2.left === 1 && (await stands(eve)).left === 0);
+  ok("no turn left today: neither ranked nor with friends", (await why("/rank/77", eve.token)) === "day" && (await why("/new", eve.token)) === "day");
+  for (const ws of g2.sits) ws.close();
+  const f1 = await open("/new", dan.token), f2 = await open(`/join/${(await f1.until((m) => m.t === "room")).code}`, fay.token);
+  const state = (score, rack) => ({ t: "state", n: 1, r: { rack }, rules: "{\"a\":1}", score });
+  f1.tell(state([0, 0], true)), f1.tell(state([0, 0], false));
+  await f2.until((m) => m.t === "state");
+  await new Promise((r) => setTimeout(r, 100));
+  const before = (await stands(dan)).left;
+  f2.tell(state([0, 1], false)), f1.tell(state([0, 1], true)), f2.tell(state([0, 2], false));
+  await new Promise((r) => setTimeout(r, 200));
+  ok("a match with a friend is one turn, after its first rack", before === 1 && (await stands(dan)).left === 0 && (await stands(fay)).left === 1);
+  const [gil, hoa] = await Promise.all(["gil01", "hoa01"].map(named));
+  const look = [await open("/rank/77", gil.token), await open("/rank/77", gil.token)];
+  ok("looking on two devices: the first is told", (await look[0].until((m) => m.t === "no"))?.why === "busy");
+  const third = await open("/rank/77", hoa.token), found = await third.until((m) => m.t === "match");
+  ok("the second finds", (await look[1].until((m) => m.t === "match"))?.code === found?.code && Boolean(found));
+  ok("what goes on inside is not for outside", (await Promise.all(["settle", "begin", "played", "seek"].map((how) => as(gil, how, { won: true, id: "x", theirs: 9000 })))).every((r) => r.status === 404) && (await fetch(`${at}/disputes`)).status === 200 && !(await (await fetch(`${at}/disputes`)).text()).startsWith("["));
+  for (const ws of [alone, f1, f2, third, ...look]) ws.close();
 
   let last = 0;
   for (let i = 0; i < 40; i++) last = (await as(two, "sync")).status;

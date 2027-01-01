@@ -11,6 +11,7 @@
 //   /hall/10      the tables of the open halls, for that version of the game, and every change from then on:
 //                 {"t":"hall","first":true,"more":true,"size":{"plain":50,"club":24},"tables":[...]}, see Lobby
 //   /list/9       the open rooms, for the game as it was before the halls
+//   /rank/12      look for a ranked match: rank.mjs. Its room is one of these too, with both seats already given away
 //   /report       a player reports another (POST); /reports shows them to whoever has REPORT_KEY
 //
 // A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
@@ -27,6 +28,8 @@
 // /login and /me are the accounts: account.mjs.
 import { accounts, named } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
+import { RULES, begun, goes, hear, judge, ladder, limit, next, ofAccount, once, seek, settle } from "./rank.mjs";
+export { Ladder } from "./rank.mjs";
 
 const EMPTY_MS = 120_000;     // a room both have left is kept this long
 const LONGEST = 16_384;       // characters in one message
@@ -57,22 +60,30 @@ export default {
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
+      if (what === "disputes" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ladder(env).fetch(new Request("https://ladder/disputes"));
       return new Response("Bida relay\n");
     }
     if (what === "hall" && /^\d{1,4}$/.test(code ?? "")) {
       if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
       return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/hall/${code}`, request));
     }
-    const ask = async (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}/${who}`, request));
-    let who = "";                         // (letters and digits only)
+    const ask = async (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}/${who.name || "-"}/${who.id}`, request));
+    let who = { name: "", id: "" };       // (letters and digits only)
+    if (what === "rank" && /^\d{1,4}$/.test(code ?? "")) {
+      if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
+      return seek(request, env, (await named(request, env)).id, code);
+    }
+    const spent = async () => who.id !== "" && limit(env) > 0 && !(await ofAccount(env, who.id, "may")).ok;
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
       who = await named(request, env);
+      if (!request.headers.get("X-Bida-Key") && (await spent())) return once({ t: "no", why: "day" });
       return ask(code, "join");
     }
     if (what === "new") {
       who = await named(request, env);
+      if (await spent()) return once({ t: "no", why: "day" });
       for (let i = 0; i < 8; i++) {
         const answer = await ask(digits(), "new");
         if (answer.status !== 409) return answer;   // 409: somebody plays there
@@ -106,32 +117,50 @@ export class Room {
   }
 
   async fetch(request) {
-    const [how, code, who = ""] = new URL(request.url).pathname.split("/").filter(Boolean);
+    const [how, code, as = "-", id = ""] = new URL(request.url).pathname.split("/").filter(Boolean);
+    const who = as === "-" ? "" : as;
     const room = (await this.ctx.storage.get("room")) ?? null;
     if (how === "new") {
       if (room) return new Response("taken\n", { status: 409 });
-      return this.seat({ code, keys: [secret(), null] }, 0, who);
+      return this.seat({ code, keys: [secret(), null] }, 0, who, id);
+    }
+    if (how === "rank") {                  // (only the Ladder asks this)
+      if (room) return new Response("taken\n", { status: 409 });
+      const { keys, match } = await request.json();
+      const made = { code, keys, rank: begun(match, Date.now()) };
+      await this.ctx.storage.put("room", made);
+      await this.ctx.storage.setAlarm(next(made.rank));
+      return new Response("{}");
+    }
+    if (how === "drop") {
+      if (room?.rank?.id === as) await this.ctx.storage.deleteAll();
+      return new Response("{}");
     }
     if (!room) return this.refuse(NO_ROOM);
     const key = request.headers.get("X-Bida-Key");
     if (key) {
       const seat = room.keys.indexOf(key);
-      return seat < 0 ? this.refuse(FULL) : this.seat(room, seat, who);
+      return seat < 0 ? this.refuse(FULL) : this.seat(room, seat, room.rank ? room.rank.names[seat] : who, id);
     }
     if (room.keys[1]) return this.refuse(FULL);
     room.keys[1] = secret();
-    return this.seat(room, 1, who);
+    return this.seat(room, 1, who, id);
   }
 
-  async seat(room, seat, who) {
-    await this.ctx.storage.put("room", room);
+  async seat(room, seat, who, id) {
+    if (room.rank?.over) return this.refuse(NO_ROOM);
+    if (!room.rank) await this.ctx.storage.put("room", room);
     const [client, server] = Object.values(new WebSocketPair());
     const before = this.at(seat);
-    this.ctx.acceptWebSocket(server, [String(seat), `who:${who}`, `four:${four(room.keys[seat])}`]);
+    this.ctx.acceptWebSocket(server, [String(seat), `who:${who}`, `four:${four(room.keys[seat])}`, `id:${id}`, ...(room.rank ? ["rank"] : [])]);
     for (const old of before) shut(old, 4001, "came back");
     const others = this.at(1 - seat);
-    say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true });
+    say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true, ...(room.rank ? { rank: RULES } : {}) });
     for (const o of others) say(o, { t: "peer", on: true });
+    await this.match((k) => {
+      k.sat[seat] = true;
+      k.away[seat] = 0;
+    });
     await this.show(room);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -154,7 +183,7 @@ export class Room {
     const seat = Number(this.ctx.getTags(ws)[0]);
     // (looked into only when there may be a name in it, however that is written, or it is meant for the hall)
     let m = null;
-    if (/name|\\|"t":"score"/.test(message)) {
+    if (/name|\\|"t":"score"|"t":"state"/.test(message) || (this.ctx.getTags(ws).includes("rank") && /"t":"(bye|dispute|shot)"/.test(message))) {
       try {
         m = JSON.parse(message);
       } catch {}
@@ -163,7 +192,8 @@ export class Room {
       message = JSON.stringify(m);
     }
     for (const o of this.at(1 - seat)) o.send(message);
-    if (m) await this.listen(seat, m);
+    if (m && this.ctx.getTags(ws).includes("rank")) await this.referee(seat, m);
+    else if (m) await this.listen(seat, m);
   }
 
   /// The player's own name, or what a guest calls themselves with four digits behind it.
@@ -177,6 +207,7 @@ export class Room {
   async listen(seat, m) {
     const room = await this.ctx.storage.get("room");
     if (!room) return;
+    if (m.t === "state") return this.played(m, room);
     if (m.t === "open" && seat === 0) {
       room.open = true;
       room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 24), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
@@ -185,6 +216,51 @@ export class Room {
     else return;
     await this.ctx.storage.put("room", room);
     await this.show(room);
+  }
+
+  /// A match with a friend is one of the day's as soon as a rack of it is done.
+  async played(m, room) {
+    if (!Array.isArray(m.score)) return;
+    const begins = m.score.every((x) => x === 0);
+    if (begins === !room.counted) return;
+    room.counted = !begins;
+    await this.ctx.storage.put("room", room);
+    if (begins) return;
+    const ids = [0, 1].flatMap((s) => this.at(s).slice(0, 1).map((ws) => this.ctx.getTags(ws).find((t) => t.startsWith("id:"))?.slice(3))).filter(Boolean);
+    await Promise.all([...new Set(ids)].map((id) => ofAccount(this.env, id, "played")));
+  }
+
+  // ---- a ranked match: what it is worth is decided by what both say (rank.mjs)
+  async referee(seat, m) {
+    if (m.t === "shot" || m.t === "state") return this.ctx.storage.put(`last:${m.t}`, { seat, m });   // (to look at when they do not agree)
+    if (m.t === "score") return this.match((k, now) => hear(k, seat, m.s, now));
+    if (m.t === "bye") return this.match((k, now) => goes(k, seat, now));
+    if (m.t === "dispute") return this.match((k) => (k.over ??= { why: "argued", won: -1 }));
+  }
+
+  /// Changes the match, one change at a time, and sees to what follows from it.
+  match(change) {
+    this.line = (this.line ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const room = await this.ctx.storage.get("room");
+      if (!room?.rank) return;
+      const k = room.rank, now = Date.now();
+      if (!k.over) {
+        change(k, now);
+        judge(k, now);
+        await this.ctx.storage.put("room", room);
+      }
+      if (!k.over) return this.ctx.storage.setAlarm(next(k));
+      if (k.paid) return;
+      await this.ctx.storage.setAlarm(now + 10_000);      // (should an account not answer)
+      const says = await settle(this.env, k);
+      if (k.over.why === "argued") await ladder(this.env).fetch(new Request("https://ladder/dispute", { method: "POST", body: JSON.stringify({ id: {
+        at: now, names: k.names, said: k.said, shot: await this.ctx.storage.get("last:shot"), state: await this.ctx.storage.get("last:state") } }) }));
+      k.paid = true;
+      await this.ctx.storage.put("room", room);
+      await this.ctx.storage.setAlarm(now + EMPTY_MS);
+      for (const s of [0, 1]) for (const ws of this.at(s)) say(ws, says[s]);
+    });
+    return this.line;
   }
 
   /// Puts this table in the hall as it is now.
@@ -219,11 +295,14 @@ export class Room {
     const others = this.at(1 - seat);
     for (const o of others) say(o, { t: "peer", on: false });
     const room = await this.ctx.storage.get("room");
+    if (room?.rank && !room.rank.paid) return this.match((k, now) => (k.away[seat] ||= now));
     if (room?.open && (others.length === 0 || (seat === 0 && !room.keys[1]))) await lobby(this.env, `drop/${room.code}`);
     if (others.length === 0) await this.ctx.storage.setAlarm(Date.now() + EMPTY_MS);
   }
 
   async alarm() {
+    const room = await this.ctx.storage.get("room");
+    if (room?.rank && !room.rank.paid) return this.match(() => {});
     if (this.at(0).length + this.at(1).length === 0) await this.ctx.storage.deleteAll();
   }
 }
