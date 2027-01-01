@@ -182,6 +182,7 @@ const env = {
   NICK: kind(Nick),
   LADDER: kind(Ladder),
   FREE_A_DAY: process.env.FREE_A_DAY,
+  GUESTS: process.env.GUESTS,
   LOBBY: { idFromName: (name) => name, get: () => hall },
   ROOM: {
     idFromName: (name) => name,

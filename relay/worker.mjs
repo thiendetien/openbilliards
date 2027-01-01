@@ -28,7 +28,7 @@
 // /login and /me are the accounts: account.mjs.
 import { accounts, named } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
-import { RULES, begun, goes, hear, judge, ladder, limit, next, ofAccount, once, seek, settle } from "./rank.mjs";
+import { begun, comes, goes, hear, judge, ladder, limit, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
 export { Ladder } from "./rank.mjs";
 
 const EMPTY_MS = 120_000;     // a room both have left is kept this long
@@ -42,6 +42,9 @@ const HALLS = { plain: { size: 50, more: 50, spare: 6 }, club: { size: 24, more:
 const MOST_TABLES = 1000;            // in one hall
 const AT_ONCE = 60;                  // tables in one message: the game takes none over 16 KB
 const WATCHERS = 3000;
+// what only the relay says to a player
+const RELAYS = ["room", "peer", "no", "table", "wait", "match", "rank"];
+const OURS = new RegExp(`"t"\\s*:\\s*"(${RELAYS.join("|")})"`);
 
 const digits = () => String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
 const lobby = (env, how, body) => env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/${how}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }));
@@ -73,6 +76,7 @@ export default {
       if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
       return seek(request, env, (await named(request, env)).id, code);
     }
+    if (env.GUESTS === "0" && !who.id && (what === "new" || what === "join") && !(who = await named(request, env)).id) return once({ t: "no", why: "sign-in" });
     const spent = async () => who.id !== "" && limit(env) > 0 && !(await ofAccount(env, who.id, "may")).ok;
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
@@ -155,12 +159,9 @@ export class Room {
     this.ctx.acceptWebSocket(server, [String(seat), `who:${who}`, `four:${four(room.keys[seat])}`, `id:${id}`, ...(room.rank ? ["rank"] : [])]);
     for (const old of before) shut(old, 4001, "came back");
     const others = this.at(1 - seat);
-    say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true, ...(room.rank ? { rank: RULES } : {}) });
+    say(server, { t: "room", code: room.code, seat, key: room.keys[seat], peer: others.length > 0, open: room.open === true, ...(room.rank ? { rank: told(room.rank) } : {}) });
     for (const o of others) say(o, { t: "peer", on: true });
-    await this.match((k) => {
-      k.sat[seat] = true;
-      k.away[seat] = 0;
-    });
+    await this.match((k, now) => comes(k, seat, now));
     await this.show(room);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -183,11 +184,12 @@ export class Room {
     const seat = Number(this.ctx.getTags(ws)[0]);
     // (looked into only when there may be a name in it, however that is written, or it is meant for the hall)
     let m = null;
-    if (/name|\\|"t":"score"|"t":"state"/.test(message) || (this.ctx.getTags(ws).includes("rank") && /"t":"(bye|dispute|shot)"/.test(message))) {
+    if (/name|\\|"t":"score"|"t":"state"/.test(message) || OURS.test(message) || (this.ctx.getTags(ws).includes("rank") && /"t":"(bye|dispute|shot)"/.test(message))) {
       try {
         m = JSON.parse(message);
       } catch {}
       if (!m || typeof m !== "object") return;
+      if (RELAYS.includes(m.t)) return;              // (nobody speaks for the relay)
       if ("name" in m) m.name = this.name(ws, m);
       message = JSON.stringify(m);
     }

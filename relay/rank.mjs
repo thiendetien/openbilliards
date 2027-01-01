@@ -74,7 +74,7 @@ export async function inAccount(kept, env, how, said, now) {
       if (r.match) return { match: { code: r.match.code, key: r.match.key } };
       if (!name) return { why: "name" };
       if (lock > now) return { why: "locked", until: lock };
-      return left === 0 ? { why: "day" } : { name, points: r.points };
+      return left === 0 ? { why: "day" } : { name, points: r.points, games: r.games };
     }
     case "may":                            // a match with a friend
       return { ok: left !== 0 };
@@ -125,6 +125,9 @@ function count(r, now) {
 const AWAY_MS = 60_000, COME_MS = 30_000, ARGUE_MS = 30_000, TOGETHER_MS = 5000;
 const RESULT = ([a, b]) => (a === RULES.race && b < RULES.race ? 0 : b === RULES.race && a < RULES.race ? 1 : -1);
 
+/// What the players are told of it: the rules, and the points of both, -1 while somebody is being placed.
+export const told = (k) => ({ ...RULES, points: k.points.map((p, i) => (k.games[i] < PLACING ? -1 : p)) });
+
 /// What a room keeps of a ranked match.
 export const begun = (m, now) => ({ ...m, said: [[0, 0], [0, 0]], sat: [false, false], away: [0, 0], at: now, argue: 0, over: null, paid: false });
 
@@ -138,9 +141,19 @@ export function hear(k, seat, s, now) {
   else if (!same && !k.argue && k.said.some((x) => RESULT(x) >= 0)) k.argue = now + ARGUE_MS;   // (the other may be a moment behind)
 }
 
-/// Whoever goes while the other is there has lost; if the other was gone first, that is looked at in its time.
+/// Since when a player is away from a match that is not over for them; 0: they are here, or have said how it ended.
+const gone = (k, seat) => (RESULT(k.said[seat]) < 0 ? k.away[seat] : 0);
+
+export function comes(k, seat, now) {
+  k.sat[seat] = true;
+  k.away[seat] = 0;
+  if (k.argue) k.argue = now + ARGUE_MS;        // (time to say what they missed)
+}
+
+/// Whoever goes while the other is there has lost, unless they have said how it ended; if the other was gone
+/// first, that is looked at in its time.
 export function goes(k, seat, now) {
-  if (k.over) return;
+  if (k.over || RESULT(k.said[seat]) >= 0) return;
   if (k.sat[1 - seat] && !k.away[1 - seat]) k.over = { why: "left", won: 1 - seat };
   else k.away[seat] ||= now;
 }
@@ -152,18 +165,19 @@ export function judge(k, now) {
     if (now >= k.at + COME_MS) k.over = { why: "absent", won: k.sat[0] ? 0 : k.sat[1] ? 1 : -1 };   // (who came has won)
     return;
   }
-  const [a, b] = k.away, first = a && b ? Math.min(a, b) : a || b;
+  const a = gone(k, 0), b = gone(k, 1), first = a && b ? Math.min(a, b) : a || b;
   if (first && now >= first + AWAY_MS) {
     // both at once: that was the network or this server
     k.over = a && b && Math.abs(a - b) <= TOGETHER_MS ? { why: "cut", won: -1 } : { why: "left", won: first === a ? 1 : 0 };
-  } else if (k.argue && now >= k.argue) k.over = { why: "argued", won: -1 };
+  } else if (k.argue && now >= k.argue && !first) k.over = { why: "argued", won: -1 };
   else if (now >= k.at + LONGEST_MS) k.over = { why: "long", won: -1 };
 }
 
 /// When to look again.
 export function next(k) {
   if (!k.sat[0] || !k.sat[1]) return k.at + COME_MS;
-  return Math.min(k.at + LONGEST_MS, ...k.away.filter(Boolean).map((t) => t + AWAY_MS), ...(k.argue ? [k.argue] : []));
+  const away = [gone(k, 0), gone(k, 1)].filter(Boolean);
+  return Math.min(k.at + LONGEST_MS, ...away.map((t) => t + AWAY_MS), ...(k.argue && !away.length ? [k.argue] : []));
 }
 
 /// Tells both accounts, and gives back what to tell the players.
@@ -182,7 +196,7 @@ export function settle(env, k) {
 export async function seek(request, env, who, version) {
   const got = who ? await ofAccount(env, who, "seek") : { why: "sign-in" };
   if (!got.name) return once(got.match ? { t: "match", ...got.match } : { t: "no", ...got });
-  return ladder(env).fetch(new Request(`https://ladder/seek/${version}/${who}/${got.name}/${got.points}`, request));
+  return ladder(env).fetch(new Request(`https://ladder/seek/${version}/${who}/${got.name}/${got.points}/${got.games}`, request));
 }
 
 /// A socket that says one thing. (A refused handshake would not tell the game why.)
@@ -208,7 +222,7 @@ export class Ladder {
   }
 
   async fetch(request) {
-    const [how, version, who, name, points] = new URL(request.url).pathname.split("/").filter(Boolean);
+    const [how, version, who, name, points, games] = new URL(request.url).pathname.split("/").filter(Boolean);
     if (how === "dispute") {
       const all = (await this.ctx.storage.get("disputes")) ?? [];
       await this.ctx.storage.put("disputes", [...all, (await request.json()).id].slice(-KEPT));
@@ -219,7 +233,7 @@ export class Ladder {
     if (this.ctx.getWebSockets().length - before.length >= SEEKERS) return once({ t: "no", why: "busy" });
     for (const old of before) this.out(old, { t: "no", why: "busy" });
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, [`who:${who}`, `v:${version}`, `name:${name}`, `points:${points}`, `since:${Date.now()}`]);
+    this.ctx.acceptWebSocket(server, [`who:${who}`, `v:${version}`, `name:${name}`, `points:${points}`, `games:${games}`, `since:${Date.now()}`]);
     say(server, { t: "wait", n: this.seekers(version).length });
     await this.look();
     return new Response(null, { status: 101, webSocket: client });
@@ -228,7 +242,7 @@ export class Ladder {
   seekers(version) {
     return this.ctx.getWebSockets(`v:${version}`).filter((s) => s.readyState === 1 && !this.told.has(s)).map((ws) => {
       const of = Object.fromEntries(this.ctx.getTags(ws).map((t) => [t.slice(0, t.indexOf(":")), t.slice(t.indexOf(":") + 1)]));
-      return { ws, who: of.who, v: of.v, name: of.name, points: Number(of.points), since: Number(of.since) };
+      return { ws, who: of.who, v: of.v, name: of.name, points: Number(of.points), games: Number(of.games), since: Number(of.since) };
     }).sort((a, b) => a.since - b.since);
   }
 
@@ -276,7 +290,7 @@ export class Ladder {
       for (let i = 0; i < 8 && !code; i++) {
         const c = String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
         const got = await this.env.ROOM.get(this.env.ROOM.idFromName(c)).fetch(new Request(`https://room/rank/${c}`, { method: "POST",
-          body: JSON.stringify({ keys, match: { id, who: two.map((x) => x.who), names: two.map((x) => x.name), points: two.map((x) => x.points) } }) }));
+          body: JSON.stringify({ keys, match: { id, who: two.map((x) => x.who), names: two.map((x) => x.name), points: two.map((x) => x.points), games: two.map((x) => x.games) } }) }));
         if (got.status === 200) code = c;
       }
       if (!code) return;

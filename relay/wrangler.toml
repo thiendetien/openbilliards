@@ -51,6 +51,8 @@ new_sqlite_classes = ["Ladder"]
 # how many matches online a day are free, 0: no limit. Turned on when there are packs to buy.
 [vars]
 FREE_A_DAY = "0"
+# "0": nobody plays online without having signed in
+GUESTS = "0"
 
 # how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
 [[ratelimits]]

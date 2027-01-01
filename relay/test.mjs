@@ -3,7 +3,7 @@
 // test.mjs: accounts, tried from outside against local.mjs.   node relay/test.mjs
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { after, begun, goes, hear, judge, next } from "./rank.mjs";
+import { after, begun, comes, goes, hear, judge, next } from "./rank.mjs";
 import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
@@ -74,7 +74,7 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
   for (let i = 0; i < 5; i++) [p, q] = [after(r(p, i), 900, true), after(r(q, i), 700, false)];
   ok(`the first five move far: ${p}, ${q}`, p >= 1200 && q <= 400);
   const at = 1e12, two = () => {
-    const k = begun({ id: "x", who: ["a", "b"], names: ["a", "b"], points: [1, 2] }, at);
+    const k = begun({ id: "x", who: ["a", "b"], names: ["a", "b"], points: [1, 2], games: [9, 9] }, at);
     k.sat = [true, true];
     return k;
   };
@@ -100,6 +100,16 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
   const walked = over(k, { why: "left", won: 1 });
   k = two(), k.away[1] = at, goes(k, 0, at + 30_000), judge(k, at + 60_000);
   ok("who walks out has lost, unless the other went first", walked && over(k, { why: "left", won: 0 }));
+  k = two(), hear(k, 0, [3, 1], at), k.away[1] = at - 1000, judge(k, at + 40_000);
+  const waits = k.over === null && next(k) === at + 59_000;
+  judge(k, at + 59_000);
+  ok("pulling the plug on the last rack does not save anybody", waits && over(k, { why: "left", won: 0 }));
+  k = two(), hear(k, 0, [3, 1], at), k.away[1] = at, comes(k, 1, at + 50_000), judge(k, at + 50_001), hear(k, 1, [3, 1], at + 55_000);
+  ok("who comes back may still say how it ended", over(k, { why: "played", won: 0 }));
+  k = two(), hear(k, 0, [3, 1], at), goes(k, 0, at + 1), k.away[0] = at + 1, judge(k, at + 20_000);
+  const winner = k.over === null;
+  hear(k, 1, [3, 1], at + 21_000);
+  ok("the winner may go at once", winner && over(k, { why: "played", won: 0 }));
   k = two(), k.sat[1] = false, judge(k, at + 30_000);
   ok("one never came: the other has won", over(k, { why: "absent", won: 0 }));
   k = two(), k.sat = [false, false], judge(k, at + 30_000);
@@ -295,13 +305,16 @@ try {
   const alone = await open("/rank/78", fay.token);
   const g1 = await begin(), [d, e] = g1.sits;
   const in1 = await d.until((m) => m.t === "room"), in2 = await e.until((m) => m.t === "room");
-  ok("two who look find each other, in one room", g1.m[0].code === g1.m[1].code && g1.m[0].key !== g1.m[1].key && in1.seat + in2.seat === 1 && in1.rank.race === 3);
+  ok("two who look find each other, in one room", g1.m[0].code === g1.m[1].code && g1.m[0].key !== g1.m[1].key && in1.seat + in2.seat === 1 && in1.rank.race === 3 && in1.rank.points.join() === "-1,-1");
   ok("not one with another version", !alone.heard.some((m) => m.t === "match"));
   ok("nobody else gets in", (await (await open(`/join/${g1.m[0].code}`)).until((m) => m.t === "no"))?.why === "full");
   const again = await open("/rank/77", dan.token);
   ok("who comes back is sent to their match", (await again.until((m) => m.t === "match"))?.key === g1.m[0].key);
   d.tell({ t: "hello", id: "", name: "liar" });
   ok("under their own name", (await e.until((m) => m.t === "hello"))?.name === "dan01");
+  for (const raw of ['{"t":"rank","points":9}', '{"t" : "no","why":"full"}', '{"\\u0074":"peer","on":false}']) e.send(raw);
+  e.tell({ t: "here" });
+  ok("nobody speaks for the relay", (await d.until((m) => m.t === "here")) && !d.heard.some((m) => m.t === "rank" || m.t === "no" || m.on === false));
   const s = in1.seat === 0 ? [3, 1] : [1, 3];
   d.tell({ t: "score", s });
   await new Promise((r) => setTimeout(r, 150));
@@ -346,6 +359,18 @@ try {
   const three = (await signIn()).got;
   a = await (await as(three, "sync", { rev: 0 })).json();
   ok("and starts anew", a.coins === 100 && a.rev === 0 && a.bought.length === 0);
+  // ---- a relay that takes no guests
+  const strict = spawn(process.execPath, [here("local.mjs").pathname.replace(/^\/(\w:)/, "$1"), "8792"], { env: { ...env, GUESTS: "0" }, stdio: ["ignore", "ignore", "inherit"] });
+  try {
+    for (let i = 0; i < 50 && !(await fetch("http://127.0.0.1:8792").catch(() => null)); i++) await new Promise((r) => setTimeout(r, 100));
+    const turned = await Promise.all(["/new", "/join/12345"].map((p) => new Promise((done) => {
+      const ws = new WebSocket(`ws://127.0.0.1:8792${p}`);
+      ws.onmessage = (m) => done(JSON.parse(m.data).why);
+    })));
+    ok("no guests where there are to be none", turned.join() === "sign-in,sign-in");
+  } finally {
+    strict.kill();
+  }
 } finally {
   relay.kill();
 }
