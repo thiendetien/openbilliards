@@ -15,6 +15,9 @@
 # other has all that went before ("got"). It does not notice a program that aims for its player,
 # nor a host who sets up a rack to their liking.
 #
+# A ranked match (relay/rank.mjs) is between strangers too. The relay finds the other one, sets the rules, hears the
+# score from both sides and says at the end what the match was worth ({"t":"rank"}); who leaves has lost.
+#
 #   open   (to the relay) put my room in a hall, at this table; it answers `table`: which it is
 #   score  (to the relay) how the two stand, for those who look on from the hall
 #   hello  who I am, what I play with; the host also says which game it is
@@ -28,6 +31,7 @@
 #   ready  on to the next rack
 #   here   nothing to say, but still here
 #   bye    I am leaving
+#   dispute (to the relay) ranked: the two do not come to the same result
 class_name Online
 extends Node
 
@@ -53,13 +57,18 @@ const CHOOSE := 15.0           # who shoots after a push-out; then the one who p
 const NEXT := 20.0             # until the next rack begins by itself [s]
 const ASLEEP := 30.0           # a stroke at most, for a player whose clock ran out the last time [s]
 
-enum Phase { OFF, ROOM, PLAY }
+enum Phase { OFF, ROOM, PLAY, SEEK }
 
 var main: Node3D
 var phase := Phase.OFF
 var friend := ""
 var open := false              # this room is, or was, for everybody
 var stranger := ""             # there: who the other one is (Lobby.me)
+var ranked := false            # this match counts
+var points := [-1, -1]         # ... and how the two stand, by seat; -1: no tier yet
+var _rules := {}               # ... and what it is played by
+var _found := false            # a new one: I have waited for it. Else I come back to one under way
+var _late := false             # ... and have to take the others word for where it stands
 var friend_cue := CueParts.PLAIN
 var friend_racks := 0          # won with it, by their own word
 var _with := ""                # the cue I have said I play with
@@ -120,6 +129,7 @@ static func relay() -> String:
 # ---- the room -------------------------------------------------------------------
 ## `hall`: for everybody, at table `n` there if it is free.
 func host(hall := "", n := 0) -> void:
+	ranked = false
 	open = hall != ""
 	_hall = hall
 	_table = n
@@ -128,19 +138,35 @@ func host(hall := "", n := 0) -> void:
 
 
 func join(code: String) -> void:
+	ranked = false
 	open = false               # (the relay says)
 	_enter("/join/" + code)
 
 
-func _enter(path: String) -> void:
+## Looks for somebody to play a ranked match with.
+func seek() -> void:
+	ranked = true
+	_found = false
+	_key = ""
+	_hall = ""
+	phase = Phase.SEEK
+	link.dial("%s/rank/%d" % [relay(), VERSION], "", main.menu.account.badge())
+	main.menu.seeking(0)
+
+
+func _enter(path: String, key := "") -> void:
 	phase = Phase.ROOM
 	_path = path
 	_seat = 0
-	_key = ""
+	_late = false
+	_key = key
 	_here = false
 	_apart = 0.0
-	link.dial(relay() + path, "", main.menu.account.badge())
-	main.menu.dialling()
+	link.dial(relay() + path, key, main.menu.account.badge())
+	if ranked:
+		main.menu.found()
+	else:
+		main.menu.dialling()
 
 
 ## Out of the room, whatever is going on. Safe at any time.
@@ -161,7 +187,9 @@ func _end() -> void:
 func _stop(why: String) -> void:
 	var was := phase
 	_end()
-	if was == Phase.ROOM:
+	if ranked:
+		main.ranked_off(why)
+	elif was == Phase.ROOM:
 		main.menu.friends(why)
 	elif was == Phase.PLAY:
 		main.online_over(why)
@@ -190,19 +218,22 @@ func _advertise() -> void:
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_with = CueParts.chosen()
-	_say({"t": "hello", "again": again, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
+	_say({"t": "hello", "again": again, "n": _n if phase == Phase.PLAY else 0, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
 		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
 
 
 func _meet(m: Dictionary) -> void:
 	if _num(m, "v") != VERSION or str(m.get("kernel")) != main.sim.kernel_version():
+		if ranked:
+			_say({"t": "dispute"})
+			return
 		_stop(Lang.t("Hai máy khác phiên bản game, cập nhật cả hai rồi thử lại"))
 		return
 	friend = _name(m.get("name"))
 	stranger = str(m.get("id")).left(32) if open else ""
 	if open:
 		friend = Lobby.shown(friend)
-		if Lobby.blocked(stranger):
+		if Lobby.blocked(stranger) and not ranked:
 			_say({"t": "bye"})
 			if _seat == 0:
 				host(_hall, _table)     # another room, without them
@@ -214,7 +245,8 @@ func _meet(m: Dictionary) -> void:
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
-	var rules: Dictionary = m if _seat == 1 else {"game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
+	_late = ranked and not _found and _num(m, "n") > 0.0
+	var rules: Dictionary = {"game": {"game": "nine", "race": _rules.get("race")}}.merged(_rules) if ranked else m if _seat == 1 else {"game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
 	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
 	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true}
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
@@ -231,7 +263,7 @@ func _meet(m: Dictionary) -> void:
 	_owe = false
 	phase = Phase.PLAY
 	main.start_online([mine, friend] if _seat == 0 else [friend, mine], game, 1 - _seat)
-	if _seat == 0:
+	if _seat == 0 and not _late:
 		main.flow.breaker = randi() % 2
 		_deal()
 
@@ -239,18 +271,35 @@ func _meet(m: Dictionary) -> void:
 # ---- what comes in -----------------------------------------------------------------
 func _heard(m: Dictionary) -> void:
 	var t := str(m.get("t", ""))
-	if not t in ["room", "peer", "no", "table"]:   # the friend's own words
+	if not t in ["room", "peer", "no", "table", "wait", "match", "rank"]:   # the friend's own words
 		_quiet = 0.0
 		_here = true
 	match t:
+		"wait":
+			if phase == Phase.SEEK:
+				_found = true
+				main.menu.seeking(int(_num(m, "n")))
+		"match":
+			if phase == Phase.SEEK:
+				open = true
+				_code = str(m.get("code")).left(8)
+				_enter("/join/" + _code, str(m.get("key")).left(64))
+		"rank":
+			if ranked and phase in [Phase.ROOM, Phase.PLAY]:
+				_worth(m)
 		"room":
 			_seat = 1 if _num(m, "seat") == 1.0 else 0
 			_code = str(m.get("code")).left(8)
 			_key = str(m.get("key")).left(64)
-			if _seat == 1:
+			if ranked:
+				_rules = m["rank"] if m.get("rank") is Dictionary else {}
+				var p: Variant = _rules.get("points")
+				points = [int(p[0]), int(p[1])] if p is Array and p.size() == 2 else [-1, -1]
+				_told = []
+			elif _seat == 1:
 				open = m.get("open") == true
 			_joined(m.get("peer") == true)
-			if phase == Phase.ROOM and not _here:
+			if phase == Phase.ROOM and not _here and not ranked:
 				main.menu.room(_code, _seat == 1, _hall if open else "")
 				if open and _seat == 0:
 					_advertise()
@@ -263,15 +312,19 @@ func _heard(m: Dictionary) -> void:
 				elif phase == Phase.ROOM and not _here:
 					main.menu.room(_code, false, _hall, _table)
 		"peer":
-			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true:   # came and went: nobody else can sit there now
+			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true and not ranked:   # came and went: nobody else can sit there now
 				host(_hall, _table)
 				return
 			_joined(m.get("on") == true)
 		"no":
+			if ranked:
+				_stop(_refused(m) if phase == Phase.SEEK else Lang.t("Trận đó đã kết thúc rồi"))
+				return
 			if _key != "":   # I was in it
 				_stop(Lang.t("Phòng đã đóng vì không còn ai trong đó"))
 				return
-			_stop({"no-room": Lang.t("Không có phòng này, xem lại mã"), "full": Lang.t("Phòng này đủ hai người rồi")}.get(str(m.get("why")), Lang.t("Không vào được phòng")))
+			_stop({"sign-in": Lang.t("Cần đăng nhập lại để chơi online"), "day": Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé"),
+				"no-room": Lang.t("Không có phòng này, xem lại mã"), "full": Lang.t("Phòng này đủ hai người rồi")}.get(str(m.get("why")), Lang.t("Không vào được phòng")))
 		"hello":
 			if phase == Phase.ROOM:
 				_meet(m)
@@ -279,7 +332,7 @@ func _heard(m: Dictionary) -> void:
 				_hello(true)
 				_owe = true
 		"bye":
-			if phase == Phase.PLAY:   # (else the room stays open for the next one)
+			if phase == Phase.PLAY and not ranked:   # (else the room stays open for the next one)
 				_stop(_walked_out(Lang.t("%s đã rời phòng")))
 		"with":
 			friend_cue = _cue(m.get("cue"))
@@ -326,16 +379,50 @@ func _joined(here: bool) -> void:
 			_say(_struck.merged({"again": true}))
 
 
+## Why there is no ranked match for me now.
+func _refused(m: Dictionary) -> String:
+	match str(m.get("why")):
+		"sign-in": return Lang.t("Cần đăng nhập lại để chơi online")
+		"name": return Lang.t("Cần chọn tên trước đã")
+		"day": return Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé")
+		"locked":
+			var wait := maxf(_num(m, "until") / 1000.0 - Time.get_unix_time_from_system(), 60.0)
+			return Lang.t("Bạn bỏ trận nhiều quá, chờ %d phút nữa nhé") % ceili(wait / 60.0)
+		"busy": return Lang.t("Tài khoản này đang tìm trận ở máy khác")
+	return Lang.t("Không vào được phòng")
+
+
+## The relay has spoken: what the match was worth, and why it ended.
+func _worth(m: Dictionary) -> void:
+	var r := Rank.clean(m)
+	var old := main.menu.account.ranked() as Dictionary
+	var won: Variant = m.get("won")
+	if m.has("points"):
+		r["games"] = maxi(old.get("games", 0), 0) + int(won is bool)
+		r["wins"] = maxi(old.get("wins", 0), 0) + int(won is bool and won)
+		r["limit"] = old.get("limit", 0)
+		main.menu.account.heard_rank(r)
+	var left: bool = won is bool and won and str(m.get("why")) == "left" and phase == Phase.PLAY and _n > 0
+	if left:
+		main.earnings.walk_over()
+	_end()
+	main.ranked_over({"why": str(m.get("why")), "won": won if won is bool else null, "before": int(_num(m, "before")), "rank": r if m.has("points") else old}, left)
+
+
 # ---- the match -----------------------------------------------------------------
 func _process(delta: float) -> void:
 	for m in link.poll(delta):
 		_heard(m)
 	if phase == Phase.OFF:
 		return
+	if phase == Phase.SEEK:
+		if link.state == NetLink.DOWN:
+			_stop(Lang.t("Không nối được máy chủ, kiểm tra mạng rồi thử lại"))
+		return
 	_hold_the_line(minf(delta, 1.0))
 	_listed += delta
-	if open and _seat == 0 and link.state == NetLink.UP:
-		if _listed > LIST_EVERY:
+	if open and (_seat == 0 or ranked) and link.state == NetLink.UP:
+		if _listed > LIST_EVERY and not ranked:
 			_advertise()
 		elif phase == Phase.PLAY and main.flow.score != _told:
 			_told = main.flow.score.duplicate()
@@ -353,15 +440,20 @@ func _process(delta: float) -> void:
 			var m: Dictionary = _queue.pop_front()
 			var n := int(_num(m, "n"))
 			if m["t"] == "state" and n > _n:
-				if open and not _honest(m):
+				if open and not _late and not _honest(m):
+					if _disputed():
+						return
 					_stop(Lang.t("Hai máy tính ra kết quả khác nhau nên trận đấu dừng lại"))
 					return
 				_take(m)
+				_late = false
 			elif m["t"] == "shot" and n == _n and state == main.State.AI:
 				if not m.has("table"):
 					m["table"] = _last.get("table")
 				if open:
 					if not _fair_start(str(m["table"])):
+						if _disputed():
+							return
 						_stop(Lang.t("Hai máy tính ra kết quả khác nhau nên trận đấu dừng lại"))
 						return
 					_checked = _n
@@ -379,6 +471,14 @@ func _process(delta: float) -> void:
 			_show_aim(delta)
 		elif main.state == main.State.AI:
 			_follow_aim(delta)
+
+
+## Ranked: the relay decides what becomes of it, and says so.
+func _disputed() -> bool:
+	if ranked:
+		_say({"t": "dispute"})
+		_queue.clear()
+	return ranked
 
 
 func _hold_the_line(delta: float) -> void:
@@ -402,7 +502,7 @@ func _hold_the_line(delta: float) -> void:
 			_redial = REDIAL
 			_here = false
 			link.dial("%s/join/%s" % [relay(), _code], _key, main.menu.account.badge())
-	if _apart > GIVE_UP:
+	if _apart > (GIVE_UP + 15.0 if ranked else GIVE_UP):      # (ranked: the relay is to say it first)
 		if link.state != NetLink.UP:
 			_stop(Lang.t("Mất mạng quá lâu, trận đấu dừng ở đây") if phase == Phase.PLAY else Lang.t("Mất mạng quá lâu"))
 		else:

@@ -15,6 +15,7 @@ var small := 18
 var calm := false                 # the picture hardly moves: what it shows would come under the words
 var note := ""                    # the same as fact, beside the title
 var trophy: Texture2D             # instead of a picture: stands at the foot of the tile, the words over it
+var badge: Texture2D              # on top of the picture, at its right
 var won := false                  # else it is only a black shape
 var chosen := false:              # one of a few: this one
 	set(v):
@@ -111,6 +112,9 @@ func _draw() -> void:
 		cover(self, picture, Slant.shape(r), focus + _way, Color.WHITE, _zoom * _near)
 		if is_processing():
 			Motion.wave(self, _t)
+		if badge:
+			var d := minf(size.y * 0.74, size.x * 0.33)
+			draw_texture_rect(badge, Rect2(size.x - d * 1.08, (size.y - d) * 0.36, d, d), false)
 		_words_under(ci, r)
 	draw_set_transform_matrix(_frame)      # (the words have moved on their own)
 	if lit:

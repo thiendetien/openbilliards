@@ -11,18 +11,20 @@ signal quit_to_home
 signal command(method: String)      # something main.gd does at the table
 signal settings_changed
 signal cloth_picked(index: int)
-signal online(what: String, code: String)   # "host" or "join" a room, a "table" of a hall, or "cancel" (online.gd)
+signal online(what: String, code: String)   # "host" or "join" a room, a "table" of a hall, "seek" a ranked match, or "cancel" (online.gd)
 var filmed := func() -> bool: return false     # the opening film covers the table
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
 const BEHIND := {"home": "play", "cues": "shop", "settings": "settings", "Cửa hàng cơ": "shop",
-	"Chơi online": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
+	"Chơi online": "online", "Đánh rank": "online", "Đang tìm đối thủ": "online", "Đã có đối thủ": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
 
 var in_match := false
 var account := Account.new()
 var stranger := {}                 # {id, name}: who I am playing in an open room, else empty
+var ranked := false                # the match online counts: who leaves it has lost
+var _told := Callable()            # the page after a ranked match waits for what it was worth
 var hall := ""                     # the one that goes with this page and its match; "": the player's own choice
 var _tab := "play"                # the settings page last looked at
 var _root: Control
@@ -36,11 +38,15 @@ func _init() -> void:
 	layer = 10
 	account.free = func() -> bool: return is_open() and not in_match
 	account.changed.connect(func():
-		if _on("account"):
-			if account.nameless():     # the first time they are in
-				naming(settings.bind(home))
+		if _on("door"):
+			if account.state == Account.IN and (account.saved_at() != "" or account.trouble != ""):
+				home()
 			else:
-				settings(home))
+				door()
+		elif account.state == Account.OUT and not in_match and (_on("account") or _on("home") or _on("rank")):
+			home()
+		elif _on("account"):
+			settings(home))
 	account.arrived.connect(func():
 		if not ClothPicker.unlocked(ClothPicker.index_of(GameSettings.read("table/cloth"))):
 			cloth_picked.emit(0)
@@ -72,7 +78,7 @@ func back() -> void:
 		_asking = null
 	elif _back.is_valid():
 		_back.call()
-	elif _on("home") and not GameSettings.mobile():
+	elif (_on("home") or _on("door")) and not GameSettings.mobile():
 		ask_quit()
 
 
@@ -123,6 +129,9 @@ func home() -> void:
 	if Legal.must_ask():
 		consent()
 		return
+	if account.state != Account.IN:
+		door()
+		return
 	account.look()
 	if account.nameless():
 		naming(home)
@@ -134,18 +143,24 @@ func home() -> void:
 	top.size_flags_stretch_ratio = 1.9
 	rows.add_child(top)
 	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
-	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
-	net.big = 66
-	net.focus = Vector2(0.5, 0.36)
-	net.size_flags_stretch_ratio = 1.65
-	top.add_child(net.arrive(0.0))
+	var stands := account.ranked()
+	var climb := MenuTile.new("Đánh rank", "Gặp người ngang trình, thắng thì lên hạng", "res://assets/menu/nine.webp", rank)
+	climb.big = 66
+	climb.focus = Vector2(0.85, 0.5)
+	climb.badge = Rank.badge(Rank.tier(stands["points"])) if Rank.placed(stands) else null
+	climb.fact = Rank.line(stands)
+	climb.size_flags_stretch_ratio = 1.65
+	top.add_child(climb.arrive(0.0))
 	var side := UiKit.vbox(8)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(side)
+	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
+	net.focus = Vector2(0.5, 0.36)
+	side.add_child(net.arrive(0.05))
 	var ai := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
 		"res://assets/menu/versus.webp", versus)
 	ai.focus = Vector2(0.5, 0.62)
-	side.add_child(ai.arrive(0.05))
+	side.add_child(ai.arrive(0.10))
 	var won := 0
 	for i in Cup.CUPS.size():
 		won += int(Cup.wins(i) > 0)
@@ -154,19 +169,21 @@ func home() -> void:
 	cup.focus = Vector2(0.9, 0.66)
 	cup.calm = true
 	cup.fact = "%s: %s" % [Lang.t(Cup.CUPS[on[0]]["name"]), Lang.t(Cup.ROUNDS[Cup.run_of(on[0])["round"]]).to_lower()] if on.size() == 1 else Lang.t("%d / %d cúp") % [won, Cup.CUPS.size()]
-	side.add_child(cup.arrive(0.10))
 	var low := UiKit.hbox(8)
 	low.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(low)
-	low.add_child(MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat).arrive(0.15))
+	low.add_child(cup.arrive(0.15))
+	low.add_child(MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat).arrive(0.20))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
 	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
 	drill.fact = Lang.t("%d / %d bài tập") % [done, Practice.DRILLS.size()]
-	low.add_child(drill.arrive(0.20))
+	low.add_child(drill.arrive(0.25))
 	var shop := MenuTile.new("Cửa hàng", "Cơ của bạn và cơ mới", "res://assets/menu/shop.webp", cues.bind(home))
-	low.add_child(shop.arrive(0.25))
-	for t: MenuTile in [ai, cup, low.get_child(0), drill, shop]:
+	low.add_child(shop.arrive(0.30))
+	for t: MenuTile in [net, ai]:
 		t.big = 32 if UiKit.phone() else 38
+	for t: MenuTile in low.get_children():
+		t.big = 30 if UiKit.phone() else 34
 
 
 ## How long a game is, as it is set.
@@ -488,6 +505,137 @@ func friends(error := "") -> void:
 	halls.take.connect(func(hall_, n): online.emit("table", "%s/%d" % [hall_, n]))
 
 
+# ---- ranked -----------------------------------------------------------------------
+## How one stands, and the way into a ranked match. `error`: why there was none a moment ago.
+func rank(error := "") -> void:
+	in_match = false
+	if Nick.mine() == "":
+		naming(rank, home)
+		return
+	var v := _page("Đánh rank", home)
+	_root.set_meta("page", "rank")
+	var now := account.ranked()
+	var row := UiKit.hbox(14)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(row)
+	var view := Rank.View.new(now)
+	_glass(row, 1.45).add_child(view)
+	var right := UiKit.vbox(10)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	_glass(row, 1.0).add_child(right)
+	right.add_child(UiKit.label("9 bi, đua 3 ván, mỗi cú 30 giây", 27, UiKit.IVORY, UiKit.HEAD))
+	for t in ["Cơ nào cũng đánh như nhau, hơn thua ở tay.", "Bỏ trận là thua."]:
+		var l := UiKit.label(t, 20, UiKit.DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 280
+		right.add_child(l)
+	var hint := UiKit.label(error, 20, Color("ff7a66"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 280
+	hint.visible = error != ""
+	right.add_child(hint)
+	right.add_child(_gap(6))
+	right.add_child(UiKit.primary("Tìm trận", func(): online.emit("seek", "")))
+	var day := UiKit.label("", 18, UiKit.DIM)
+	day.visible = false
+	right.add_child(day)
+	var road := Rank.Road.new(now)
+	v.add_child(road)
+	var show_day := func(r: Dictionary):
+		day.visible = r.get("limit", 0) > 0 and r.get("left", -1) >= 0
+		day.text = Lang.t("Còn %d / %d lượt Online miễn phí hôm nay") % [r.get("left", 0), r.get("limit", 0)]
+	show_day.call(now)
+	account.ask_rank(func(good: bool):
+		if not is_instance_valid(view) or view.is_queued_for_deletion():
+			return
+		if good:
+			view.show_(account.ranked())
+			road.show_(account.ranked())
+			show_day.call(account.ranked())
+		elif error == "":
+			hint.text = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.")
+			hint.visible = true)
+
+
+func _glass(row: Container, ratio: float) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_stretch_ratio = ratio
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 26).flat())
+	row.add_child(card)
+	return card
+
+
+## `n`: so many are looking; 0: not known yet.
+func seeking(n: int) -> void:
+	var others: Label = _root.get_meta("others") if _root and _root.has_meta("others") else null
+	if others == null:
+		var v := _screen("Đang tìm đối thủ", func():
+			online.emit("cancel", "")
+			rank(), 0.35, true, Lang.t("Hủy"), "wait")
+		v.add_child(Rank.Clock.new())
+		others = UiKit.label("", 21, UiKit.IVORY)
+		v.add_child(others)
+		v.add_child(UiKit.label("Tìm người ngang trình trước, quá một phút thì gặp ai cũng được.", 19, UiKit.DIM))
+		_root.set_meta("others", others)
+	others.text = Lang.t("Đang nối máy chủ…") if n < 1 else Lang.t("Mới có mình bạn đang tìm") if n == 1 else Lang.t("%d người đang tìm") % n
+
+
+## There is no way back from here: who does not come has lost.
+func found() -> void:
+	var v := _screen("Đã có đối thủ", Callable(), 0.35, true, "", "wait")
+	v.add_child(UiKit.label("Đang vào bàn…", 24, UiKit.IVORY))
+	UiSound.play("go")
+
+
+## A ranked match is over. What it was worth comes a moment later: rank_told().
+func rank_over(title: String, line: String, coins: Control) -> void:
+	in_match = false
+	var before := account.ranked()
+	var v := _page(title, Callable())
+	var row := UiKit.hbox(14)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(row)
+	var view := Rank.View.new(before)
+	_glass(row, 1.45).add_child(view)
+	var right := UiKit.vbox(12)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	_glass(row, 1.0).add_child(right)
+	var l := UiKit.label(line, 24, UiKit.IVORY, UiKit.HEAD)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 280
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right.add_child(l)
+	if coins:
+		right.add_child(coins)
+	var hint := UiKit.label("Đang tính điểm…", 19, UiKit.DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right.add_child(hint)
+	right.add_child(_gap(6))
+	var again := UiKit.primary("Tìm trận tiếp", func(): online.emit("seek", ""))
+	again.disabled = true
+	right.add_child(again)
+	right.add_child(UiKit.button("Về menu chính", func(): quit_to_home.emit()))
+	_root.set_meta("page", "worth")
+	_told = func(what: Dictionary):
+		again.disabled = false
+		hint.visible = what.get("won") == null
+		hint.text = Lang.t("Chưa nghe máy chủ báo điểm, xem lại ở trang Rank.") if what.is_empty() else Lang.t("Điểm giữ nguyên.")
+		if what.get("won") != null:
+			view.grow(what["rank"], what["before"])
+
+
+func awaits_rank() -> bool:
+	return _on("worth") and _told.is_valid()
+
+
+## {} when nothing has been heard.
+func rank_told(what: Dictionary) -> void:
+	if awaits_rank():
+		_told.call(what)
+		_told = Callable()
+
+
 ## With somebody one knows: my own room, or the code of theirs.
 func by_code() -> void:
 	in_match = false
@@ -807,7 +955,14 @@ func pause(kind: String) -> void:
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	if over_net and not stranger.is_empty():
 		v.add_child(UiKit.button("Báo cáo, chặn", about_stranger.bind(pause.bind(kind)), 320))
-	v.add_child(UiKit.button("Rời phòng" if over_net else "Về menu chính", func(): quit_to_home.emit(), 320))
+	var go_out := UiKit.button("Bỏ trận" if over_net and ranked else "Rời phòng" if over_net else "Về menu chính", Callable(), 320)
+	go_out.pressed.connect(func():
+		if over_net and ranked and not go_out.has_meta("sure"):
+			go_out.set_meta("sure", true)
+			go_out.text = Lang.t("Bỏ là thua, bấm lần nữa")
+		else:
+			quit_to_home.emit())
+	v.add_child(go_out)
 
 
 ## Something this page shows has been changed by a key.
@@ -860,6 +1015,27 @@ func settings(from: Callable) -> void:
 			v.add_child(_line("Giấy phép", "Phần mềm và phông chữ của người khác có trong game", "", UiKit.DIM, notices.bind(from), 700, 72))
 
 
+## Nobody plays without an account: this is all there is until one is in.
+func door() -> void:
+	in_match = false
+	var v := _inner(_page("Bida Sim", Callable()), false, "account")
+	_root.set_meta("page", "door")
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_language(v, door)
+	v.add_child(_gap(8))
+	if account.state == Account.IN:
+		v.add_child(UiKit.label("Đang lấy đồ của bạn về máy này…", 24, UiKit.IVORY))
+		return
+	_account(v)
+	v.add_child(_gap(8))
+	var row := UiKit.hbox(12)
+	v.add_child(row)
+	for p in [["privacy", Lang.t("Chính sách quyền riêng tư")], ["terms", Lang.t("Điều khoản sử dụng")]]:
+		row.add_child(UiKit.button(p[1], func(): _read(p[1], Legal.page(p[0]), door), 0, 50))
+	if not GameSettings.mobile():
+		row.add_child(UiKit.button("Thoát", ask_quit, 120, 50))
+
+
 ## Signed in or not, and what that means.
 func _account(v: Container) -> void:
 	var say := func(text: String, size := 21, color := UiKit.IVORY):
@@ -872,9 +1048,9 @@ func _account(v: Container) -> void:
 		v.add_child(b)
 	match account.state:
 		Account.OUT:
-			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để giữ xu, cơ và cúp. Đổi máy hay cài lại game vẫn còn."))
+			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để vào chơi. Xu, cơ, cúp và hạng nằm trong tài khoản, đổi máy hay cài lại game vẫn còn."))
 			press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
-			say.call(Lang.t("Không đăng nhập vẫn chơi được đủ, mọi thứ chỉ nằm trên máy này."), 19, UiKit.DIM)
+			say.call(Lang.t("Chỉ cần đăng nhập một lần, sau đó không có mạng vẫn chơi được."), 19, UiKit.DIM)
 			say.call(Lang.t("Game lấy tên và ảnh Google để hiện ở góc menu của bạn, người chơi khác không thấy. Game không lấy email."), 19, UiKit.DIM)
 		Account.WAITING:
 			if account.code == "":
@@ -910,7 +1086,7 @@ func _account(v: Container) -> void:
 			say.call(Lang.t("Đăng xuất thì máy này trở về như mới, đồ của bạn vẫn nằm trong tài khoản."), 19, UiKit.DIM)
 			v.add_child(_gap(6))
 			press.call(UiKit.button("Xóa tài khoản", deleting, 170, 52))
-			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ và cúp, không lấy lại được."), 19, UiKit.DIM)
+			say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và hạng, không lấy lại được."), 19, UiKit.DIM)
 	if account.trouble != "":
 		say.call(account.trouble, 20, Color("ff7a66"))
 
@@ -924,7 +1100,7 @@ func deleting() -> void:
 		l.custom_minimum_size.x = 600
 		v.add_child(l)
 		return l
-	say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ và cúp, không lấy lại được."), 22, UiKit.IVORY)
+	say.call(Lang.t("Xóa tài khoản là mất hết xu, cơ, cúp và hạng, không lấy lại được."), 22, UiKit.IVORY)
 	var puzzle := Captcha.new()
 	puzzle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(puzzle)
@@ -961,8 +1137,8 @@ func deleting() -> void:
 func consent() -> void:
 	var v := _screen("Trước khi chơi", Callable(), 0.35, false, "", "about")
 	_language(v, consent)
-	for t in [Lang.t("Không cần tài khoản để chơi. Đăng nhập Google là tùy bạn, game không lấy email."),
-			Lang.t("Cài đặt và tiến trình nằm trên máy của bạn. Đăng nhập thì tiến trình có thêm một bản trên máy chủ."),
+	for t in [Lang.t("Cần đăng nhập bằng Google để chơi. Game chỉ lấy tên và ảnh, không lấy email."),
+			Lang.t("Tiến trình, xu và hạng được giữ trên máy chủ theo tài khoản của bạn."),
 			Lang.t("Khi chơi online, người khác thấy tên bạn đặt. Phòng công khai thì ai cũng thấy.")]:
 		var l := UiKit.label(t, 22)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

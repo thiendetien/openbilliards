@@ -2,8 +2,8 @@
 #
 # account.gd — signing in, and keeping what the player has the same on all their devices. One
 # signs in at Google in the browser (login_door.gd) and the game only learns that it worked; the server
-# (relay/account.mjs) counts the coins. Everything can still be played signed out or without a
-# network: what happens then is kept here and told later. The game menu owns the one there is.
+# (relay/account.mjs) counts the coins. Nobody plays without having signed in (GameMenu.door), but once
+# in, no network is needed: what happens then is kept here and told later. The game menu owns the one there is.
 class_name Account
 extends Node
 
@@ -210,6 +210,23 @@ func sign_in() -> void:
 			_door.open(url)
 			_wait()
 		changed.emit())
+
+
+## How they stand in ranked play, as last heard; {} for never.
+func ranked() -> Dictionary:
+	return _cfg.get_value("me", "rank", {}) if state == IN else {}
+
+
+func heard_rank(r: Dictionary) -> void:
+	_keep("rank", r)
+
+
+## Asks anew. `done` is called with whether there was an answer.
+func ask_rank(done: Callable) -> void:
+	_ask_mine("rank", {}, func(status: int, r: Dictionary):
+		if status == 200 and state == IN:
+			heard_rank(Rank.clean(r))
+		done.call(status == 200))
 
 
 func open_again() -> void:

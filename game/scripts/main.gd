@@ -332,6 +332,7 @@ func _ready() -> void:
 				"bracket": menu.bracket()
 				"cues": menu.cues(menu.home)
 				"friends": menu.friends()
+				"rank": menu.rank()
 				"room": menu.room("48213")
 	if curtain:
 		curtain.follow(intro.warmed)
@@ -678,6 +679,11 @@ func _build_hud() -> void:
 			"table": online.host(code.get_slice("/", 0), int(code.get_slice("/", 1)))
 			"join": online.join(code)
 			"cancel": online.leave()
+			"seek":
+				if state != State.MENU:
+					go_home()
+				if menu.account.state == Account.IN:
+					online.seek()
 		)
 	menu.command.connect(func(cb: String):
 		_resume()
@@ -915,7 +921,7 @@ func _fit_cue() -> void:
 	if watching:
 		id = online.friend_cue if online.playing() else CueParts.PLAIN
 	cue.dress(rival_cue if watching and not online.playing() else id)
-	CueParts.fit(sim, id)
+	CueParts.fit(sim, CueParts.EVEN if online.playing() and online.ranked else id)
 	if online.playing() and flow:
 		online.play_with(CueParts.chosen())
 		flow.cues[1 - flow.remote] = CueParts.chosen()
@@ -2409,7 +2415,9 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	flow.remote = remote
 	flow.cues[remote] = online.friend_cue
 	flow.cues[1 - remote] = CueParts.chosen()
-	ui.meet([[names[1 - remote], CueParts.chosen(), CueLog.of(CueParts.chosen()).get("racks", 0)], [names[remote], online.friend_cue, online.friend_racks]])
+	ui.meet([[names[1 - remote], CueParts.chosen(), CueLog.of(CueParts.chosen()).get("racks", 0)], [names[remote], online.friend_cue, online.friend_racks]] \
+		if not online.ranked else [[names[1 - remote], CueParts.chosen(), 0, online.points[1 - remote]], [names[remote], online.friend_cue, 0, online.points[remote]]])
+	menu.ranked = online.ranked
 	menu.stranger = {"id": online.stranger, "name": online.friend} if online.stranger != "" else {}
 	state = State.WAIT
 	_capture_mouse()
@@ -2486,6 +2494,46 @@ func online_over(why: String) -> void:
 	if not menu.stranger.is_empty():
 		ways.append([Lang.t("Báo cáo, chặn"), menu.about_stranger.bind(online_over.bind(why))])
 	ui.ask(Lang.t("Trận đấu dừng lại"), why, ways)
+
+
+## A ranked match is over, and this is what it was worth. `gone`: the other one has left it.
+func ranked_over(what: Dictionary, gone := false) -> void:
+	if menu.awaits_rank():             # it ended at the table, and that has been said
+		menu.rank_told(what)
+		return
+	_stop_play()
+	var won: Variant = what["won"]
+	var line: String = {
+		"left": Lang.t("%s đã bỏ trận") % online.friend if won == true else Lang.t("Bạn đã bỏ trận"),
+		"absent": Lang.t("Đối thủ không vào bàn") if won == true else Lang.t("Trận không bắt đầu được"),
+		"argued": Lang.t("Hai máy tính ra kết quả khác nhau, trận này không tính điểm"),
+		"cut": Lang.t("Cả hai cùng mất mạng, trận này không tính điểm"),
+	}.get(what["why"], Lang.t("Trận này không tính điểm"))
+	menu.rank_over(Lang.t("Thắng") if won == true else Lang.t("Thua") if won == false else Lang.t("Trận bị hủy"), line, PurseView.earned(earnings) if gone else null)
+	menu.rank_told(what)
+
+
+## Ranked, and the line is gone for good or there was never a match.
+func ranked_off(why: String) -> void:
+	if state == State.MENU:
+		menu.rank(why)
+		return
+	if menu.awaits_rank():
+		menu.rank_told({})
+		return
+	_stop_play()
+	menu.rank_over(Lang.t("Trận đấu dừng lại"), why, null)
+	menu.rank_told({})
+
+
+func _stop_play() -> void:
+	sound.stop()
+	_let_go_of_cue()
+	film.visible = false
+	follow_t = -1.0
+	state = State.WAIT if flow else State.MENU
+	ui.close_dialog()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func go_home() -> void:
@@ -2784,7 +2832,11 @@ func _rack_over(r: Dictionary, seen := false) -> void:
 		if not seen:
 			var me := 1 - flow.remote          # (the guest sits on the second chair)
 			earnings.net_rack(int(r["winner"]) == me, done, champion == me)
-		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]], PurseView.earned(earnings), mine)
+		if done and online.ranked:
+			_stop_play()
+			menu.rank_over(Lang.t("Thắng") if mine else Lang.t("Thua"), "%s  %d – %d  %s" % [flow.names[0], flow.score[0], flow.score[1], flow.names[1]], PurseView.earned(earnings))
+			return
+		ui.ask(Lang.t("%s thắng %s") % [w, Lang.t("trận") if done else Lang.t("ván")], line, [[Lang.t("Đấu lại") if done else Lang.t("Ván tiếp theo"), online.ready_for_next], [Lang.t("Rời phòng"), go_home]] if not online.ranked else [[Lang.t("Ván tiếp theo"), online.ready_for_next]], PurseView.earned(earnings), mine)
 		return
 	if in_cup and flow.match_winner() >= 0:
 		var run := Cup.current()

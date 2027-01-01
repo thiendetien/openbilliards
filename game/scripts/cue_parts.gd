@@ -10,6 +10,7 @@ extends RefCounted
 const STEEL := Color(0.75, 0.76, 0.78)
 const BRASS := Color(0.86, 0.64, 0.28)
 const PLAIN := "ebony"             # everybody has it; also the computer's
+const EVEN := "lotus"              # in ranked play every cue plays like this one, whatever it looks like
 
 # From the plainest up. id (saved, and its pictures: tools/cues.py), name, shaft, metal, stars 1 to 10.
 const CUES := [

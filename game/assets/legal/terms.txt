@@ -1,5 +1,5 @@
 Điều khoản sử dụng
-Cập nhật: 31/12/2026
+Cập nhật: 02/01/2027
 
 1. Quyền sử dụng
 Bạn được cài và chơi Bida Sim trên các thiết bị của mình cho mục đích cá nhân, theo quy định của cửa hàng nơi bạn tải game.
@@ -11,7 +11,7 @@ Không bán lại, cho thuê hoặc phát hành lại game. Không dùng tên, h
 Cơ và màu nỉ nhận được trong game chỉ để trang trí và dùng trong game. Chúng không đổi được thành tiền và không chuyển được cho người khác. Game không có cá cược và không trả thưởng bằng tiền hay hiện vật.
 
 4. Tiến trình và tài khoản
-Không đăng nhập thì tiến trình chơi chỉ lưu trên thiết bị. Xóa game hoặc mất thiết bị là có thể mất tiến trình, và chúng tôi không khôi phục được. Đăng nhập thì tiến trình có thêm một bản trên máy chủ, và số xu trên máy chủ là số được tính. Không khai gian xu hay tiến trình. Tài khoản đã xóa thì không khôi phục được.
+Cần đăng nhập để chơi. Tiến trình nằm trên thiết bị và có thêm một bản trên máy chủ, số xu và điểm rank trên máy chủ là số được tính. Không khai gian xu, tiến trình hay kết quả trận đấu. Bỏ trận rank là thua, bỏ nhiều lần thì có thể bị tạm khóa tìm trận. Tài khoản đã xóa thì không khôi phục được.
 
 5. Trách nhiệm
 Chúng tôi cố gắng để game chạy tốt nhưng không cam kết game không bao giờ có lỗi. Trong phạm vi pháp luật cho phép, chúng tôi không chịu trách nhiệm cho thiệt hại gián tiếp phát sinh từ việc chơi game. Các quyền của người tiêu dùng theo pháp luật vẫn giữ nguyên.

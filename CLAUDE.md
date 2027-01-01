@@ -114,6 +114,10 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
   Sảnh bàn (2027-01-01, `table_hall.gd`, `lobby.gd`; thay danh sách phòng công khai): ai cũng ngồi vào được, có lọc tên, chặn, báo cáo. Ở đó máy bên kia tính lại từng cú
   bằng chính lõi, lệch là dừng trận (`_honest` trong `online.gd`); đổi luật hay cách đặt lại bi thì hai bên phải tính như nhau.
 
+- **Bắt buộc đăng nhập mới được chơi** (2027-01-02, `GameMenu.door`), đăng nhập một lần rồi thì không có mạng vẫn chơi được.
+- **Rank** (2027-01-02, `relay/rank.mjs`, `game/scripts/rank.gd`): 9 bi đua 3, mọi cây cơ đánh như nhau (`CueParts.EVEN`), bỏ trận lúc nào
+  cũng là thua và người kia thắng. Người chưa mua gói có 5 trận Online mỗi ngày, tính chung bạn bè và rank; đang tắt (`FREE_A_DAY`) tới khi bán gói.
+
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng
   module riêng + `machine.on(...)` hook. Mình được phép sửa (đây là fork), nhưng ưu
