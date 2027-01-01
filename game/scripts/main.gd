@@ -85,6 +85,7 @@ var _rush := 0.0               # "Tua": how many times faster the balls run
 var ui: GameUi
 var menu: GameMenu
 var hud_layer: CanvasLayer
+var _steady := Steady.new()
 var _slow_for := 0.0           # seconds spent below a playable frame rate
 var hand := Hand.NONE          # the shooter may still move the cue ball
 var _place_want := Vector2.ZERO
@@ -1157,7 +1158,7 @@ func _process(delta: float) -> void:
 		_say(("" if touch_ui or not can_skip() else Lang.t("Phím cách: tua")) if state == State.PLAYBACK else _mode_hint())
 		return
 	var floor_note := (Lang.t(" (tối thiểu %.0f°)") % min_elev) if min_elev > elev_deg + 0.05 else ""
-	_say(Lang.t("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s") % [
+	_say(("" if Steady.share > 0.999 else "3D %.0f%%, " % (Steady.share * 100.0)) + Lang.t("%d fps\nNâng cơ %.1f°%s\nÁp phê ngang %+.0f%%, dọc %+.0f%%%s\n%s") % [
 		Engine.get_frames_per_second(), _theta_deg(), floor_note,
 		spin_a / SpinWidget.MISCUE_R * 100.0, tip_b / SpinWidget.MISCUE_R * 100.0,
 		("" if shoot_style != "slider" else Lang.t("\nLực %.1f m/s") % power),
@@ -1224,6 +1225,8 @@ func _watch_speed(delta: float) -> void:
 	if not _looked_at():   # the system slows a window nobody looks at
 		return
 	delta /= Engine.time_scale         # the tests run speeded up
+	if GameSettings.mobile() and not menu.is_open() and _steady.took(delta, 60.0, "%s %s" % [GameSettings.level(), _hall_id]):
+		GameSettings.apply_graphics(get_viewport(), env, lamp)
 	# (a hitch — a load, a dragged window — is not a slow device)
 	if delta < 1.0 / 45.0 or delta > 0.25:
 		_slow_for = maxf(_slow_for - delta, 0.0)

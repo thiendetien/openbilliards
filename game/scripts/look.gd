@@ -28,6 +28,12 @@ static func ultra() -> bool:
 	return GameSettings.level() == "ultra"
 
 
+## Its shaders with every sample. A tablet on Ultra gets those with fewer (QUICK) like High on a PC: close to
+## the balls their shadows alone took a third of the picture, and side by side it hardly shows.
+static func full() -> bool:
+	return ultra() and not GameSettings.mobile()
+
+
 ## Wood, leather and cloth as on the Ultra level: cheap enough for High everywhere.
 static func rich() -> bool:
 	return GameSettings.level() in ["high", "ultra"]
@@ -40,7 +46,7 @@ static func bright() -> bool:
 
 ## The shader of that name for this level.
 static func shader(id: String, like_ultra: bool) -> Shader:
-	return load("res://shaders/%s%s.gdshader" % [id, "" if not like_ultra else "_ultra" if ultra() else "_high"])
+	return load("res://shaders/%s%s.gdshader" % [id, "" if not like_ultra else "_ultra" if full() else "_high"])
 
 
 static func cloth(hall: String) -> void:

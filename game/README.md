@@ -281,6 +281,7 @@ nẹp đèn trắng, hai ghế da, hai máy quay, khán đài chìm trong tối.
 Ánh sáng dồn vào giữa bàn, nỉ ánh lên khi nhìn xiên, bóng quanh chân bi và phông nhòe sau bàn: `scripts/look.gd`, mỗi phòng một mức.
 Phông nhòe vẽ riêng ở ít điểm ảnh hơn rồi đặt sau bàn (`scripts/backdrop.gd`), vật liệu mới trên bàn nhớ cho một chỗ trong `Look.FIRST`: thứ nằm trước vẽ trước, không thì GPU tính màu cho cả thứ bị che.
 Máy yếu đang để đồ họa Tự động thì bỏ nhòe phông trước, rồi mới hạ mức; mức Thấp không có nhòe.
+Trên điện thoại và iPad, `scripts/steady.gd` giữ 60 hình/giây: chỗ nào đuối thì bớt điểm ảnh của phần 3D từng nấc 8% (thấp nhất 68%), giữ vậy tới khi đổi phòng hay đổi mức. Đồng hồ FPS hiện "3D 84%" khi đang bớt. Ultra ở đó dùng shader `_high` (ít mẫu hơn, `Look.full()`).
 
 **Mức Ultra** (chỉ PC, người chơi tự chọn, Tự động không bao giờ lên tới): vẽ 1800 dòng rồi thu lại (màn 4K thì vẽ đúng 4K), nỉ có sợi lông (`tools/ultra_skins.py`),
 bi được chiếu bằng đèn đúng cỡ thật, che sáng và soi lẫn nhau, soi cả cây cơ. Mỗi thứ là một shader riêng (`*_ultra.gdshader`,

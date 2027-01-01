@@ -156,6 +156,8 @@ static func apply_graphics(view: Viewport, env: Environment, lamp: ArenaLamp) ->
 	var n := LEVELS.find(level())
 	# a phone's pixels are tiny: it can render below native
 	view.scaling_3d_scale = ([0.6, 0.8, 1.0] if OS.has_feature("mobile") else [0.75, 1.0, 1.25, 1.0])[mini(n, 2 if OS.has_feature("mobile") else 3)]
+	if mobile():
+		view.scaling_3d_scale *= Steady.share
 	view.msaa_3d = Viewport.MSAA_2X if n == 0 else Viewport.MSAA_4X
 	var ultra := level() == "ultra"
 	if ultra and not OS.has_feature("mobile"):      # finer than the screen

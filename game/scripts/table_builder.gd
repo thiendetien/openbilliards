@@ -121,7 +121,7 @@ static func set_fine(on: bool, finer: bool) -> void:
 	for id: String in _lit:
 		var m: ShaderMaterial = _lit[id]
 		var top := not LIT_WHAT.has(id)
-		m.shader = load("res://shaders/%s.gdshader" % (("cloth_ultra" if top else "table_ultra" if Look.ultra() else "table_high") if on else "cloth_lit" if top else "table_lit"))
+		m.shader = load("res://shaders/%s.gdshader" % (("cloth_ultra" if top else "table_ultra" if Look.full() else "table_high") if on else "cloth_lit" if top else "table_lit"))
 		if on:
 			for what: String in ({"fibres": "fibres"} if top else {"timber": "wood", "hide": "leather"}):
 				m.set_shader_parameter(what, load(FINE + {"fibres": "fibres", "timber": "wood", "hide": "leather"}[what] + ".webp"))

@@ -56,7 +56,7 @@ static func ask(cam: Camera3D, far: float, over: float, much: float) -> bool:
 	if _here == null or not is_instance_valid(_here._hall) or cam.get_viewport() != _here.get_parent().get_viewport():
 		return false
 	_here._cam = cam
-	_here._share = 0.75 if Look.bright() else 0.5
+	_here._share = 0.75 if Look.bright() and not GameSettings.mobile() else 0.5
 	var a: CameraAttributesPractical = _here._eye.attributes
 	a.dof_blur_far_distance = far
 	a.dof_blur_far_transition = over
