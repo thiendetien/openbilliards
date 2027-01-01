@@ -1010,11 +1010,12 @@ func _fit_page(hold: MarginContainer) -> void:
 	var room := hold.get_viewport_rect().size
 	var s := 1.0
 	for i in 2:
-		var side := int(maxf(36.0, UiKit.safe_inset().x + 8.0) / s)
+		var air := Vector2.ZERO if UiKit.phone() else room * Vector2(0.06, 0.065)   # (the picture behind shows round it)
+		var side := int(maxf(maxf(36.0, air.x), UiKit.safe_inset().x + 8.0) / s)
 		hold.add_theme_constant_override("margin_left", side)
 		hold.add_theme_constant_override("margin_right", side)
-		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else 24.0) / s))
-		hold.add_theme_constant_override("margin_bottom", int(maxf(22.0, UiKit.safe_inset().y) / s))
+		hold.add_theme_constant_override("margin_top", int((14.0 if UiKit.phone() else maxf(24.0, air.y * 0.7)) / s))
+		hold.add_theme_constant_override("margin_bottom", int(maxf(maxf(22.0, air.y), UiKit.safe_inset().y) / s))
 		var need := hold.get_combined_minimum_size()
 		s = minf(1.0, minf(room.x / need.x, room.y / need.y) * s if i == 1 and s < 1.0 else minf(room.x / need.x, room.y / need.y))
 	if s < 1.0:

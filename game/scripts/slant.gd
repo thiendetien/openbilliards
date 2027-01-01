@@ -8,8 +8,9 @@ extends RefCounted
 
 const LEAN := 0.0875               # of a button: across for one down (5 degrees off upright)
 # a card over the picture behind the page, which goes on moving in it
-const GLASS := Color(0.050, 0.066, 0.078, 0.58)
-const GLASS_LOW := Color(0.020, 0.028, 0.034, 0.72)
+const GLASS := Color(0.040, 0.050, 0.058, 0.70)
+const GLASS_LOW := Color(0.020, 0.026, 0.031, 0.80)
+static var _under: StyleBoxFlat
 const SHADE := Color(0.014, 0.018, 0.022)    # under words that lie on a photograph
 
 
@@ -26,15 +27,20 @@ static func band(ci: RID, r: Rect2, from: float, to: float, a: Color, b: Color) 
 
 ## Dark at the foot of a photograph, for words `high` above its lower edge.
 static func foot(ci: RID, r: Rect2, high: float) -> void:
-	var top := maxf(r.size.y - high * 1.6 - 10.0, 0.0)
+	var top := maxf(r.size.y - high * 1.35 - 10.0, 0.0)
 	var mid := maxf(r.size.y - high, top)
-	band(ci, r, top, mid, Color(SHADE, 0.0), Color(SHADE, 0.58))
-	band(ci, r, mid, r.size.y, Color(SHADE, 0.58), Color(SHADE, 0.88))
+	band(ci, r, top, mid, Color(SHADE, 0.0), Color(SHADE, 0.34))
+	band(ci, r, mid, r.size.y, Color(SHADE, 0.34), Color(SHADE, 0.80))
 
 
-## The shadow a card throws on the page.
+## The soft shadow a card throws on the page, all round it: it stands before the picture.
 static func shadow(ci: RID, r: Rect2) -> void:
-	band(ci, Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x, 14)), 0.0, 14.0, Color(0, 0, 0, 0.40), Color(0, 0, 0, 0.0))
+	if _under == null:
+		_under = StyleBoxFlat.new()
+		_under.draw_center = false
+		_under.shadow_color = Color(0, 0, 0, 0.42)
+		_under.shadow_size = 22
+	_under.draw(ci, r)
 
 
 ## Round what is chosen.

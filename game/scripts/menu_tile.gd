@@ -142,13 +142,20 @@ func _words_under(ci: RID, r: Rect2) -> void:
 	if says != "":
 		draw_multiline_string(UiKit.SAY, Vector2(pad, y + px), says, HORIZONTAL_ALIGNMENT_LEFT, room - (wide + 16.0 if fact != "" else 0.0), px, -1, Color(UiKit.IVORY, 0.80))
 	if fact != "":
-		draw_string(UiKit.SAY, Vector2(pad if says == "" else size.x - pad - wide, size.y - pad * 0.7 - px * 0.2), fact, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 3, UiKit.GOLD)
+		_say_it(UiKit.SAY, Vector2(pad if says == "" else size.x - pad - wide, size.y - pad * 0.7 - px * 0.2), fact, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 3, UiKit.GOLD)
 	y -= big * 0.16 if high > 0.0 else big * 0.22
 	var left := room
 	if note != "":
 		left -= UiKit.LOUD.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x + 10.0
-		draw_string(UiKit.LOUD, Vector2(pad, y), note, HORIZONTAL_ALIGNMENT_RIGHT, room, big, UiKit.GOLD)
-	draw_string(UiKit.LOUD, Vector2(pad, y), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fits(left), UiKit.IVORY)
+		_say_it(UiKit.LOUD, Vector2(pad, y), note, HORIZONTAL_ALIGNMENT_RIGHT, room, big, UiKit.GOLD)
+	_say_it(UiKit.LOUD, Vector2(pad, y), title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fits(left), UiKit.IVORY)
+
+
+## Words on a photograph: a soft dark edge under them.
+func _say_it(font: Font, at: Vector2, text: String, side: HorizontalAlignment, wide: float, px: int, color: Color) -> void:
+	draw_string_outline(font, at + Vector2(0, 2), text, side, wide, px, 8, Color(Slant.SHADE, 0.16))
+	draw_string(font, at + Vector2(0, maxf(px * 0.05, 1.5)), text, side, wide, px, Color(Slant.SHADE, 0.55))
+	draw_string(font, at, text, side, wide, px, color)
 
 
 ## The size of the title, smaller if it is too long for its tile.

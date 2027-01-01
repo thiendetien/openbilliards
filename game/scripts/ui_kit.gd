@@ -15,7 +15,7 @@ const PANEL := Color("15191c")      # slate
 const RAISED := Color("272d32")     # a button lying on it
 const LINE := Color("3c444a")
 const WELL := Color("0b0e10")       # cut into it: tracks, text fields
-const DIM := Color("a8b0b5")
+const DIM := Color("b9c0c4")
 
 const BODY: Font = preload("res://assets/fonts/Barlow-Medium.ttf")
 const HEAD: Font = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -145,7 +145,7 @@ static func theme() -> Theme:
 		_kind(t, kind, 30)
 		t.set_font("font", kind, LOUD)
 		var face := Slant.Box.new(none, none, 12)      # (the line under it: Motion.TabLine)
-		_button(t, kind, face, face, face, IVORY if kind == "TabOn" else DIM, IVORY, IVORY)
+		_button(t, kind, face, face, face, IVORY if kind == "TabOn" else Color(IVORY, 0.72), IVORY, IVORY)
 	# a key to type a number with
 	_kind(t, "Key", 26)
 	_button(t, "Key", mist.call(0.11), mist.call(0.22), Slant.Box.new(IVORY), IVORY, IVORY, INK)
