@@ -277,6 +277,7 @@ export class Ladder {
     }
     if (how === "disputes") return json((await this.ctx.storage.get("disputes")) ?? []);
     if (["stand", "top", "forget"].includes(how)) return json(await this.list(how, await request.json()));
+    if (how === "seeking") return json({ n: this.ctx.getWebSockets().filter((ws) => ws.readyState === 1 && !this.told.has(ws)).length });
     if (how === "shut") {          // ranked has been closed: nobody waits for nothing
       for (const ws of this.ctx.getWebSockets()) this.out(ws, { t: "no", why: "closed" });
       return json({});

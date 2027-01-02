@@ -1,0 +1,133 @@
+<!doctype html>
+<!-- Copyright (c) 2027 Bida Sim fork authors. -->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý máy chủ Bida Sim</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header>
+  <img src="/logo.png" alt="Bida Sim">
+  <h1>Quản lý máy chủ</h1>
+  <p id="state" role="status"></p>
+  <button id="again" type="button" hidden>Xem lại ngay</button>
+  <button id="leave" type="button" hidden>Khóa</button>
+</header>
+
+<main id="door" hidden>
+  <form class="card" id="enter">
+    <h2>Mật khẩu quản lý</h2>
+    <p class="say">Là mật khẩu bạn đã đặt cho máy chủ (REPORT_KEY). Nó chỉ nằm trong bộ nhớ máy này tới khi đóng bảng quản lý.</p>
+    <input type="text" name="username" value="bida-relay" autocomplete="username" hidden>
+    <label for="typed">Mật khẩu</label>
+    <input id="typed" type="password" autocomplete="current-password" required>
+    <p class="bad" id="wrong" role="alert"></p>
+    <button class="go">Mở</button>
+    <details>
+      <summary>Chưa đặt mật khẩu?</summary>
+      <p class="say">Mở PowerShell trong thư mục <code>relay</code>, chạy lệnh này rồi dán mật khẩu bạn nghĩ ra, từ 16 ký tự trở lên:</p>
+      <pre>npx wrangler secret put REPORT_KEY</pre>
+    </details>
+  </form>
+</main>
+
+<main id="all" hidden>
+  <section class="tiles" aria-label="Lúc này">
+    <div><b id="people">0</b><span>người ở sảnh</span></div>
+    <div><b id="playing">0</b><span>bàn đang đánh</span></div>
+    <div><b id="waiting">0</b><span>bàn chờ người</span></div>
+    <div><b id="seeking">0</b><span>đang tìm trận rank</span></div>
+  </section>
+
+  <div class="two">
+    <div>
+      <section class="card" id="rank">
+        <h2>Rank <em id="rank-now"></em></h2>
+        <div class="seg" role="radiogroup" aria-label="Rank">
+          <label><input type="radio" name="rank" value="off"><span>Đóng</span></label>
+          <label><input type="radio" name="rank" value="hours"><span>Mở theo giờ</span></label>
+          <label><input type="radio" name="rank" value="on"><span>Mở cả ngày</span></label>
+        </div>
+        <p id="hours">Mỗi ngày từ <select id="from" aria-label="Từ giờ"></select> tới <select id="to" aria-label="Tới giờ"></select> giờ Việt Nam</p>
+        <p class="say">Đóng thì ô Đánh rank ghi “Sắp mở”. Trận đang đánh vẫn đánh nốt.</p>
+        <div class="foot"><button class="go" data-save="rank">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card" id="chart">
+        <div class="row"><h2>Giờ nào đông</h2>
+          <div class="seg small" role="radiogroup" aria-label="Khoảng ngày">
+            <label><input type="radio" name="span" value="1" checked><span>Hôm nay</span></label>
+            <label><input type="radio" name="span" value="7"><span>7 ngày</span></label>
+            <label><input type="radio" name="span" value="30"><span>30 ngày</span></label>
+          </div>
+        </div>
+        <p class="say">Số người ở sảnh cùng lúc, lúc đông nhất trong mỗi giờ. Không tính phòng có mã và trận rank.</p>
+        <div id="bars"></div>
+        <details><summary>Xem bằng số</summary><table id="numbers"><thead><tr><th>Giờ</th><th>Đông nhất</th></tr></thead><tbody></tbody></table></details>
+      </section>
+
+      <section class="card">
+        <h2>Các bàn lúc này</h2>
+        <div id="tables"></div>
+      </section>
+
+      <section class="card">
+        <h2>Bị báo cáo</h2>
+        <div id="reports"></div>
+      </section>
+
+      <section class="card" id="ban">
+        <h2>Cấm chơi online</h2>
+        <p class="pair"><span><label for="who">Tên trong game</label><input id="who" autocomplete="off" spellcheck="false" maxlength="16"></span>
+          <span><label for="days">Số ngày</label><input id="days" type="number" min="1" max="3650" value="7"></span></p>
+        <div class="foot"><button class="stop" id="do-ban">Cấm</button><button type="button" id="un-ban">Bỏ cấm</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card">
+        <h2>Trận rank hai máy báo lệch</h2>
+        <div id="disputes"></div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card" id="news">
+        <h2>Thông báo ở trang chủ</h2>
+        <label for="vi">Tiếng Việt</label><input id="vi" maxlength="120" placeholder="Ví dụ: 23 giờ tối nay bảo trì 10 phút">
+        <label for="en">Tiếng Anh</label><input id="en" maxlength="120" placeholder="Maintenance at 23:00, about 10 minutes">
+        <div class="foot"><button class="go" data-save="news">Đăng</button><button type="button" id="no-news">Gỡ xuống</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card" id="places">
+        <h2>Phòng ở sảnh thường</h2>
+        <div id="pictures"></div>
+        <div class="foot"><button class="go" data-save="places">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card" id="free">
+        <h2>Trận online miễn phí mỗi ngày</h2>
+        <p><input id="count" type="number" min="0" max="1000" aria-label="Số trận"> trận mỗi người. 0 là không giới hạn.</p>
+        <p class="say">Để 0 cho tới khi có gói để bán.</p>
+        <div class="foot"><button class="go" data-save="free">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card" id="oldest">
+        <h2>Bắt cập nhật game</h2>
+        <p>Bản online cũ nhất được chơi: <input id="least" type="number" min="0" aria-label="Bản cũ nhất"></p>
+        <p class="say">Bản trên máy này là <b id="version"></b>. Chỉ nâng khi bản mới đã có trên cửa hàng. 0 là bản nào cũng được.</p>
+        <div class="foot"><button class="go" data-save="oldest">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<dialog id="sure">
+  <p id="ask"></p>
+  <div class="foot"><button class="stop" id="yes">Cấm</button><button type="button" id="no">Thôi</button></div>
+</dialog>
+<div id="tip" role="tooltip" hidden></div>
+<script src="/page.js"></script>
+</body>
+</html>

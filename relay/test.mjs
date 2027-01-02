@@ -428,6 +428,19 @@ try {
     ok("the others", (await (await as(kim, "rank")).json()).limit === 7 && all.places.join() === "studio" && all.news.vi === "Tối nay bảo trì" && all.oldest === 78 && !("free" in all));
     await turn("news", null), await turn("oldest", 0), await turn("free", 2);
     ok("and no more", (await now()).news === null);
+
+    // ---- for the dashboard
+    ok("who looks has the key", (await (await fetch(`${at}/now`)).text()).startsWith("Bida") && (await (await fetch(`${at}/now`, { headers: { "X-Bida-Key": "x" } })).text()).startsWith("Bida"));
+    const see = async () => (await fetch(`${at}/now`, { headers: key })).json(), was = await see();
+    const eye = await open("/hall/77"), looks = await open("/rank/77", kim.token), sits = await open("/new", kim.token);
+    await eye.until((m) => m.t === "hall"), await looks.until((m) => m.t === "wait"), await sits.until((m) => m.t === "room");
+    sits.tell({ t: "open", v: 77, id: "h", name: "x", game: "nine", race: 3, secs: 30, hall: "plain", table: 33, place: "street" });
+    await sits.until((m) => m.t === "table");
+    const sees = await see(), mine = sees.tables.find((t) => t.name === "kim01");
+    ok("the tables, and who looks", mine?.hall === "plain" && !("code" in mine) && !("id" in mine) && sees.watching === was.watching + 1 && sees.seeking === was.seeking + 1 && sees.switches.free === 2);
+    const day = new Date(Date.now() + 7 * 3_600_000);
+    ok("the most at once, by the hour", sees.peaks[day.toISOString().slice(0, 10)]?.length === 24 && sees.peaks[day.toISOString().slice(0, 10)][day.getUTCHours()] >= sees.watching);
+    for (const ws of [eye, looks, sits]) ws.close();
   }
 
   let last = 0;

@@ -14,7 +14,8 @@
 //   /rank/12      look for a ranked match: rank.mjs. Its room is one of these too, with both seats already given away
 //   /report       a player reports another (POST)
 //   /switches     what is open at the moment: switches.mjs
-//   /reports, /disputes, /ban, /set    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
+//   /now          all there is to look at, for dashboard.mjs: {"at","switches","tables","watching","seeking","peaks","reports","disputes"}
+//   /now, /reports, /disputes, /ban, /set    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
 //                 matches the two games did not agree on, keeping somebody out (account.mjs), and the switches
 //
 // A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
@@ -40,6 +41,7 @@ const LONGEST = 16_384;       // characters in one message
 const NO_ROOM = "no-room", FULL = "full";
 const LISTED_MS = 15 * 60_000;       // the host says it again every five minutes
 const REPORT_MS = 90 * 86_400_000;   // as the privacy policy has it
+const PEAKS = 30;                    // days of which it is known how many were here
 const REPORTS = 1000;                // no more than this are kept
 // the halls: so many tables, and so many more as soon as fewer than `spare` are free
 const HALLS = { plain: { size: 50, more: 50, spare: 6 }, club: { size: 24, more: 12, spare: 6 } };
@@ -68,6 +70,7 @@ export default {
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "ban" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ban(request, env);
       if (what === "switches") return shown(env);
+      if (what === "now" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return look(env);
       if (what === "set" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) {
         const answer = await set(request, env);
         if (!rankOpen(await switches(env))) await ladder(env).fetch(new Request("https://ladder/shut"));
@@ -113,6 +116,13 @@ export default {
 /// More than `limit` (wrangler.toml) from one address.
 export async function often(limit, request) {
   return limit ? !(await limit.limit({ key: request.headers.get("CF-Connecting-IP") ?? "" })).success : false;
+}
+
+/// Everything at once: looked at often, and each question counts on the free plan.
+async function look(env) {
+  const of = async (answer) => (await answer).json(), at = (how) => ladder(env).fetch(new Request(`https://ladder/${how}`));
+  const [halls, reports, disputes, { n }, all] = await Promise.all([of(lobby(env, "now")), of(lobby(env, "reports")), of(at("disputes")), of(at("seeking")), switches(env)]);
+  return json({ at: Date.now(), switches: all, ...halls, seeking: n, reports, disputes: disputes.map(({ at, names, said }) => ({ at, names, said })) });
 }
 
 async function report(request, env) {
@@ -208,7 +218,10 @@ export class Room {
     }
     for (const o of this.at(1 - seat)) o.send(message);
     if (m && this.ctx.getTags(ws).includes("rank")) await this.referee(seat, m);
-    else if (m) await this.listen(seat, m);
+    else if (m) {          // (one after the other: two that come together must not both find the rack uncounted)
+      this.heard = (this.heard ?? Promise.resolve()).catch(() => {}).then(() => this.listen(seat, m));
+      await this.heard;
+    }
   }
 
   /// The player's own name, or what a guest calls themselves with four digits behind it.
@@ -330,6 +343,7 @@ export class Lobby {
     this.ctx = ctx;
     this.kept = ctx.storage;
     this.rooms = null;     // code → what is kept of it
+    this.peak = null;      // today: {day, most: for each hour}
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -397,6 +411,25 @@ export class Lobby {
     return r.n;
   }
 
+  watching() {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === 1).length;
+  }
+
+  /// The most who were in the halls at once, hour by hour, in Vietnam: when is there anybody to play with?
+  async count(now) {
+    const d = new Date(now + 7 * 3_600_000), day = d.toISOString().slice(0, 10), h = d.getUTCHours();
+    const n = this.watching() + [...this.rooms.values()].reduce((sum, r) => sum + (r.two ? 2 : 1), 0);
+    if (this.peak?.day !== day) {
+      const most = (await this.kept.get(`peak:${day}`)) ?? Array(24).fill(0);
+      if (this.peak?.day !== day) this.peak = { day, most };
+      const old = [...(await this.kept.list({ prefix: "peak:" })).keys()].slice(0, -PEAKS);
+      for (const key of old) await this.kept.delete(key);
+    }
+    if (n <= this.peak.most[h]) return;
+    this.peak.most[h] = n;
+    await this.kept.put(`peak:${day}`, this.peak.most);
+  }
+
   watch(v) {
     const [client, server] = Object.values(new WebSocketPair());
     if (this.ctx.getWebSockets(`v${v}`).length >= WATCHERS) return new Response("full\n", { status: 503 });
@@ -423,7 +456,17 @@ export class Lobby {
     const [how, which] = new URL(request.url).pathname.split("/").filter(Boolean);
     const now = Date.now();
     await this.load();
-    if (how === "put") return json({ n: await this.put(which, await request.json(), now) });
+    if (how === "put") {
+      const n = await this.put(which, await request.json(), now);
+      await this.count(now);
+      return json({ n });
+    }
+    if (how === "now") {
+      await this.sweep(now);
+      const tables = [...this.rooms.values()].filter((r) => r.n > 0).map(({ v, hall, n, game, race, secs, place = "", name, two, name2 = "", s = [0, 0] }) => ({ v, hall, n, game, race, secs, place, name, ...(two ? { name2, s } : {}) }));
+      const peaks = Object.fromEntries([...(await this.kept.list({ prefix: "peak:" }))].map(([key, most]) => [key.slice(5), most]));
+      return json({ tables, watching: this.watching(), peaks });
+    }
     if (how === "drop") await this.drop(which);
     if (how === "switches") return json((await this.kept.get("switches")) ?? {});
     if (how === "switch") {
@@ -433,7 +476,9 @@ export class Lobby {
     }
     if (how === "hall") {
       await this.sweep(now);
-      return this.watch(Number(which));
+      const answer = this.watch(Number(which));
+      await this.count(now);
+      return answer;
     }
     if (how === "list") {
       await this.sweep(now);

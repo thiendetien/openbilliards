@@ -79,6 +79,12 @@ node relay/moderate.mjs unban teo99
 Cấm theo tên trong game, tối đa 3650 ngày. Người bị cấm vẫn chơi một mình được; trận đang đánh thì đánh nốt. Xóa tài khoản rồi
 đăng nhập lại bằng cùng tài khoản Google thì vẫn còn bị cấm. Hết hạn là máy chủ tự quên.
 
+## Bảng quản lý
+
+Nhấp đúp `QuanLyMayChu.bat` ở thư mục gốc (`dashboard.mjs`, trang trong `dashboard/`): xem ai đang ở sảnh, giờ nào đông, ai bị báo cáo; đổi
+các công tắc bên dưới; cấm và bỏ cấm. Chạy trên máy này, máy khác trong mạng không vào được. Mật khẩu là `REPORT_KEY`, gõ mỗi lần mở,
+không lưu ra đĩa. Trang tự xem lại sau 30 giây khi cửa sổ đang hiện. Máy chủ nhớ số người đông nhất từng giờ trong 30 ngày, chỉ là con số.
+
 ## Công tắc
 
 Đổi được lúc máy chủ đang chạy, không phải cập nhật game hay đưa lại máy chủ (`switches.mjs`, trong game là `switches.gd`). Cần đặt
