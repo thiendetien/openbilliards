@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Ladder, after, begun, comes, ends, goes, hear, inSeason, judge, next, ranked, season } from "./rank.mjs";
 import { rankOpen } from "./switches.mjs";
+import { APPLE, BUNDLE, PRODUCTS, comes_to, pass } from "./store.mjs";
 import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
@@ -25,6 +26,28 @@ for (const kind of ["cue", "cloth"]) {
 ok("same prices as the game", JSON.stringify(Object.entries(prices).sort()) === JSON.stringify(Object.entries(PRICES).sort()));
 ok("same limits", num("GIFT") === GIFT && num("A_DAY") === A_DAY);
 ok("same cups", /const CUP := (\[.*?\])/.exec(earnings)[1].replaceAll(" ", "") === JSON.stringify(CUPS));
+
+// Apple, played by a few lines
+{
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]), b64 = (b) => Buffer.from(b).toString("base64url"), jws = (o) => `${b64("{}")}.${b64(JSON.stringify(o))}.x`;
+  const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64").replace(/(.{64})/g, "$1\n")}\n-----END PRIVATE KEY-----\n`;
+  const env = { APPLE_KEY: pem, APPLE_KEY_ID: "KID", APPLE_ISSUER: "iss" }, [head, mid, sig] = (await pass(env)).split("."), read = (t) => JSON.parse(Buffer.from(t, "base64url"));
+  ok("our pass for Apple is signed and short", await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, Buffer.from(sig, "base64url"), Buffer.from(`${head}.${mid}`)) && read(head).alg === "ES256" && read(head).kid === "KID" && read(mid).bid === BUNDLE && read(mid).exp - read(mid).iat === 300);
+  const real = globalThis.fetch, t = { bundleId: BUNDLE, productId: `${BUNDLE}.all`, originalTransactionId: "77" }, asked = [];
+  const look = async (...answers) => {
+    globalThis.fetch = async (where) => (asked.push(where), answers.length > 1 ? answers.shift() : answers[0])();
+    return APPLE.look(env, "78").catch(() => "no answer").finally(() => (globalThis.fetch = real));
+  };
+  const says = (o) => () => new Response(JSON.stringify({ signedTransactionInfo: jws({ ...t, ...o }) })), none = () => new Response("{}", { status: 404 });
+  const first = await look(says({}));
+  ok("a purchase", first.id === "77" && first.what === "all" && first.good === true && asked.length === 1 && asked[0].endsWith("/inApps/v1/transactions/78"));
+  ok("one made while trying", (await look(none, says({}))).good === true && asked.at(-1).includes("sandbox"));
+  ok("nothing of another app's, nothing unknown, nothing paid back", (await look(says({ bundleId: "x" }))) === null && (await look(says({ productId: "toString" }))) === null && (await look(none)) === null && (await look(says({ revocationDate: 5 }))).good === false);
+  ok("no answer is not a no", (await look(() => new Response("", { status: 401 }))) === "no answer" && (await look(() => new Response("", { status: 500 }))) === "no answer");
+  ok("what purchases come to", comes_to({}) === "" && comes_to({ 1: "table" }) === "table" && comes_to({ 1: "all" }) === "all" && comes_to({ 1: "upgrade" }) === "" && comes_to({ 1: "upgrade", 2: "table" }) === "all" && comes_to({ 1: "upgrade" }, "table") === "all" && comes_to({ 1: "table" }, "all") === "all");
+  const ids = [...readFileSync(here("../game/scripts/store.gd"), "utf8").matchAll(/"(vn\.[\w.]+)"/g)].map((m) => m[1]).sort();
+  ok("the game asks for the same things", ids.join() === Object.keys(PRODUCTS).sort().join());
+}
 
 // Google and Firebase, played by a few lines: what is sent to them, and what comes of it
 {
@@ -448,6 +471,28 @@ try {
     await call("/done", { name: "lan02" }, key);
     const now = (await see()).reports;
     ok("reports that are dealt with go, by who has the key", kept === 2 && !now.some((r) => r.name === "lan02") && now.some((r) => r.name === "other1"));
+  }
+
+  // ---- paid for
+  {
+    const ann = (await signIn("ann")).got, ben = (await signIn("ben")).got, buy = async (who, transaction) => { const r = await as(who, "bought", { transaction }); return { status: r.status, ...(await r.json()) }; };
+    const has = async (who) => (await (await as(who, "sync", { rev: 0 })).json()), part = (o) => `e30.${Buffer.from(JSON.stringify(o)).toString("base64url")}.x`;
+    const notify = (id) => call("/apple/notify", { signedPayload: part({ data: { signedTransactionInfo: part({ transactionId: id }) } }) });
+    ok("nobody buys without an account, or with an odd number", (await call("/me/bought", { transaction: "1000" })).status === 401 && (await buy(ann, "../1")).status === 400 && (await buy(ann, 1000)).status === 400 && (await as(ann, "paid", { id: "1000", buys: "all" })).status === 404);
+    ok("nothing for what was never bought, or paid back", (await buy(ann, "8880")).why === "none" && (await buy(ann, "1009")).why === "none" && (await has(ann)).pack === "");
+    const first = await buy(ann, "1000"), twice = await buy(ann, "1000");
+    ok("the small pack and its coins, once", first.pack === "table" && first.coins === 600 && twice.pack === "table" && twice.coins === 600 && (await has(ann)).pack === "table");
+    ok("not for a second account", (await buy(ben, "1000")).why === "other" && (await has(ben)).pack === "");
+    ok("the step up", (await buy(ann, "3000")).pack === "all" && (await has(ann)).coins === 600);
+    ok("and alone it is nothing", (await buy(ben, "3100")).pack === "" && (await has(ben)).pack === "");
+    await notify("5555"), await call("/apple/notify", "x"), await notify("3000");
+    ok("Apple saying something changes nothing by itself", (await has(ann)).pack === "all");
+    await notify("3009");
+    const less = (await has(ann)).pack;
+    await notify("1009");
+    ok("the money back, the pack gone", less === "table" && (await has(ann)).pack === "");
+    await buy(ann, "2000"), await as(ann, "delete");
+    ok("whoever deletes the account can have it on a new one", (await buy(ben, "2000")).pack === "all");
   }
 
   // ---- the switches

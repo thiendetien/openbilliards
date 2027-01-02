@@ -18,6 +18,7 @@
 //                              → {"name"}, or 409 {"why":"taken"}, or 409 {"why":"has","name"}
 //   POST /me/rank              how they stand in ranked play, and how many matches are left today (rank.mjs)
 //   POST /me/top               the best of this season
+//   POST /me/bought            a pack paid for at the App Store (store.mjs)
 //   POST /me/out, /me/delete   (deleted: the name is free again)
 // For whoever runs the relay (worker.mjs, REPORT_KEY):
 //   POST /ban                  {"name","days"}: kept from playing online for so long, 0: no longer → {"until"}
@@ -32,13 +33,14 @@
 
 import { often } from "./worker.mjs";
 import { best, inAccount, unlist } from "./rank.mjs";
+import { about as whichOne, APPLE, comes_to } from "./store.mjs";
 
 const LOGIN_MS = 10 * 60_000;
 const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
 const SESSIONS = 10;                   // devices to an account
 const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
-const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban", "about"];   // asked by the relay itself, never from outside (me())
+const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban", "about", "paid", "refunded"];   // asked by the relay itself, never from outside (me())
 const LONGEST_BAN = 3650;              // days
 const WITH_PACK = 500;                 // coins that come with the first one
 const PRESENT = 5000;                  // coins at a time
@@ -69,6 +71,7 @@ const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
 /// The same from the number a name is kept with (me()), which is not the one in a token.
 const holder = (env, number) => env.ACCOUNT.get(env.ACCOUNT.idFromString(number));
+// (purchases are kept as names are: "apple-<number>" belongs to one account)
 const nick = async (env, name, how, who) => (await post(env.NICK.get(env.NICK.idFromName(name)), how, { who })).json();
 const bearer = (request) => /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "");
 
@@ -251,9 +254,10 @@ async function take(request, env, id) {
 async function me(request, env, how) {
   const token = bearer(request);
   if (!token) return no(401);
-  if (!["sync", "name", "rank", "top", "out", "delete"].includes(how)) return no(404);
+  if (!["sync", "name", "rank", "top", "bought", "out", "delete"].includes(how)) return no(404);
   const said = await body(request, SAID);
   if (!said) return no(400);
+  if (how === "bought") return bought(request, env, token, said);
   const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
   if (got.status === 401) log("session refused", { who: token[1].slice(0, 8) });
   const says = await got.json();
@@ -266,6 +270,44 @@ async function me(request, env, how) {
     return answer({});
   }
   return answer(says, got.status);
+}
+
+async function bought(request, env, token, said) {
+  if (typeof said.transaction !== "string" || !/^\d{1,24}$/.test(said.transaction)) return no(400);
+  if (!(await named(request, env)).id) return no(401);
+  if (await often(env.DOORS, request)) return no(429);
+  if (!APPLE.ready(env)) return no(503);
+  let t;
+  try {
+    t = await APPLE.look(env, said.transaction);
+  } catch (e) {
+    log("apple did not answer", { message: String(e?.message).slice(0, 60) });
+    return no(503);                    // (the game asks again)
+  }
+  if (!t?.good) return answer({ why: "none" }, 409);
+  const got = await post(account(env, token[1]), "paid", { id: t.id, buys: t.what });
+  log("bought", { who: token[1].slice(0, 8), what: t.what, status: got.status });
+  return answer(await got.json(), got.status);
+}
+
+/// Apple has something to say about a purchase: if the money has gone back, so does the pack.
+export async function notified(request, env) {
+  if (await often(env.DOORS, request)) return no(429);
+  const number = whichOne(await body(request, SAID));
+  if (!number || !APPLE.ready(env)) return answer({});
+  let t;
+  try {
+    t = await APPLE.look(env, number);
+  } catch {
+    return no(503);                    // (Apple sends it again later)
+  }
+  if (!t || t.good) return answer({});
+  const { who } = await nick(env, `apple-${t.id}`, "whose");
+  if (who) {
+    await post(holder(env, who), "refunded", { id: t.id });
+    log("paid back", { who: who.slice(0, 8), what: t.what });
+  }
+  return answer({});
 }
 
 /// What was sent, when it is an object and no longer than `most`; else null.
@@ -369,6 +411,8 @@ export class Account {
       return answer({ until });
     }
     if (how === "about") return answer(await this.about(sent, sessions, now));
+    if (how === "paid") return this.paid(sent);
+    if (how === "refunded") return this.refunded(sent.id);
     if (OWN.includes(how)) return answer(await inAccount(this.kept, this.env, how, sent, now));
     const session = sessions.find((s) => s.key === key);
     if (!session) return no(401);
@@ -383,6 +427,7 @@ export class Account {
     if (how === "delete") {
       const last = (await this.kept.get("keep")) ?? null, name = (await this.kept.get("name")) ?? "", barred = (await this.kept.get("barred")) ?? 0;
       for (const k of ["name", "wants"]) await this.give(await this.kept.get(k));
+      for (const id of Object.keys((await this.kept.get("paid")) ?? {})) await this.give(`apple-${id}`);      // (whoever paid can have it back on a new account)
       await this.kept.deleteAll();
       this.times = [];
       if (barred > now) await this.bar(barred);      // (or one could come back at once by deleting the account)
@@ -416,6 +461,28 @@ export class Account {
     purse.packed = true;
     purse.coins += WITH_PACK;
     await this.kept.put("purse", purse);
+  }
+
+  /// This purchase is theirs, unless another account has it.
+  async paid({ id, buys }) {
+    if (!(await nick(this.env, `apple-${id}`, "take", this.me())).got) return answer({ why: "other" }, 409);
+    const paid = { ...((await this.kept.get("paid")) ?? {}), [id]: buys }, purse = await this.kept.get("purse");
+    await this.kept.put("paid", paid);
+    const pack = comes_to(paid, (await this.kept.get("pack")) ?? "");
+    if (pack) await this.gets(pack, purse);
+    return answer({ pack, coins: purse.coins });
+  }
+
+  /// The pack goes back to what is still paid for. (One that was a present as well goes too: it can be given again.)
+  async refunded(id) {
+    const { [id]: gone, ...paid } = (await this.kept.get("paid")) ?? {};
+    if (!gone) return answer({});
+    await this.kept.put("paid", paid);
+    await this.give(`apple-${id}`);
+    const pack = comes_to(paid);
+    if (pack) await this.kept.put("pack", pack);
+    else await this.kept.delete("pack");
+    return answer({});
   }
 
   /// For whoever runs the relay: does what is asked and says how they stand.

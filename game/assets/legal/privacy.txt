@@ -14,7 +14,7 @@ Khi bạn báo cáo một người chơi, máy chủ lưu mã số và tên củ
 
 3. Khi bạn đăng nhập
 Đăng nhập diễn ra trên trang của Google trong trình duyệt. Google đưa một mã số định danh, tên và ảnh đại diện của bạn cho Firebase Authentication, dịch vụ đăng nhập của Google mà chúng tôi dùng. Firebase giữ những thứ đó cùng thời điểm bạn đăng nhập. Máy chủ của chúng tôi chỉ lưu bản băm của mã tài khoản Firebase và một khóa để xóa được tài khoản đó khi bạn yêu cầu. Tên và ảnh đi qua máy chủ của chúng tôi để tới game, tối đa 10 phút, rồi chỉ nằm trên máy bạn. Game dùng chúng để hiện ở góc menu, người chơi khác không thấy. Ảnh được tải thẳng từ máy chủ của Google. Chúng tôi không nhận mật khẩu hay email của bạn. Trang đăng nhập đặt một cookie dùng cho đúng lần đăng nhập đó, tối đa 10 phút.
-Máy chủ lưu những thứ gắn với tài khoản: số xu và số xu kiếm được theo ngày, cơ và nỉ đã mua, gói mở khóa bạn có, tên bạn đặt, cơ đang dùng, thống kê, cúp, lý lịch cơ, kỷ lục, điểm rank, số trận rank đã đánh và đã thắng, những người bạn vừa gặp trong ngày, số trận online trong ngày, những lần bỏ trận, và lần dùng gần nhất của mỗi máy đã đăng nhập. Chúng tôi dùng chúng để bạn chơi tiếp trên máy khác và để chống gian lận. Dữ liệu nằm trên dịch vụ của Cloudflare, có thể ở ngoài nước bạn. Nhật ký đăng nhập chỉ có một phần mã số tài khoản và được giữ vài ngày.
+Máy chủ lưu những thứ gắn với tài khoản: số xu và số xu kiếm được theo ngày, cơ và nỉ đã mua, gói mở khóa bạn có và mã số giao dịch của nó, tên bạn đặt, cơ đang dùng, thống kê, cúp, lý lịch cơ, kỷ lục, điểm rank, số trận rank đã đánh và đã thắng, những người bạn vừa gặp trong ngày, số trận online trong ngày, những lần bỏ trận, và lần dùng gần nhất của mỗi máy đã đăng nhập. Chúng tôi dùng chúng để bạn chơi tiếp trên máy khác và để chống gian lận. Dữ liệu nằm trên dịch vụ của Cloudflare, có thể ở ngoài nước bạn. Nhật ký đăng nhập chỉ có một phần mã số tài khoản và được giữ vài ngày.
 Mỗi tên chỉ thuộc về một tài khoản. Xóa tài khoản thì người khác lấy được tên đó.
 Nếu tài khoản bị khóa chơi online vì phá luật, máy chủ lưu ngày hết khóa và tên bạn đặt tới ngày đó. Tên phạm luật có thể bị bỏ, khi đó game hỏi bạn tên khác.
 Máy chủ đếm mỗi ngày có bao nhiêu người mới và bao nhiêu trận online, chỉ là con số, không ghi đó là ai.
@@ -24,7 +24,7 @@ Dữ liệu được giữ tới khi bạn xóa tài khoản. Riêng ngày hết
 Không quảng cáo, không theo dõi bạn qua các ứng dụng khác, không dùng công cụ phân tích của bên thứ ba. Không xin quyền vị trí, danh bạ, máy ảnh, micro hay ảnh.
 
 5. Phần của Apple
-Khi bạn tải game từ App Store hoặc TestFlight, Apple xử lý dữ liệu theo chính sách riêng của Apple. Nếu bạn cho phép trên thiết bị, Apple có thể gửi cho chúng tôi báo cáo lỗi và số liệu sử dụng. Khi dùng TestFlight, góp ý bạn gửi kèm những thông tin mà TestFlight hiển thị cho bạn.
+Khi bạn tải game từ App Store hoặc TestFlight, Apple xử lý dữ liệu theo chính sách riêng của Apple. Nếu bạn cho phép trên thiết bị, Apple có thể gửi cho chúng tôi báo cáo lỗi và số liệu sử dụng. Khi bạn mua gói, Apple thu tiền và chúng tôi không thấy thông tin thẻ của bạn. Máy chủ của chúng tôi gửi mã số giao dịch cho Apple để hỏi giao dịch đó có thật không. Khi dùng TestFlight, góp ý bạn gửi kèm những thông tin mà TestFlight hiển thị cho bạn.
 
 6. Xóa dữ liệu
 Đã đăng nhập thì vào Cài đặt, Tài khoản, chọn Xóa tài khoản: dữ liệu trên máy chủ, tài khoản Firebase và tiến trình trên máy đó bị xóa. Đăng xuất chỉ xóa tiến trình trên máy, không xóa tài khoản.

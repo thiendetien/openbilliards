@@ -111,6 +111,15 @@ if (!process.env.GOOGLE_ID) {   // whoever presses the button is the one player 
   PROVIDERS.trial = { name: "người chơi thử", ready: () => true, go: (_env, back, state) => `${back}?state=${state}&code=x`, who: async (_env, _back, code) => ({ who: `trial:${process.env.BIDA_WHO ?? 1}${code === "x" ? "" : code}`, name: "Người chơi thử" }) };
 }
 
+const { APPLE } = await import("./store.mjs");
+if (!process.env.APPLE_KEY) {   // the purchases there are: 1… the small pack, 2… the large one, 3… the step up; 9 behind it: paid back
+  APPLE.ready = () => true;
+  APPLE.look = async (_env, number) => {
+    const what = { 1: "table", 2: "all", 3: "upgrade" }[number[0]];
+    return what ? { id: number.replace(/9$/, "0"), what, good: !number.endsWith("9") } : null;
+  };
+}
+
 class Ctx {
   constructor(over, wake = () => {}) {   // `over`: nothing is kept here any more
     this.sockets = new Map();   // socket → tags
@@ -182,6 +191,9 @@ const env = {
   GOOGLE_ID: process.env.GOOGLE_ID,
   GOOGLE_SECRET: process.env.GOOGLE_SECRET,
   FIREBASE_KEY: process.env.FIREBASE_KEY,
+  APPLE_KEY: process.env.APPLE_KEY,
+  APPLE_KEY_ID: process.env.APPLE_KEY_ID,
+  APPLE_ISSUER: process.env.APPLE_ISSUER,
   ACCOUNT: kind(Account),
   LOGIN: kind(Login),
   NICK: kind(Nick),

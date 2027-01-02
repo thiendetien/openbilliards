@@ -26,6 +26,8 @@ mod rack;
 mod sound;
 mod turning;
 #[cfg(target_os = "ios")]
+mod app_store;
+#[cfg(target_os = "ios")]
 mod web_sign_in;
 mod wire;
 

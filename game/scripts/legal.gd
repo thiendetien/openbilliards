@@ -7,7 +7,7 @@ class_name Legal
 extends RefCounted
 
 ## Raise it when the policy or the terms change in substance: a phone asks again.
-const VERSION := 12
+const VERSION := 13
 const DIR := "res://assets/legal/"
 
 

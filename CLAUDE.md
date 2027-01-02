@@ -121,7 +121,7 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
   Mùa dài một quý, sang mùa điểm lùi nửa đường về 800 và xếp hạng lại; bảng xếp hạng 100 người.
 
 - **Hai gói mua một lần** (2027-01-02, `game/scripts/packs.gd`, trang Gói trong Cửa hàng): Chủ bàn và Mở khóa tất cả. Gói nằm ở tài khoản trên máy chủ.
-  Chỉ khóa khi bật công tắc `shop` trên máy chủ, đang tắt vì chưa nối thanh toán. Người có gói mở phòng thì bạn vào chơi không cần gói.
+  Chỉ khóa khi bật công tắc `shop` trên máy chủ, đang tắt. Mua qua App Store (`store.gd`, `app_store.rs`, `relay/store.mjs`): máy chủ hỏi lại Apple rồi mới mở. Người có gói mở phòng thì bạn vào chơi không cần gói.
 
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng

@@ -81,3 +81,5 @@ macos/MacShellCore/.swiftpm/
 web/.scenario-render-server-*.pid
 web/.scenario-render-server-*.pid.*
 web/.scenario-render-nonce-*
+# the key to the App Store (relay/README.md)
+*.p8

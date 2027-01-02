@@ -7,7 +7,7 @@ class_name Packs
 extends RefCounted
 
 const NAMES := {"table": "Chủ bàn", "all": "Mở khóa tất cả"}
-const PRICES := {"table": ["49.000 đ", "$2.99"], "all": ["99.000 đ", "$4.99"], "more": ["50.000 đ", "$2.00"]}     # "more": from the small one to the large one. A store tells its own
+const PRICES := {"table": ["49.000 đ", "$2.99"], "all": ["99.000 đ", "$4.99"], "more": ["50.000 đ", "$1.99"]}     # "more": from the small one to the large one. Where there is a store it tells its own (store.gd)
 const GIVES := {
 	"table": ["10 bi, 8 bi và đánh đền 3-6-9", "Chơi ở cả 6 phòng", "Tạo phòng có mã, mở bàn ở Sảnh Câu lạc bộ", "Đánh online bao nhiêu trận cũng được", "Tặng 500 xu"],
 	"all": ["Mọi thứ trong gói Chủ bàn", "Đủ 18 cây cơ, có 3 cây chỉ gói này mới có", "Đủ 11 màu nỉ", "Đấu máy mức Giỏi và Cao thủ", "Cả 5 giải đấu"],

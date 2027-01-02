@@ -48,6 +48,30 @@ Người ngoài đăng nhập mà Google báo app đang thử nghiệm thì vào
 Đổi sang tên miền riêng thì thêm một redirect URI nữa, ai cũng vẫn vào đúng tài khoản cũ.
 Sửa phần iOS (`web_sign_in.rs`) thì trên Mac phải chạy lại `./game/build-native.sh ios`.
 
+### Bán gói qua App Store
+
+Game báo mã giao dịch (`POST /me/bought`), máy chủ hỏi lại Apple rồi mới mở gói (`store.mjs`). Chưa có ba secret dưới đây thì không ai mua được gì.
+
+1. https://appstoreconnect.apple.com, mục Business: ký **Paid Apps Agreement**, điền ngân hàng và thuế. Chưa xong thì App Store không trả giá nào về game.
+2. Trong app Bida Sim (bundle `vn.thien.bidasim`), mục In-App Purchases, tạo ba món loại **Non-Consumable**, không bật Family Sharing:
+   | Product ID | Giá |
+   |---|---|
+   | `vn.thien.bidasim.table` | 49.000 đ, $2.99 |
+   | `vn.thien.bidasim.all` | 99.000 đ, $4.99 |
+   | `vn.thien.bidasim.upgrade` | 50.000 đ, $1.99 (từ Chủ bàn lên Mở khóa tất cả) |
+3. Users and Access, Integrations, In-App Purchase: tạo khóa, tải file `.p8` (chỉ tải được một lần), chép Key ID và Issuer ID. Rồi trong thư mục `relay`, dán từng thứ khi được hỏi:
+   ```bash
+   npx wrangler secret put APPLE_KEY_ID
+   npx wrangler secret put APPLE_ISSUER
+   npx wrangler secret put APPLE_KEY
+   ```
+   `APPLE_KEY` là cả nội dung file `.p8`. Không bao giờ để file này trong repo.
+4. App Information, App Store Server Notifications, điền cả Production và Sandbox, Version 2: `https://bida-relay.bidasim9.workers.dev/apple/notify`. Nhờ nó, ai được hoàn tiền thì gói tự đóng.
+5. Trên Mac chạy lại `./game/build-native.sh ios` rồi export. Mua thử bằng tài khoản Sandbox hoặc TestFlight thì không mất tiền.
+6. Mua thử được rồi mới bật "Bán gói" trong bảng quản lý.
+
+Một lần mua chỉ thuộc một tài khoản Bida Sim. Người mua nhầm tài khoản thì tặng gói cho tài khoản kia trong bảng quản lý.
+
 - Tên: mỗi tên một Durable Object (`Nick`) ghi nó thuộc tài khoản nào. `POST /me/name` lấy tên, một tài khoản một tên, không đổi; xóa tài khoản thì trả tên lại. Vào phòng kèm khóa đăng nhập thì máy chủ tự ghi tên thật vào `open` và `hello`, không thì thêm bốn số phía sau.
 - Xu: game báo mỗi ngày kiếm bao nhiêu và mua gì, máy chủ cộng lại theo trần mỗi ngày và giá của chính nó. Sửa giá hay trần thì sửa cả `wallet.gd` và `account.mjs`, `test.mjs` so hai bên.
 - Máy chủ không xem lại trận đấu, nên người sửa game vẫn khai khống được tới kịch trần, và lần đăng nhập đầu khai được cả những ngày trước đó. Đồ bán bằng tiền thật không được dựa vào số xu này.

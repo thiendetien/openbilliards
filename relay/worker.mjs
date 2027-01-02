@@ -31,7 +31,7 @@
 // The relay itself says: room, no, peer, table. Everything else is the players'.
 
 // /login and /me are the accounts: account.mjs.
-import { accounts, ban, named, player } from "./account.mjs";
+import { accounts, ban, named, notified, player } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
 import { begun, comes, goes, hear, judge, ladder, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
 export { Ladder } from "./rank.mjs";
@@ -67,6 +67,7 @@ export default {
     const [what, code] = new URL(request.url).pathname.split("/").filter(Boolean);
     if ((request.headers.get("Upgrade") ?? "").toLowerCase() !== "websocket") {
       if (what === "login" || what === "me") return accounts(request, env);
+      if (what === "apple" && code === "notify" && request.method === "POST") return notified(request, env).catch(() => new Response("later\n", { status: 503 }));
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "switches") return shown(env);

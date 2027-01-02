@@ -24,6 +24,7 @@ var code := ""                     # the number the browser must show too, "" wh
 var photo: Texture2D               # their picture at Google, null for none (yet)
 var refused := ""                  # the name chosen on this device that somebody else has
 var trouble := ""                  # what went wrong last, for the page
+var store: Store
 var free := func() -> bool: return true        # may what the player has change now? Not in a match
 var _cfg := ConfigFile.new()
 var _login := {}                   # {id, key, url} while signing in
@@ -41,6 +42,8 @@ func _ready() -> void:
 	Packs.held = _cfg.get_value("me", "pack", "") if state == IN else ""
 	if state == IN:
 		_see_photo()
+	store = Store.new(self)
+	add_child(store)
 	var t := Timer.new()
 	t.wait_time = EVERY
 	t.timeout.connect(func(): if _unsaid(): sync())
@@ -239,6 +242,16 @@ func ask_rank(done: Callable) -> void:
 ## The best of the season. `done` gets {} when there was no answer.
 func ask_top(done: Callable) -> void:
 	_ask_mine("top", {}, func(status: int, r: Dictionary): done.call(Rank.clean_top(r) if status == 200 else {}))
+
+
+## Something has been paid for (store.gd): `done` gets what the relay says to it.
+func bought(number: String, done: Callable) -> void:
+	_ask_mine("bought", {"transaction": number}, func(status: int, r: Dictionary):
+		if status == 200 and r.get("pack") in ["", "table", "all"]:
+			_keep("pack", r["pack"])
+			Packs.held = r["pack"]
+			sync()                     # (the coins that come with it)
+		done.call(status, r))
 
 
 func open_again() -> void:

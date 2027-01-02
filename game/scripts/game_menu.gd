@@ -1421,10 +1421,31 @@ func packs(from: Callable, need := "", why := "") -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
 	for which: String in Packs.NAMES:
-		row.add_child(PackCard.new(which, which == need or need == "" and which == "all"))
-	var foot := UiKit.label("Mua một lần, dùng mãi trên mọi máy của bạn. Không mua thì vẫn đánh 9 bi, đấu máy, hai giải đầu và online mỗi ngày.", 18, UiKit.IVORY)
-	foot.clip_text = true
-	v.add_child(foot)
+		row.add_child(PackCard.new(which, which == need or need == "" and which == "all", account.store))
+	var words := Lang.t("Mua một lần, dùng mãi trên mọi máy của bạn.")
+	var foot := UiKit.label(words, 18, UiKit.IVORY)
+	var last := UiKit.hbox(14)
+	v.add_child(last)
+	last.add_child(_plate([foot], 34))
+	last.add_spacer(false)
+	var store := account.store
+	if not store.here():
+		return
+	var back := UiKit.button("Khôi phục gói đã mua", store.restore, 230, 46)
+	last.add_child(back)
+	var had := Packs.held
+	var show_ := func():
+		if Packs.held != had:          # it is theirs now: on to what they wanted
+			UiSound.play("go")
+			(from if need != "" and Packs.bought(need) else packs.bind(home)).call()
+			return
+		back.disabled = store.busy
+		foot.text = Lang.t("Đang hỏi App Store…") if store.busy else store.trouble if store.trouble != "" else words
+		foot.add_theme_color_override("font_color", UiKit.GOLD if store.busy or store.trouble != "" else UiKit.IVORY)
+	store.look()
+	show_.call()
+	_root.tree_exiting.connect(func(): store.changed.disconnect(show_))
+	store.changed.connect(show_, CONNECT_DEFERRED)
 
 
 # ---- pieces -------------------------------------------------------------------

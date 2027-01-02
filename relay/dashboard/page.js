@@ -239,7 +239,7 @@ document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => {
   const what = b.dataset.save, to = READ[what]();
   if (to === null || to === undefined) return told(what, MISSING[what], true);
   if (what === "online" && !to) return sure("Đóng chơi online? Người chơi sẽ không vào được sảnh, phòng hay rank cho tới khi bạn mở lại.", "Đóng", () => save(what, to));
-  if (what === "shop" && to) return sure("Bật bán gói? Ai chưa có gói sẽ bị khóa 10 bi, 8 bi, 3-6-9, các phòng khác The Studio, máy giỏi và ba giải sau. Game chưa nối thanh toán nên lúc này họ chưa tự mua được.", "Bật", () => save(what, to));
+  if (what === "shop" && to) return sure("Bật bán gói? Ai chưa có gói sẽ bị khóa 10 bi, 8 bi, 3-6-9, các phòng khác The Studio, máy giỏi và ba giải sau. Chỉ bật khi đã mua thử được trên iPad.", "Bật", () => save(what, to));
   save(what, to);
 }));
 for (const what of Object.keys(SHOW)) card(what).addEventListener("input", () => {

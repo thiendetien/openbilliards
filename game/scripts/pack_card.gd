@@ -8,7 +8,7 @@ const PICTURES := {"table": ["res://assets/menu/eight.webp", Vector2(0.55, 0.45)
 
 
 ## `first`: the one the page is about.
-func _init(which: String, first: bool) -> void:
+func _init(which: String, first: bool, store: Store) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 0).flat()
 	add_theme_stylebox_override("panel", box)
@@ -25,7 +25,7 @@ func _init(which: String, first: bool) -> void:
 		var r := Rect2(Vector2.ZERO, top.size)
 		MenuTile.cover(top, picture, Slant.shape(r), PICTURES[which][1])
 		Slant.foot(top.get_canvas_item(), r, 76.0)
-		var cost := Packs.price(which)
+		var cost := store.price(which)
 		var px := 34
 		var wide := UiKit.LOUD.get_string_size(cost, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x if not mine else 0.0
 		var name_ := Packs.name_of(which).to_upper()
@@ -60,10 +60,15 @@ func _init(which: String, first: bool) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	list.add_child(gap)
-	# (no store is connected yet: this is where it will be asked)
-	var buy := UiKit.button("Bạn đã có gói này" if mine else "Chưa mua được ở bản này", Callable(), 0, 56, "Primary")
-	buy.disabled = true
+	var buy := UiKit.button("", store.buy.bind(which), 0, 56, "Primary")
 	list.add_child(buy)
+	var show_ := func():
+		buy.text = Lang.t("Bạn đã có gói này" if mine else "Chưa mua được ở bản này" if not store.here() else "Mua")
+		buy.disabled = mine or not store.can_buy(which)
+		top.queue_redraw()
+	show_.call()
+	store.changed.connect(show_)
+	tree_exiting.connect(func(): store.changed.disconnect(show_))
 	if which == "all" and Packs.held == "table":
 		list.add_child(UiKit.label("Bạn có gói Chủ bàn rồi nên chỉ trả phần chênh.", 17, UiKit.DIM))
 	if first:                          # round all of it, the picture too
