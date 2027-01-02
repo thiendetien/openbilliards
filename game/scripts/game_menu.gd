@@ -333,11 +333,6 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	foot.add_child(go)
 
 
-## The cloth of the table one is playing at, which lies beside it and changes at once.
-func cloths(from: Callable) -> void:
-	_cloths(_screen("Màu nỉ", from, 0.0, false), 3, Vector2(124, 66))
-
-
 ## The colours, and above them the name of the one in use, or how to get the one pressed.
 func _cloths(v: Container, across: int, cell: Vector2) -> void:
 	var cloth := _heading("")
@@ -984,8 +979,7 @@ func pause(kind: String) -> void:
 		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Thế bi khác"), "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
-	if not over_net:                   # (there both play on the same)
-		v.add_child(UiKit.button("Đổi màu nỉ", cloths.bind(pause.bind(kind)), 320))
+	if not over_net:                   # (hall and cloth are chosen before a game, never in it)
 		v.add_child(UiKit.button("Cửa hàng cơ", cues.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	if over_net and not stranger.is_empty():

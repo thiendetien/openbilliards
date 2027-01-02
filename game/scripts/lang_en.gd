@@ -284,7 +284,6 @@ const WORDS := {
 	"Đưa chuột về phía lỗ rồi thả ra": "Move towards the pocket, then let go",
 	"\nLăn chuột: đổi bi": "\nWheel: another ball",
 	"\nChuột phải: thôi": "\nRight button: cancel",
-	"Đổi màu nỉ": "Change the cloth",
 	"Chuột trái": "Left button",
 	"Chuột phải": "Right button",
 	"cơ đánh, cơ phá, cơ nhảy": "playing, break and jump cue",

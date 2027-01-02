@@ -1972,11 +1972,6 @@ func _on_key(ev: InputEventKey) -> void:
 				_press_tab()
 		KEY_H:
 			help_label.flip(shoot_style, flow != null and flow.game != "nine", marks.allowed(), online.playing())
-		KEY_C when not online.playing():      # (there both play on the same)
-			var next := (cloth_index + 1) % ClothPicker.COLORS.size()
-			while not ClothPicker.unlocked(next):
-				next = (next + 1) % ClothPicker.COLORS.size()
-			_set_cloth(next)
 		KEY_T:
 			shoot_style = "drag" if shoot_style == "stroke" else "stroke"
 			GameSettings.write("control/style", shoot_style)

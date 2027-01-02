@@ -208,7 +208,7 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
-Chơi Online thì cả hai máy dùng phòng và màu nỉ của người mở phòng (trận Rank: người ngồi ghế đầu), gửi trong `hello`, và không đổi nỉ giữa trận.
+Chơi Online thì cả hai máy dùng phòng và màu nỉ của người mở phòng (trận Rank: người ngồi ghế đầu), gửi trong `hello`. Vào bàn rồi thì phòng và nỉ khóa lại, ở mọi chế độ: không có nút hay phím nào đổi giữa chừng, đừng thêm lại.
 Có năm phòng. Phòng và màu nỉ chọn ngay ở trang tạo trận (`GameMenu._setup`), luyện tập và giải thì ở màn "Chọn bàn" (`GameMenu.choose_table`), không nằm trong
 Cài đặt; thử nhanh bằng `--hall=studio|street|hanoi|emerald|red|club`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.
