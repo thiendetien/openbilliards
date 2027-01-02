@@ -100,7 +100,7 @@ node relay/moderate.mjs set oldest 14               # bản game cũ hơn (Onlin
 ```
 
 Rank **đóng sẵn** cho tới khi `set rank on`. Đóng thì ai đang tìm trận được báo, trận đang đánh thì đánh nốt. Máy chủ đổi trong khoảng
-20 giây; game hỏi lại lúc mở và khi về trang chủ sau 5 phút, mất mạng thì dùng lần nghe cuối. `ChoiThuFull.bat` mở sẵn Rank.
+20 giây; game hỏi lại khi vào trang chủ và khi quay lại cửa sổ game lúc đang ở trang chủ (không hỏi theo giờ), mất mạng thì dùng lần nghe cuối. `ChoiThuFull.bat` mở sẵn Rank.
 
 ## Gói miễn phí chịu được bao nhiêu
 

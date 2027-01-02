@@ -55,6 +55,19 @@ func _init() -> void:
 	add_child(account)
 
 
+## Back at the game: has anything been opened or closed meanwhile (switches.gd)?
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and _on("home"):
+		if _root.get_meta("rank_open", false) != Switches.rank_open():      # (its hour has come)
+			_switched.call_deferred()
+		Switches.ask(self, _switched)
+
+
+func _switched() -> void:
+	if _on("home") and not is_instance_valid(_asking):
+		home()
+
+
 ## Is this page (its "page" mark) the one on the screen?
 func _on(page: String) -> bool:
 	return _root != null and _root.get_meta("page", "") == page
@@ -133,7 +146,7 @@ func home() -> void:
 		door()
 		return
 	account.look()
-	Switches.ask(self, func(): if _on("home") and not is_instance_valid(_asking): home())
+	Switches.ask(self, _switched)
 	if account.nameless():
 		naming(home)
 		return
@@ -163,6 +176,7 @@ func home() -> void:
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
 	net.focus = Vector2(0.7, 0.3)
+	_root.set_meta("rank_open", Switches.rank_open())
 	var first := climb if Switches.rank_open() else net      # the large one: where people are to be met now
 	var second := net if first == climb else climb
 	first.size_flags_stretch_ratio = 1.65

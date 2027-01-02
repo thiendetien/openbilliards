@@ -1,11 +1,11 @@
 # Copyright (c) 2027 Bida Sim fork authors.
 #
 # switches.gd — what is open at the moment, for everybody: whoever runs the relay turns it there
-# (relay/switches.mjs), and no game has to be updated for it. Asked for when the game starts and now and then
-# on the first page. Without a network it stays as it was last heard; never heard: ranked is closed.
+# (relay/switches.mjs), and no game has to be updated for it. Asked for when somebody comes to the first
+# page or back to the game while it shows, never by the clock. Without a network it stays as it was last heard; never heard: ranked is closed.
 class_name Switches
 
-const EVERY := 300.0           # not asked again sooner [s]
+const EVERY := 15.0            # not asked again sooner [s]
 const KEY := "online/switches"
 
 static var _now := {}
@@ -49,7 +49,6 @@ static func ask(on: Node, done: Callable) -> void:
 		http.queue_free()
 		var json := JSON.new()
 		if result != HTTPRequest.RESULT_SUCCESS or status != 200 or json.parse(body.get_string_from_utf8()) != OK or not json.data is Dictionary:
-			_asked = Time.get_ticks_msec() / 1000.0 - EVERY + 30.0
 			return
 		var new := clean(json.data)
 		if new != now():
