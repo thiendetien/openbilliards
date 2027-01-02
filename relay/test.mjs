@@ -3,7 +3,7 @@
 // test.mjs: accounts, tried from outside against local.mjs.   node relay/test.mjs
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { after, begun, comes, goes, hear, judge, next } from "./rank.mjs";
+import { Ladder, after, begun, comes, ends, goes, hear, inSeason, judge, next, ranked, season } from "./rank.mjs";
 import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
@@ -69,6 +69,24 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
 {
   const r = (points, games = 9) => ({ points, games });
   ok("the stronger the other, the more", after(r(1500), 1900, true) > after(r(1500), 1500, true) && after(r(1500), 1500, true) === 1525 && after(r(1500), 1500, false) === 1475 && after(r(1000), 1000, false) === 980);
+  const newYear = Date.UTC(2026, 11, 31, 17);     // midnight in Vietnam
+  ok("a season is a quarter, by the clock of Vietnam", season(newYear - 1) === "2026-4" && season(newYear) === "2027-1" && ends(newYear - 1) === newYear && season(ends(newYear)) === "2027-2");
+  const old = { points: 1900, games: 40, wins: 22, season: "2026-4", past: null, left: [1] }, anew = inSeason(old, newYear);
+  ok("with a new one half way back, and placed anew", anew.points === 1350 && anew.games === 0 && anew.wins === 0 && anew.past.points === 1900 && anew.past.season === "2026-4" && anew.left.length === 1 && inSeason(anew, newYear) === anew);
+  ok("who has not played loses nothing, and the first season takes nothing", inSeason(anew, ends(newYear)).points === 1350 && inSeason(anew, ends(newYear)).past.points === 1900 && inSeason({ points: 900, games: 3, season: "" }, newYear).points === 900);
+  const row = (who, points, wins = 1) => ({ who, points, wins, games: 9 });
+  ok("the best first, each once", ranked([row("a", 5), row("b", 9)], [row("a", 12), row("c", 9, 3)]).map((x) => x.who).join("") === "acb" && ranked(Array.from({ length: 400 }, (_, i) => row(`p${i}`, i)), []).length === 300);
+  globalThis.WebSocketRequestResponsePair ??= class {};
+  const shelf = new Map(), board = new Ladder({ storage: { get: async (x) => shelf.get(x), put: async (x, v) => void shelf.set(x, v) }, setWebSocketAutoResponse() {} }, {});
+  const tell = async (how, what) => (await board.fetch(new Request(`https://do/${how}`, { method: "POST", body: JSON.stringify(what) }))).json();
+  const s = { season: season(Date.now()), name: "dan01", points: 1200, games: 6, wins: 4 };
+  await tell("stand", [{ who: "a", ...s }, { who: "b", ...s, name: "eve01", points: 1300 }, { who: "c", ...s, season: "2020-1" }]);
+  const seen = await tell("top", { who: "a" });
+  ok("the list: no account numbers, one's own place, nothing of another season", seen.top.map((x) => x.name).join() === "eve01,dan01" && seen.me === 2 && !JSON.stringify(seen).includes("who") && (await tell("top", { who: "z" })).me === 0);
+  await tell("forget", { who: "b" });
+  ok("deleted: off the list", (await tell("top", { who: "a" })).top.length === 1);
+  shelf.set("best", { season: "2020-1", all: [{ who: "a", ...s }] });
+  ok("a new season begins with an empty list", (await tell("top", { who: "a" })).top.length === 0);
   ok("always something, never below nothing", after(r(9000), 0, true) === 9001 && after(r(5), 5, false) === 0);
   let p = 800, q = 800;
   for (let i = 0; i < 5; i++) [p, q] = [after(r(p, i), 900, true), after(r(q, i), 700, false)];
@@ -325,6 +343,8 @@ try {
   e.tell({ t: "score", s: [3, 0] }), d.tell({ t: "score", s: [3, 0] }), d.tell({ t: "bye" });
   await new Promise((r) => setTimeout(r, 150));
   const now1 = await stands(dan);
+  const top1 = await (await as(dan, "top")).json();
+  ok("nobody is listed before they are placed", top1.top.length === 0 && top1.me === 0 && (await fetch(`${at}/me/top`, { method: "POST", body: "{}" })).status === 401);
   ok("once", now1.points === 900 && now1.games === 1 && now1.wins === 1 && (await stands(eve)).points === 700);
   for (const ws of [d, e, again]) ws.close();
 
@@ -349,7 +369,7 @@ try {
   ok("looking on two devices: the first is told", (await look[0].until((m) => m.t === "no"))?.why === "busy");
   const third = await open("/rank/77", hoa.token), found = await third.until((m) => m.t === "match");
   ok("the second finds", (await look[1].until((m) => m.t === "match"))?.code === found?.code && Boolean(found));
-  ok("what goes on inside is not for outside", (await Promise.all(["settle", "begin", "played", "seek"].map((how) => as(gil, how, { won: true, id: "x", theirs: 9000 })))).every((r) => r.status === 404) && (await fetch(`${at}/disputes`)).status === 200 && !(await (await fetch(`${at}/disputes`)).text()).startsWith("["));
+  ok("what goes on inside is not for outside", (await Promise.all(["settle", "begin", "played", "seek", "stand", "forget"].map((how) => as(gil, how, { won: true, id: "x", theirs: 9000 })))).every((r) => r.status === 404) && (await fetch(`${at}/disputes`)).status === 200 && !(await (await fetch(`${at}/disputes`)).text()).startsWith("["));
   for (const ws of [alone, f1, f2, third, ...look]) ws.close();
 
   let last = 0;

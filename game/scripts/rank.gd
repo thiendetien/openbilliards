@@ -41,14 +41,46 @@ static func badge(which: int) -> Texture2D:
 	return _art[which]
 
 
-## {points, placed, placing, games, wins, left, limit, until}, whole numbers, whatever has come.
+## {points, placed, placing, games, wins, left, limit, until, ends, season, last}, whatever has come: `last` is the
+## season before, {season, points}, or {}.
 static func clean(r: Dictionary) -> Dictionary:
 	var out := {}
 	for key in ["points", "placed", "placing", "games", "wins", "left", "limit"]:
 		out[key] = clampi(int(Online._num(r, key)), -1, 1_000_000)
 	out["placing"] = maxi(out["placing"], 1)
 	out["until"] = Online._num(r, "until")
+	out["ends"] = Online._num(r, "ends")
+	out["season"] = _season(r.get("season"))
+	var was: Variant = r.get("last")
+	out["last"] = {"season": _season(was.get("season")), "points": clampi(int(Online._num(was, "points")), 0, 1_000_000)} if was is Dictionary and _season(was.get("season")) != "" else {}
 	return out
+
+
+## "2027-1", or "".
+static func _season(what: Variant) -> String:
+	return what if what is String and RegEx.create_from_string("^20\\d\\d-[1-4]$").search(what) else ""
+
+
+static func season_name(which: String) -> String:
+	return Lang.t("Mùa %s/%s") % [which.right(1), which.left(4)]
+
+
+## Which season it is and how long it still goes on, and the tier of the one before; "" when that is not known.
+static func season_line(r: Dictionary) -> String:
+	if r.get("season", "") == "":
+		return ""
+	var days := ceili((r["ends"] / 1000.0 - Time.get_unix_time_from_system()) / 86400.0)
+	var out := season_name(r["season"]) + (Lang.t(", còn %d ngày") % days if days > 0 else "")
+	return out + (Lang.t(". Mùa trước: %s") % name_of(r["last"]["points"]) if not r["last"].is_empty() else "")
+
+
+## The best of the season as the server tells them: {all: [{name, points, games, wins}], me: place or 0}.
+static func clean_top(r: Dictionary) -> Dictionary:
+	var all := []
+	for a: Variant in (r["top"] as Array).slice(0, 100) if r.get("top") is Array else []:
+		if a is Dictionary and Nick.ok(a.get("name")):
+			all.append({"name": a["name"], "points": clampi(int(Online._num(a, "points")), 0, 1_000_000), "games": clampi(int(Online._num(a, "games")), 0, 99_999), "wins": clampi(int(Online._num(a, "wins")), 0, 99_999)})
+	return {"all": all, "me": clampi(int(Online._num(r, "me")), 0, 100_000)}
 
 
 static func placed(r: Dictionary) -> bool:
@@ -186,3 +218,35 @@ class Clock extends Label:
 	func _process(_delta: float) -> void:
 		var s := (Time.get_ticks_msec() - _since) / 1000
 		text = "%d:%02d" % [s / 60, s % 60]
+
+
+## The best of the season, one under the other; `me` is one's own place.
+class Top extends Control:
+	const HIGH := 54.0
+	var _all := []
+	var _me := 0
+
+	func _init(top: Dictionary) -> void:
+		_all = top["all"]
+		_me = top["me"]
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mouse_filter = Control.MOUSE_FILTER_PASS       # (a finger on it moves the page)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size.y = HIGH * _all.size()
+
+	func _draw() -> void:
+		for i in _all.size():
+			var a: Dictionary = _all[i]
+			var y := i * HIGH
+			var mine := i + 1 == _me
+			if mine or i % 2 == 0:
+				draw_rect(Rect2(0, y, size.x, HIGH), Color(UiKit.GOLD, 0.20) if mine else Color(1, 1, 1, 0.035))
+			if mine:
+				draw_rect(Rect2(0, y, 4, HIGH), UiKit.GOLD)
+			var base := y + HIGH * 0.5 + 9.0
+			draw_string(UiKit.LOUD, Vector2(14, base + 1.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 56, 30 if i < 3 else 24, UiKit.GOLD if i < 3 else UiKit.DIM)
+			draw_texture_rect(Rank.badge(Rank.tier(a["points"])), Rect2(84, y + 2, HIGH - 4, HIGH - 4), false)
+			draw_string(UiKit.HEAD, Vector2(150, base), a["name"], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.32, 24, UiKit.IVORY)
+			draw_string(UiKit.SAY, Vector2(size.x * 0.50, base), Rank.name_of(a["points"]), HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.22, 22, Rank.color(a["points"]))
+			draw_string(UiKit.BODY, Vector2(size.x * 0.70, base - 1.0), Lang.t("%d trận, thắng %d") % [a["games"], a["wins"]], HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.18, 18, UiKit.DIM)
+			draw_string(UiKit.HEAD, Vector2(size.x - 120, base), str(a["points"]), HORIZONTAL_ALIGNMENT_RIGHT, 100, 24, UiKit.IVORY)

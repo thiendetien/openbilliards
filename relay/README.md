@@ -86,5 +86,8 @@ Người đang xem sảnh giữ một đường nối, máy chủ báo khi có b
 đổi khi hai máy báo cùng một tỉ số, hoặc khi một người bỏ trận. Hai máy báo lệch thì hủy trận và lưu lại,
 xem ở `/disputes` bằng `REPORT_KEY`.
 
+Mùa là một quý (giờ Việt Nam). Sang mùa mới điểm lùi nửa đường về 800 và đánh lại 5 trận xếp hạng; hạng mùa trước vẫn giữ.
+Bảng xếp hạng (`/me/top`) là 100 người điểm cao nhất mùa, chỉ tính người đã xếp hạng xong; xóa tài khoản là rời bảng.
+
 `FREE_A_DAY` trong `wrangler.toml` là số trận Online miễn phí mỗi ngày, đang để `0` là không giới hạn.
 Chỉ bật khi đã có gói để mua. Khách chưa đăng nhập thì máy chủ không đếm được.

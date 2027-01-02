@@ -17,6 +17,7 @@
 //   POST /me/name              {"name"}: the name others see, once for each account and for one account only
 //                              → {"name"}, or 409 {"why":"taken"}, or 409 {"why":"has","name"}
 //   POST /me/rank              how they stand in ranked play, and how many matches are left today (rank.mjs)
+//   POST /me/top               the best of this season
 //   POST /me/out, /me/delete   (deleted: the name is free again)
 //
 // Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
@@ -25,7 +26,7 @@
 // Coins are counted here: how many a day can bring and what things cost is decided by this file.
 
 import { often } from "./worker.mjs";
-import { inAccount } from "./rank.mjs";
+import { best, inAccount, unlist } from "./rank.mjs";
 
 const LOGIN_MS = 10 * 60_000;
 const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
@@ -203,13 +204,15 @@ async function take(request, env, id) {
 async function me(request, env, how) {
   const token = bearer(request);
   if (!token) return no(401);
-  if (!["sync", "name", "rank", "out", "delete"].includes(how)) return no(404);
+  if (!["sync", "name", "rank", "top", "out", "delete"].includes(how)) return no(404);
   const said = await body(request, SAID);
   if (!said) return no(400);
   const got = await post(account(env, token[1]), how, { key: await hash(token[2]), said });
   if (got.status === 401) log("session refused", { who: token[1].slice(0, 8) });
   const says = await got.json();
+  if (how === "top" && got.status === 200) return answer(await best(env, token[1]));
   if (how === "delete" && got.status === 200) {
+    await unlist(env, token[1]).catch(() => log("still listed", { who: token[1].slice(0, 8) }));
     const gone = says.keep ? await forget(env, says.keep).catch(() => false) : true;
     log("deleted", { who: token[1].slice(0, 8), firebase: gone });
     return answer({});
@@ -330,6 +333,7 @@ export class Account {
     if (this.times.length >= SYNCS) return no(429);
     this.times.push(now);
     if (how === "name") return this.call(said.name);
+    if (how === "top") return answer({});
     if (how === "rank") return answer(await inAccount(this.kept, this.env, "rank", {}, now));
     if (now - session.seen > 3_600_000) {
       session.seen = now;

@@ -204,7 +204,7 @@ func versus() -> void:
 
 ## Where the balls are in the picture of each game (tools/blender/stills.py prints them), in shares of it.
 const BALLS := {
-	"nine": Rect2(0.37, 0.27, 0.29, 0.37),
+	"nine": Rect2(0.35, 0.27, 0.33, 0.37),
 	"den": Rect2(0.27, 0.36, 0.46, 0.27),
 	"ten": Rect2(0.37, 0.25, 0.42, 0.37),
 	"eight": Rect2(0.36, 0.27, 0.44, 0.36),
@@ -540,6 +540,12 @@ func rank(error := "") -> void:
 	var day := UiKit.label("", 18, UiKit.DIM)
 	day.visible = false
 	right.add_child(day)
+	right.add_child(UiKit.button("Bảng xếp hạng", best_players))
+	var season := UiKit.label(Rank.season_line(now), 18, UiKit.DIM)
+	season.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	season.custom_minimum_size.x = 280
+	season.visible = season.text != ""
+	right.add_child(season)
 	var road := Rank.Road.new(now)
 	v.add_child(road)
 	var show_day := func(r: Dictionary):
@@ -553,9 +559,38 @@ func rank(error := "") -> void:
 			view.show_(account.ranked())
 			road.show_(account.ranked())
 			show_day.call(account.ranked())
+			season.text = Rank.season_line(account.ranked())
+			season.visible = season.text != ""
 		elif error == "":
 			hint.text = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.")
 			hint.visible = true)
+
+
+## The hundred best of this season.
+func best_players() -> void:
+	var v := _page("Bảng xếp hạng", rank)
+	var card := PanelContainer.new()
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 12).flat())
+	v.add_child(card)
+	var says := UiKit.label("Đang hỏi máy chủ…", 22, UiKit.DIM)
+	says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(says)
+	account.ask_top(func(top: Dictionary):
+		if not is_instance_valid(card) or card.is_queued_for_deletion():
+			return
+		if top.is_empty() or top["all"].is_empty():
+			says.text = Lang.t("Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.") if top.is_empty() else Lang.t("Mùa này chưa ai có hạng. Đánh đủ 5 trận rank là có tên ở đây.")
+			return
+		says.queue_free()
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		card.add_child(scroll)
+		scroll.add_child(Rank.Top.new(top))
+		if top["me"] > 4:                # (one's own line in the middle)
+			await get_tree().process_frame
+			if is_instance_valid(scroll):
+				scroll.scroll_vertical = int(Rank.Top.HIGH * (top["me"] - 0.5) - scroll.size.y * 0.5))
 
 
 func _glass(row: Container, ratio: float) -> PanelContainer:

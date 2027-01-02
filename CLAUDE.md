@@ -117,6 +117,7 @@ Giao diện **tiếng Việt** là chính (thêm tiếng Anh sau).
 - **Bắt buộc đăng nhập mới được chơi** (2027-01-02, `GameMenu.door`), đăng nhập một lần rồi thì không có mạng vẫn chơi được.
 - **Rank** (2027-01-02, `relay/rank.mjs`, `game/scripts/rank.gd`): 9 bi đua 3, mọi cây cơ đánh như nhau (`CueParts.EVEN`), bỏ trận lúc nào
   cũng là thua và người kia thắng. Người chưa mua gói có 5 trận Online mỗi ngày, tính chung bạn bè và rank; đang tắt (`FREE_A_DAY`) tới khi bán gói.
+  Mùa dài một quý, sang mùa điểm lùi nửa đường về 800 và xếp hạng lại; bảng xếp hạng 100 người.
 
 ### Quy ước code của repo gốc (cần tôn trọng)
 - `main.js`, `game.js`, `state.js` được đánh dấu "FROZEN" — tính năng mới cắm vào bằng

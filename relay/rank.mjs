@@ -8,9 +8,11 @@
 //       {"t":"wait","n"}              so many are looking, this one included
 //       {"t":"match","code","key"}    go to /join/<code> with the key; also for one who comes back to a match
 //       {"t":"no","why"}              sign-in, name, day (no free match left), locked ("until"), busy (again elsewhere)
-//   POST /me/rank                     {"points","placed","games","wins","left","limit","until"}
+//   POST /me/rank                     {"points","placed","games","wins","left","limit","until","season","ends","last"}
+//   POST /me/top                      {"top":[{"name","points","games","wins"}],"me"}: the best of this season, and one's own place among them, 0: none
 //
 // The points: 100 to a step, four steps to a tier. The first PLACING matches move them far.
+// A season is a quarter of a year. With a new one everybody goes half way back to where they began and is placed anew.
 
 const PLACING = 5;
 export const START = 800;
@@ -24,6 +26,7 @@ const LOCKS = [0, 0, 5, 30, 120];        // minutes, by how often one has walked
 const DISPUTES = 3;                      // within a week: locked for a day
 const LONGEST_MS = 3 * 3_600_000;        // no match is longer
 const SEEKERS = 3000, KEPT = 200;
+const SHOWN = 100, LISTED = 300;         // of the best (more are kept than shown: some will fall)
 
 const say = (ws, what) => {
   try {
@@ -41,6 +44,28 @@ export const ofAccount = (env, id, how, body) => post(account(env, id), how, bod
 /// How many matches a day are free; 0: no limit (until there is something to buy).
 export const limit = (env) => Math.max(0, Math.floor(Number(env.FREE_A_DAY ?? 0)) || 0);
 
+// ---- the seasons ------------------------------------------------------------------------
+/// "2027-1": the first quarter of that year, as it is in Vietnam.
+export function season(now) {
+  const d = new Date(now + 7 * 3_600_000);
+  return `${d.getUTCFullYear()}-${Math.floor(d.getUTCMonth() / 3) + 1}`;
+}
+
+/// When it is over.
+export function ends(now) {
+  const d = new Date(now + 7 * 3_600_000);
+  return Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3) - 7 * 3_600_000;
+}
+
+/// What an account holds, as it is in the season of `now`.
+export function inSeason(r, now) {
+  const s = season(now);
+  if (r.season === s) return r;
+  if (!r.season) return { ...r, season: s };
+  const last = r.games >= PLACING ? { season: r.season, points: r.points } : r.past;
+  return { ...r, season: s, past: last, points: r.games > 0 ? Math.round((r.points + START) / 2) : r.points, games: 0, wins: 0 };
+}
+
 // ---- what a match is worth ------------------------------------------------------------
 /// The points after a match against somebody with `theirs`.
 export function after({ points, games }, theirs, won) {
@@ -53,7 +78,7 @@ export function after({ points, games }, theirs, won) {
 }
 
 // ---- kept with the account: these run inside it ------------------------------------------
-const fresh = () => ({ points: START, games: 0, wins: 0, left: [], argued: [], met: [], last: [], match: null, days: {} });
+const fresh = () => ({ points: START, games: 0, wins: 0, left: [], argued: [], met: [], last: [], match: null, days: {}, season: "", past: null });
 
 const until = (r, now) => {
   const left = r.left.filter((t) => now - t < DAY_MS), argued = r.argued.filter((t) => now - t < 7 * DAY_MS);
@@ -63,12 +88,13 @@ const free = (r, pack, most, now) => (pack || most === 0 ? -1 : Math.max(0, most
 
 /// What the account knows of ranked play. null: not one of its questions.
 export async function inAccount(kept, env, how, said, now) {
-  const r = { ...fresh(), ...(await kept.get("rank")) };
+  const r = inSeason({ ...fresh(), ...(await kept.get("rank")) }, now);
   const left = free(r, (await kept.get("pack")) ?? "", limit(env), now), lock = until(r, now);
   if (r.match && now - r.match.at > LONGEST_MS + 600_000) r.match = null;
   switch (how) {
     case "rank":
-      return { points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, games: r.games, wins: r.wins, left, limit: limit(env), until: lock > now ? lock : 0 };
+      return { points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, games: r.games, wins: r.wins, left, limit: limit(env), until: lock > now ? lock : 0,
+        season: r.season, ends: ends(now), last: r.past };
     case "seek": {
       const name = (await kept.get("name")) ?? "";
       if (r.match) return { match: { code: r.match.code, key: r.match.key } };
@@ -105,6 +131,7 @@ export async function inAccount(kept, env, how, said, now) {
       if (said.argued) r.argued = [...r.argued, now].slice(-10);
       if (r.match?.id === said.id) r.match = null;
       const says = { before, points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, left: free(r, (await kept.get("pack")) ?? "", limit(env), now) };
+      if (r.games >= PLACING) says.stand = { season: r.season, name: (await kept.get("name")) ?? "", points: r.points, games: r.games, wins: r.wins };
       r.last = [...r.last, { id: said.id, says }].slice(-5);
       await kept.put("rank", r);
       return says;
@@ -181,15 +208,30 @@ export function next(k) {
 }
 
 /// Tells both accounts, and gives back what to tell the players.
-export function settle(env, k) {
+export async function settle(env, k) {
   const { why, won } = k.over, racks = Math.max(...k.said.map(([a, b]) => a + b));
-  return Promise.all([0, 1].map(async (seat) => {
+  const stands = [];
+  const says = await Promise.all([0, 1].map(async (seat) => {
     const left = why === "left" && won !== seat || why === "absent" && !k.sat[seat];
-    const got = await ofAccount(env, k.who[seat], "settle", { id: k.id, rival: k.who[1 - seat], theirs: k.points[1 - seat], won: won < 0 ? null : won === seat,
+    const { stand, ...got } = await ofAccount(env, k.who[seat], "settle", { id: k.id, rival: k.who[1 - seat], theirs: k.points[1 - seat], won: won < 0 ? null : won === seat,
       counts: won >= 0 && (racks > 0 || left), left, argued: why === "argued" });
+    if (stand) stands.push({ who: k.who[seat], ...stand });
     return { t: "rank", why, won: won < 0 ? null : won === seat, ...got };
   }));
+  // (should this fail, their next match puts it right)
+  if (stands.length) await post(ladder(env), "stand", stands).catch(() => {});
+  return says;
 }
+
+// ---- the best of the season -----------------------------------------------------------------------
+/// `all` with these accounts as they stand now, the best first.
+export function ranked(all, stands) {
+  return [...all.filter((a) => !stands.some((s) => s.who === a.who)), ...stands].sort((a, b) => b.points - a.points || b.wins - a.wins || a.games - b.games).slice(0, LISTED);
+}
+
+/// For one player to see. Nobody learns the number of another's account.
+export const best = (env, who) => post(ladder(env), "top", { who });
+export const unlist = (env, who) => post(ladder(env), "forget", { who });
 
 // ---- who is looking -----------------------------------------------------------------------------
 /// Answers /rank/<version>: asks the account first, then sends them to the Ladder.
@@ -229,6 +271,7 @@ export class Ladder {
       return json({});
     }
     if (how === "disputes") return json((await this.ctx.storage.get("disputes")) ?? []);
+    if (["stand", "top", "forget"].includes(how)) return json(await this.list(how, await request.json()));
     const before = this.ctx.getWebSockets(`who:${who}`);
     if (this.ctx.getWebSockets().length - before.length >= SEEKERS) return once({ t: "no", why: "busy" });
     for (const old of before) this.out(old, { t: "no", why: "busy" });
@@ -237,6 +280,17 @@ export class Ladder {
     say(server, { t: "wait", n: this.seekers(version).length });
     await this.look();
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /// The list of the best: {season, all}. One that is over makes room for the new one.
+  async list(how, said) {
+    const now = season(Date.now()), kept = (await this.ctx.storage.get("best")) ?? { season: now, all: [] };
+    const all = kept.season === now ? kept.all : [];
+    if (how === "top") return { top: all.slice(0, SHOWN).map(({ name, points, games, wins }) => ({ name, points, games, wins })), me: all.findIndex((a) => a.who === said.who) + 1 };
+    const next = how === "forget" ? all.filter((a) => a.who !== said.who)
+      : ranked(all, said.filter((s) => s.season === now).map(({ who, name, points, games, wins }) => ({ who, name, points, games, wins })));
+    await this.ctx.storage.put("best", { season: now, all: next });
+    return {};
   }
 
   seekers(version) {

@@ -229,6 +229,11 @@ func ask_rank(done: Callable) -> void:
 		done.call(status == 200))
 
 
+## The best of the season. `done` gets {} when there was no answer.
+func ask_top(done: Callable) -> void:
+	_ask_mine("top", {}, func(status: int, r: Dictionary): done.call(Rank.clean_top(r) if status == 200 else {}))
+
+
 func open_again() -> void:
 	_door.open(_login["url"])
 

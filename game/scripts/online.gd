@@ -417,7 +417,7 @@ func _process(delta: float) -> void:
 		return
 	if phase == Phase.SEEK:
 		if link.state == NetLink.DOWN:
-			_stop(Lang.t("Không nối được máy chủ, kiểm tra mạng rồi thử lại"))
+			_stop(Lang.t("Chưa vào được hàng chờ. Kiểm tra mạng, hoặc máy chủ đang nâng cấp, chờ chút rồi thử lại."))
 		return
 	_hold_the_line(minf(delta, 1.0))
 	_listed += delta
