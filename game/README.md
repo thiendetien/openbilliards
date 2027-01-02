@@ -149,7 +149,7 @@ PC: giữ nút giữa chuột (hoặc K), bàn hiện từ trên xuống, đưa 
 10 bi mà vào bi không gọi thì đối thủ chọn ai đánh tiếp. Các thể thức khai báo ở `MatchFlow.GAMES`.
 
 **Đánh lại** (nút, phím Z) có trong mọi chế độ luyện tập: bàn, lượt, lỗi, điểm về như trước cú đánh, và ván hay
-bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi chế độ: bi chạy nốt trong 0,3 giây rồi dừng.
+bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi chế độ trừ Online, ở đó cũng không có Xem lại: bi chạy nốt trong 0,3 giây rồi dừng.
 
 Đánh tự do (xếp bi tùy ý) và 4 thế bi tính điểm từ dễ đến khó (hàng bi, chữ L, zíc zắc, vòng tròn), giữ kỷ lục từng thế; trượt là
 hết lượt, mỗi thế 3 lượt. Khai báo trong `DRILLS` của `scripts/practice.gd`, hình chụp bằng `tools/blender/menu_photos.py`.
@@ -208,6 +208,7 @@ nhìn, bi không chịu ảnh hưởng, và mất đi khi cú phá xong.
 
 ## Phòng đấu
 
+Chơi Online thì cả hai máy dùng phòng và màu nỉ của người mở phòng (trận Rank: người ngồi ghế đầu), gửi trong `hello`, và không đổi nỉ giữa trận.
 Có năm phòng. Phòng và màu nỉ chọn ngay ở trang tạo trận (`GameMenu._setup`), luyện tập và giải thì ở màn "Chọn bàn" (`GameMenu.choose_table`), không nằm trong
 Cài đặt; thử nhanh bằng `--hall=studio|street|hanoi|emerald|red|club`. Ảnh nhỏ của từng phòng chụp lại bằng
 `godot --path . --script res://tools/hall_pictures.gd`.

@@ -984,8 +984,8 @@ func pause(kind: String) -> void:
 		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Thế bi khác"), "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
-	v.add_child(UiKit.button("Đổi màu nỉ", cloths.bind(pause.bind(kind)), 320))
-	if not over_net:
+	if not over_net:                   # (there both play on the same)
+		v.add_child(UiKit.button("Đổi màu nỉ", cloths.bind(pause.bind(kind)), 320))
 		v.add_child(UiKit.button("Cửa hàng cơ", cues.bind(pause.bind(kind)), 320))
 	v.add_child(UiKit.button("Cài đặt", settings.bind(pause.bind(kind)), 320))
 	if over_net and not stranger.is_empty():

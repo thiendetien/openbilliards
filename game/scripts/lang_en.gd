@@ -264,7 +264,7 @@ const WORDS := {
 	"giữ và rê: nâng cơ": "hold and move: raise the cue",
 	"nhìn toàn bàn": "see the whole table",
 	"tua khi bi đang chạy": "skip while balls are rolling",
-	"tạm dừng, màu nỉ, cài đặt": "pause, cloth, settings",
+	"tạm dừng, cài đặt": "pause, settings",
 	"xếp lại bi": "rack again",
 	"đánh lại cú vừa rồi": "take the last shot again",
 	"điểm chết trên bi": "dead spot on the ball",

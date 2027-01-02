@@ -71,6 +71,8 @@ var _found := false            # a new one: I have waited for it. Else I come ba
 var _late := false             # ... and have to take the others word for where it stands
 var friend_cue := CueParts.PLAIN
 var friend_racks := 0          # won with it, by their own word
+var place := ""                # the hall this match is played in, the same for both: the one of whoever has the first seat
+var cloth := ""                # ... and the cloth
 var _with := ""                # the cue I have said I play with
 var link := NetLink.new()
 var _hall := "plain"           # where my open room is to be ...
@@ -219,7 +221,8 @@ func _advertise() -> void:
 func _hello(again := false) -> void:
 	_with = CueParts.chosen()
 	_say({"t": "hello", "again": again, "n": _n if phase == Phase.PLAY else 0, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")})
+		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts"),
+		"place": GameSettings.read("table/hall"), "cloth": ClothPicker.COLORS[ClothPicker.load_choice()][0]})
 
 
 func _meet(m: Dictionary) -> void:
@@ -251,6 +254,13 @@ func _meet(m: Dictionary) -> void:
 	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true}
 	_secs = clampi(int(_num(rules, "secs")), 0, 600)
 	_exts = clampi(int(_num(rules, "exts")), 0, 5)
+	place = GameSettings.read("table/hall")
+	cloth = ClothPicker.COLORS[ClothPicker.load_choice()][0]
+	if _seat == 1:             # (a game from before 2027-01-02 does not say)
+		if m.get("place") is String and m["place"] in ClothPicker.HALLS:
+			place = m["place"]
+		if m.get("cloth") is String and ClothPicker.COLORS.any(func(c): return c[0] == m["cloth"]):
+			cloth = m["cloth"]
 	_n = 0
 	_acked = 0
 	_checked = -1

@@ -14,8 +14,9 @@ const KEYS := [
 	["Tab", "nhìn toàn bàn"],
 	["X", "xem lại cú vừa rồi"],
 	["Phím cách", "tua khi bi đang chạy"],
-	["Esc", "tạm dừng, màu nỉ, cài đặt"],
+	["Esc", "tạm dừng, cài đặt"],
 ]
+const ALONE := ["X", "Phím cách"]      # not in a match online
 const PRACTICE := [
 	["Z", "đánh lại cú vừa rồi"],
 	["F", "xếp lại bi"],
@@ -39,7 +40,7 @@ func _init() -> void:
 
 
 ## `style`: control/style. `calls`: a game in which pockets are called.
-func flip(style: String, calls: bool, practice: bool) -> void:
+func flip(style: String, calls: bool, practice: bool, online := false) -> void:
 	visible = not visible
 	for c in get_children():
 		remove_child(c)
@@ -61,7 +62,7 @@ func flip(style: String, calls: bool, practice: bool) -> void:
 	head.add_child(title)
 	_key(head, "H", "đóng", 0.0)
 	v.add_child(_mouse(style, calls))
-	_keys(v, KEYS)
+	_keys(v, KEYS.filter(func(k): return not (online and k[0] in ALONE)))
 	if practice:
 		v.add_child(UiKit.label("Luyện tập", 24, UiKit.GOLD, UiKit.HEAD))
 		_keys(v, PRACTICE)

@@ -537,6 +537,8 @@ func _hall_wanted() -> String:
 		return args["hall"]
 	if _film_hall != "":
 		return _film_hall
+	if online and online.playing():
+		return online.place
 	return menu.hall if menu and menu.hall != "" else GameSettings.read("table/hall")
 
 
@@ -872,9 +874,20 @@ func _open_sheet(which: Control) -> void:
 		s.visible = s == which and not s.visible
 
 
-func _set_cloth(index: int) -> void:
+func _lay_cloth(index: int) -> void:
 	cloth_index = index
 	TableBuilder.set_cloth_color(ClothPicker.COLORS[index][2])
+
+
+## Back from a match online, which may have been on the cloth of the other player.
+func _own_cloth() -> void:
+	if online and online.cloth != "" and not online.playing():
+		online.cloth = ""
+		_lay_cloth(ClothPicker.load_choice())
+
+
+func _set_cloth(index: int) -> void:
+	_lay_cloth(index)
 	ClothPicker.save_choice(index)
 	_flash(Lang.t("Màu nỉ: ") + Lang.t(ClothPicker.COLORS[index][1]))
 
@@ -893,6 +906,7 @@ func _apply_settings() -> void:
 	stroke_pad.release_fires = shoot_style == "drag"
 	show_stats = GameSettings.read("video/fps")
 	_fit_cue()
+	_own_cloth()
 	_set_hall()
 	_mirror_hall(_hall_id)
 	slider_box.visible = shoot_style == "slider"
@@ -1212,6 +1226,10 @@ func _lay_tools(may_place: bool, may_push: bool) -> void:
 		var may_call: bool = flow != null and flow.may_call() and state in [State.AIM, State.PLACE]   # 10-ball alone
 		call_btn.disabled = state != State.AIM
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, call_btn if may_call else skip_btn], [hand_btn, undo_btn], [spot_btn, laser_btn]])
+	elif online.playing():             # nothing to see again there, nothing to skip
+		var may_name: bool = flow != null and flow.may_call() and state in [State.AIM, State.PLACE]
+		call_btn.disabled = state != State.AIM
+		left_tools.lay([[view_btn, menu_btn], [call_btn, push_btn if may_push else hand_btn] if may_name else [hand_btn, push_btn]])
 	elif flow and flow.may_call() and state in [State.AIM, State.PLACE]:
 		call_btn.disabled = state != State.AIM
 		left_tools.lay([[view_btn, menu_btn], [replay_btn, skip_btn], [call_btn, push_btn if may_push else hand_btn]])
@@ -1953,8 +1971,8 @@ func _on_key(ev: InputEventKey) -> void:
 			if not ev.echo:   # (a held key keeps repeating)
 				_press_tab()
 		KEY_H:
-			help_label.flip(shoot_style, flow != null and flow.game != "nine", marks.allowed())
-		KEY_C:
+			help_label.flip(shoot_style, flow != null and flow.game != "nine", marks.allowed(), online.playing())
+		KEY_C when not online.playing():      # (there both play on the same)
 			var next := (cloth_index + 1) % ClothPicker.COLORS.size()
 			while not ClothPicker.unlocked(next):
 				next = (next + 1) % ClothPicker.COLORS.size()
@@ -2222,6 +2240,7 @@ func _rehearse_picture(delta: float) -> void:
 
 func _play(cfg: Dictionary) -> void:
 	_strike_set()
+	_own_cloth()
 	intro.stop()
 	var waits := menu.is_open() and not _tested
 	if menu.is_open():
@@ -2296,8 +2315,7 @@ func _strike_set() -> void:
 	if _film_hall == "":
 		return
 	_film_hall = ""
-	cloth_index = ClothPicker.load_choice()
-	TableBuilder.set_cloth_color(ClothPicker.COLORS[cloth_index][2])
+	_lay_cloth(ClothPicker.load_choice())
 	_fit_cue()
 
 
@@ -2400,6 +2418,7 @@ func start_online(names: Array, game: Dictionary, remote: int) -> void:
 	intro.stop()
 	_strike_set()
 	_set_hall()
+	_lay_cloth(ClothPicker.index_of(online.cloth))
 	hud_layer.visible = true
 	ui.hush()
 	ui.close_dialog()
@@ -2539,6 +2558,7 @@ func _stop_play() -> void:
 
 func go_home() -> void:
 	online.leave()
+	_own_cloth()
 	sound.stop()
 	intro.stop()
 	ai.cancel()
@@ -2627,9 +2647,9 @@ func can_replay() -> bool:
 	return not _stroking and state in [State.AIM, State.PLACE, State.WAIT] and sim.has_replay() and not online.playing()
 
 
-## Once the cue ball is away.
+## Once the cue ball is away. Not online: two see the same shot, for as long as it takes.
 func can_skip() -> bool:
-	return state == State.PLAYBACK and t > 0.0 and _rush == 0.0
+	return state == State.PLAYBACK and t > 0.0 and _rush == 0.0 and not online.playing()
 
 
 ## "Tua": no waiting for the balls. They run on to where they stop in a blink, unheard.
