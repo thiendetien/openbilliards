@@ -55,6 +55,15 @@ def overtones(x, rate):
     return band(made, rate, 220.0, 1000.0)[:len(x)]
 
 
+def murmur(x, rate, top=430.0):
+    """The rolling: only its lowest part that such a speaker still gives. Anything brighter is noise
+    there, and sounds like something frying. Its sudden peaks are rounded off for the same reason."""
+    y = band(x, rate, 170.0, top, 5)
+    y = np.tanh(y / (2.0 * y.std()))
+    y = band(y, rate, 170.0, top, 5)
+    return y * 0.5 / np.abs(y).max()
+
+
 def main():
     more = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
     to = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "small")
@@ -69,11 +78,11 @@ def main():
             end = np.minimum(1.0, (len(y) - np.arange(len(y))) / (0.005 * rate))
             y = y * end / np.abs(y).max() * np.abs(x).max() * loud
         elif kind == "roll":                  # the cloth under the ball, from where the speaker begins
-            y = band(x, rate, 260.0, 1500.0, 2)
-            y *= 0.5 / np.abs(y).max()
+            y = murmur(x, rate)
         else:
             continue
         write(os.path.join(to, name), y, rate)
 
 
-main()
+if __name__ == "__main__":
+    main()
