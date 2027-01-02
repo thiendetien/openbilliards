@@ -35,7 +35,7 @@
 class_name Online
 extends Node
 
-const VERSION := 13            # of these messages: both sides must have the same
+const VERSION := 14            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -59,6 +59,11 @@ const MORE := 30.0
 # With a clock for the strokes nothing else waits for ever either:
 const CHOOSE := 15.0           # who shoots after a push-out; then the one who pushed does [s]
 const NEXT := 20.0             # until the next rack begins by itself [s]
+# Nobody keeps a table, or the other player, by not being there:
+const READY := 20.0            # to say that one is, when somebody has sat down; else one is out [s]
+const GRACE := 4.0             # ... and so much later the other one acts, if that has not happened by itself [s]
+const AGAIN := 60.0            # to ask for another match after one with a stranger [s]
+const DOZED := 3               # strokes in a row that ran out of time: the match is lost
 const ASLEEP := 30.0           # a stroke at most, for a player whose clock ran out the last time [s]
 
 enum Phase { OFF, ROOM, PLAY, SEEK }
@@ -103,6 +108,14 @@ var _in_hand := false          # the cue ball may be put somewhere else now
 var _last := {}                # the state as I last told it
 var _queue: Array[Dictionary] = []   # their strokes and states, until the balls here have come to rest
 var _ready := [false, false]
+var _met := {}                 # two are in the room and have not both said that they are ready: what the other one's hello said
+var _agreed := [false, false]  # who has, by seat
+var _waited := 0.0             # since then, or since the match was over [s]
+var _shown := []               # what the page says of it
+var _put_out := []             # those I did not want at this table, by name
+var _clearing := 0.0           # they are on their way out; my table is open again at the latest in [s]
+var _dozes := [0, 0]           # strokes in a row that ran out of time, by seat
+static var shunned := []       # hosts who did not want me or were not there: "Chơi ngay" goes past them
 var _here := false             # the friend is on the line
 var _apart := 0.0              # one of us has been away this long [s]
 var _quiet := 0.0              # since the friend was last heard [s]
@@ -134,7 +147,10 @@ static func relay() -> String:
 
 # ---- the room -------------------------------------------------------------------
 ## `hall`: for everybody, at table `n` there if it is free.
-func host(hall := "", n := 0) -> void:
+## `again`: the same table once more, for the next one.
+func host(hall := "", n := 0, again := false) -> void:
+	if not again:
+		_put_out = []
 	ranked = false
 	open = hall != ""
 	_hall = hall
@@ -162,6 +178,8 @@ func seek() -> void:
 
 func _enter(path: String, key := "") -> void:
 	phase = Phase.ROOM
+	_met = {}
+	_clearing = 0.0
 	_path = path
 	_seat = 0
 	_late = false
@@ -187,6 +205,8 @@ func _end() -> void:
 	link.hang_up()
 	_queue.clear()
 	_owe = false
+	_met = {}
+	_clearing = 0.0
 
 
 ## It is over before it began: back to the screen with the codes. Or in the middle of a match.
@@ -255,30 +275,113 @@ func _meet(m: Dictionary) -> void:
 		if Lobby.blocked(stranger) and not ranked:
 			_say({"t": "bye"})
 			if _seat == 0:
-				host(_hall, _table)     # another room, without them
+				host(_hall, _table, true)     # another room, without them
 			else:
 				_stop(Lang.t("Bạn đã chặn người trong phòng này"))
 			return
+		if _seat == 0 and not ranked and friend in _put_out:
+			_show_out()
+			return
 	friend_cue = _cue(m.get("cue"))
 	friend_racks = clampi(int(_num(m, "racks")), 0, 99999)
+	if ranked or m.get("again") == true or _num(m, "n") > 0.0:     # (they are in the match already)
+		_begin(m)
+		return
+	_met = m
+	_agreed = [false, false]
+	_waited = 0.0
+	_shown = []
+	var r := _terms(m)
+	main.menu.duel(friend, TableHall.rules({"game": r["game"]["game"], "race": r["game"]["race"], "secs": r["secs"], "place": r["place"]}), _seat == 0)
+	_show_ready()
+
+
+# ---- is everybody there ------------------------------------------------------------
+func agree() -> void:
+	if phase == Phase.ROOM and not _met.is_empty() and not _agreed[_seat] and link.state == NetLink.UP:
+		_agreed[_seat] = true
+		_say({"t": "agree"})
+		_both()
+
+
+func _both() -> void:
+	if _agreed[0] and _agreed[1]:
+		_begin(_met)
+	else:
+		_show_ready()
+
+
+func _show_ready() -> void:
+	var now := [_agreed[_seat], _agreed[1 - _seat], maxi(ceili(READY - _waited), 0)]
+	if now != _shown:
+		_shown = now
+		main.menu.duel_told(now[0], now[1], now[2])
+
+
+func _wait_ready(delta: float) -> void:
+	_waited += delta
+	if not _agreed[_seat] and _waited > READY:
+		_say({"t": "bye"})
+		_stop(Lang.t("Bạn không bấm Sẵn sàng nên đã rời bàn"))
+	elif _waited > READY + GRACE:
+		if _seat == 0:
+			_show_out(false)
+		else:
+			shunned.append(stranger)
+			_say({"t": "bye"})
+			_stop(Lang.t("Chủ bàn không có ở đó, thử bàn khác nhé"))
+	else:
+		_show_ready()
+
+
+## The host does not want to play this one. Only before the match.
+func put_out() -> void:
+	if phase == Phase.ROOM and _seat == 0 and not _met.is_empty():
+		_put_out.append(friend)
+		_show_out()
+
+
+## `on_purpose`: else they were not there. Their game leaves by itself, and then my table is free for the next.
+func _show_out(on_purpose := true) -> void:
+	_met = {}
+	_say({"t": "out", "on_purpose": on_purpose})
+	if not open:
+		_stop(Lang.t("%s đã rời phòng") % friend)
+		return
+	_clearing = 2.0
+	main.menu.dialling()
+
+
+## What is played, by the word of whoever sat down first.
+func _terms(m: Dictionary) -> Dictionary:
+	var mine := table_rules()
+	var rules: Dictionary = {"game": {"game": "nine", "race": _rules.get("race")}}.merged(_rules) if ranked else m if _seat == 1 else mine
+	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
+	var out := {"game": {"game": str(g.get("game")) if MatchFlow.GAMES.has(g.get("game")) else "nine", "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true},
+		"secs": int(_num(rules, "secs")), "exts": clampi(int(_num(rules, "exts")), 0, 5), "place": mine["place"], "cloth": ClothPicker.COLORS[ClothPicker.load_choice()][0]}
+	if not CLOCKS.any(func(c): return c[0] == out["secs"]):
+		out["secs"] = PLAIN["secs"]
+	if _seat == 1:             # whoever came second plays by what the first has chosen
+		if m.get("place") is String and m["place"] in ClothPicker.HALLS:
+			out["place"] = m["place"]
+		if m.get("cloth") is String and ClothPicker.COLORS.any(func(c): return c[0] == m["cloth"]):
+			out["cloth"] = m["cloth"]
+	return out
+
+
+func _begin(m: Dictionary) -> void:
+	_met = {}
 	var mine := _name(GameSettings.read("match/name1"))
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
 	_late = ranked and not _found and _num(m, "n") > 0.0
-	var rules: Dictionary = {"game": {"game": "nine", "race": _rules.get("race")}}.merged(_rules) if ranked else m if _seat == 1 else table_rules()
-	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
-	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true}
-	_secs = int(_num(rules, "secs"))
-	if not CLOCKS.any(func(c): return c[0] == _secs):
-		_secs = PLAIN["secs"]
-	_exts = clampi(int(_num(rules, "exts")), 0, 5)
-	place = table_rules()["place"]
-	cloth = ClothPicker.COLORS[ClothPicker.load_choice()][0]
-	if _seat == 1:             # whoever came second plays by what the first has chosen
-		if m.get("place") is String and m["place"] in ClothPicker.HALLS:
-			place = m["place"]
-		if m.get("cloth") is String and ClothPicker.COLORS.any(func(c): return c[0] == m["cloth"]):
-			cloth = m["cloth"]
+	var r := _terms(m)
+	_secs = r["secs"]
+	_exts = r["exts"]
+	place = r["place"]
+	cloth = r["cloth"]
+	_dozes = [0, 0]
+	_waited = 0.0
 	_n = 0
 	_acked = 0
 	_checked = -1
@@ -290,7 +393,7 @@ func _meet(m: Dictionary) -> void:
 	_struck = {}
 	_owe = false
 	phase = Phase.PLAY
-	main.start_online([mine, friend] if _seat == 0 else [friend, mine], game, 1 - _seat)
+	main.start_online([mine, friend] if _seat == 0 else [friend, mine], r["game"], 1 - _seat)
 	if _seat == 0 and not _late:
 		main.flow.breaker = randi() % 2
 		_deal()
@@ -341,8 +444,11 @@ func _heard(m: Dictionary) -> void:
 					main.menu.room(_code, false, _hall, _table, _told_rules())
 		"peer":
 			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true and not ranked:   # came and went: nobody else can sit there now
-				host(_hall, _table)
+				host(_hall, _table, true)
 				return
+			if phase == Phase.ROOM and m.get("on") != true and not _met.is_empty():      # (a friend, or my host: they may be back)
+				_met = {}
+				main.menu.room(_code, _seat == 1)
 			_joined(m.get("on") == true)
 		"no":
 			if ranked:
@@ -365,6 +471,17 @@ func _heard(m: Dictionary) -> void:
 		"bye":
 			if phase == Phase.PLAY and not ranked:   # (else the room stays open for the next one)
 				_stop(_walked_out(Lang.t("%s đã rời phòng")))
+			elif phase == Phase.ROOM and not ranked and not _met.is_empty() and not (open and _seat == 0):      # (there "peer" is next)
+				_stop(Lang.t("%s đã rời phòng") % friend)
+		"agree":
+			if phase == Phase.ROOM and not _met.is_empty():
+				_agreed[1 - _seat] = true
+				_both()
+		"out":
+			if phase == Phase.ROOM and _seat == 1 and not ranked:
+				if stranger != "":
+					shunned.append(stranger)
+				_stop(Lang.t("Chủ bàn muốn đánh với người khác, thử bàn khác nhé") if m.get("on_purpose") == true else Lang.t("Bạn không bấm Sẵn sàng nên đã rời bàn"))
 		"with":
 			friend_cue = _cue(m.get("cue"))
 			if phase == Phase.PLAY:
@@ -454,6 +571,14 @@ func _process(delta: float) -> void:
 			_stop(Lang.t("Chưa vào được hàng chờ. Kiểm tra mạng, hoặc máy chủ đang nâng cấp, chờ chút rồi thử lại."))
 		return
 	_hold_the_line(minf(delta, 1.0))
+	if phase == Phase.ROOM and _clearing > 0.0:
+		_clearing -= delta
+		if _clearing <= 0.0:
+			host(_hall, _table, true)
+			return
+	if phase == Phase.ROOM and not _met.is_empty():
+		_wait_ready(minf(delta, 1.0))
+		return
 	_listed += delta
 	if open and (_seat == 0 or ranked) and link.state == NetLink.UP:
 		if _listed > LIST_EVERY and not ranked:
@@ -462,6 +587,15 @@ func _process(delta: float) -> void:
 			_told = main.flow.score.duplicate()
 			_say({"t": "score", "s": _told})
 	if phase != Phase.PLAY:
+		return
+	if _dozes[_seat] >= DOZED:
+		_say({"t": "bye"})
+		_stop(Lang.t("Bạn để hết giờ %d cú liền nên bị xử thua") % DOZED)
+		return
+	_waited = _waited + delta if open and not ranked and _stage == "over" and main.flow.match_winner() >= 0 else 0.0
+	if _waited > AGAIN:
+		_say({"t": "bye"})
+		_stop(Lang.t("Hết giờ chờ đấu lại"))
 		return
 	var state: int = main.state
 	if state != main.State.PLAYBACK:
@@ -621,6 +755,7 @@ func _judged(r: Dictionary, who: int) -> void:
 	_in_hand = r.get("hand", false) or r.get("rack", false) or main.flow.is_break()
 	_left = NEXT if _stage == "over" else CHOOSE   # (a turn sets its own: turn())
 	_asleep[who] = "time" in r.get("fouls", [])
+	_dozes[who] = _dozes[who] + 1 if _asleep[who] else 0
 
 
 ## The clock of this match in words, "" if there is none.

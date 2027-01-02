@@ -681,6 +681,8 @@ func _build_hud() -> void:
 			"table": online.host(code.get_slice("/", 0), int(code.get_slice("/", 1)))
 			"join": online.join(code)
 			"cancel": online.leave()
+			"agree": online.agree()
+			"out": online.put_out()
 			"seek":
 				if state != State.MENU:
 					go_home()

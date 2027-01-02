@@ -777,7 +777,7 @@ func room(code: String, guest := false, hall_ := "", n := 0, rules := "") -> voi
 		t.add_child(UiKit.label(Lang.t(TableHall.NAMES[hall_]), 24, UiKit.DIM, UiKit.HEAD))
 		t.add_child(UiKit.label(Lang.t("Bàn %d") % n if n > 0 else "…", 96, UiKit.GOLD, UiKit.LOUD))
 		t.add_child(UiKit.label(rules, 21, UiKit.IVORY))
-		t.add_child(UiKit.label("Đang chờ người ngồi vào, có người là bắt đầu.", 21, UiKit.IVORY))
+		t.add_child(UiKit.label("Đang chờ người ngồi vào. Có người thì bấm Sẵn sàng là đánh.", 21, UiKit.IVORY))
 		t.add_child(_gap(8))
 		t.add_child(UiKit.label(Lang.t("Rủ bạn bè thì gửi mã %s") % code, 21, UiKit.DIM))
 		t.add_child(copy)
@@ -787,7 +787,33 @@ func room(code: String, guest := false, hall_ := "", n := 0, rules := "") -> voi
 	v.add_child(UiKit.label(code, 128, UiKit.GOLD, UiKit.LOUD))
 	v.add_child(copy)
 	v.add_child(_gap(8))
-	v.add_child(UiKit.label("Đang chờ người vào, có người là bắt đầu.", 19, UiKit.DIM))
+	v.add_child(UiKit.label("Đang chờ người vào. Có người thì bấm Sẵn sàng là đánh.", 19, UiKit.DIM))
+
+
+## Somebody has sat down: both say that they are there before the match begins. The host may send them away.
+func duel(who: String, rules: String, host: bool) -> void:
+	var v := _room_screen("Đã có đối thủ")
+	v.add_child(UiKit.label(who, 54, UiKit.GOLD, UiKit.LOUD))
+	v.add_child(UiKit.label(rules, 21, UiKit.IVORY))
+	v.add_child(_gap(4))
+	var told := UiKit.label("", 21, UiKit.DIM)
+	v.add_child(told)
+	var go := UiKit.primary("Sẵn sàng", func(): online.emit("agree", ""), 320)
+	v.add_child(go)
+	if host:
+		v.add_child(UiKit.button("Mời ra, chờ người khác", func(): online.emit("out", ""), 320))
+	_root.set_meta("duel", [told, go])
+	UiSound.play("go")
+	if not GameSettings.mobile() and not get_window().has_focus():
+		get_window().request_attention()
+
+
+func duel_told(mine: bool, theirs: bool, left: int) -> void:
+	if _root == null or not _root.has_meta("duel"):
+		return
+	var parts: Array = _root.get_meta("duel")
+	parts[0].text = Lang.t("Đối thủ đã sẵn sàng, còn chờ bạn: %d giây") % left if theirs else Lang.t("Đang chờ đối thủ sẵn sàng…") if mine else Lang.t("Bấm Sẵn sàng trong %d giây, không thì rời bàn") % left
+	parts[1].disabled = mine
 
 
 ## Who I am playing, or have just played, in an open room.

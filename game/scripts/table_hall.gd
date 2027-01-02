@@ -75,7 +75,7 @@ func go_to(which: String) -> void:
 ## To the first who waits, or else to a table where somebody may come.
 func play_now() -> void:
 	for n: int in range(1, _lobby.size[hall] + 1):
-		if _lobby.at(hall, n).has("code"):
+		if _lobby.at(hall, n).has("code") and not _lobby.at(hall, n)["id"] in Online.shunned:
 			sit.emit(_lobby.at(hall, n)["code"])
 			return
 	take.emit(hall, 0)

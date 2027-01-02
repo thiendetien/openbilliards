@@ -425,7 +425,8 @@ Một người tạo phòng, đưa mã 5 số cho người kia. Máy chủ trong
   lỡ lúc rớt mạng được gửi lại để bên kia vẫn xem được. Một trận đo được khoảng 0,5 KB/giây mỗi máy.
 - Bạn bè tin nhau thì được. Đánh rank thì **phải** có máy chủ tự chạy lõi và làm trọng tài, đừng dùng cách này.
 - Người lạ gặp nhau ở **sảnh** (`table_hall.gd`, `lobby.gd`): mỗi bàn một hình, nhìn là biết thể thức, ai đang ngồi, tỉ số.
-  Sảnh thường chỉ 9 bi, đua 3, 30 giây mỗi cú (`Online.PLAIN`), người ngồi trước chọn một trong hai phòng (`PLAIN_PLACES`), 50 bàn, gần đầy thì mở thêm; Sảnh Câu lạc bộ đủ thể thức, đủ phòng, luôn còn bàn, người ngồi trước đặt luật. Online lúc nào cũng có giờ cho mỗi cú. Sảnh Câu lạc bộ đang mở cho
+  Sảnh thường chỉ 9 bi, đua 3, 30 giây mỗi cú (`Online.PLAIN`), người ngồi trước chọn một trong hai phòng (`PLAIN_PLACES`), 50 bàn, gần đầy thì mở thêm; Sảnh Câu lạc bộ đủ thể thức, đủ phòng, luôn còn bàn, người ngồi trước đặt luật. Online lúc nào cũng có giờ cho mỗi cú.
+  Có người ngồi vào thì cả hai bấm Sẵn sàng trong 20 giây (`Online.READY`), ai không bấm thì tự rời bàn; chủ bàn mời ra được, chỉ trước trận. Trong trận hết giờ 3 cú liền là thua (`DOZED`), xong trận 60 giây không đấu lại thì bàn trống. Sảnh Câu lạc bộ đang mở cho
   tất cả. Khi bán gói thì chỉ người mua mở được bàn ở đó, và **máy chủ** phải kiểm tra việc này.
 - Khoe cơ: đầu trận `scripts/versus.gd` hiện tên và cây cơ của hai người, suốt trận bảng điểm ghi tên cơ và số sao dưới tên. Từ 7 sao (`UiKit.FINE`) thì màu vàng.
 - Lượt của đối thủ thì nhìn từ cạnh họ (`scripts/beside.gd`) để thấy rõ cây cơ, bi đi được nửa giây thì về toàn bàn. Kéo để đi vòng quanh, chụm hoặc lăn chuột để lại gần, nút Toàn bàn để tắt.
