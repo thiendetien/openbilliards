@@ -41,7 +41,8 @@ const DEFAULTS := {
 	"match/ai_level": 2,
 	"match/name1": "Người chơi 1",
 	"match/name2": "Người chơi 2",
-	"online/secs": 30,             # for each shot against a friend; 0: no clock
+	"online/secs": 30,             # for each shot online (online.gd CLOCKS)
+	"online/place": "club",        # where I play at a table of my own in the plain hall (online.gd PLAIN_PLACES)
 	"online/exts": 1,              # how often each may have more time in a rack (online.gd)
 	"online/id": "",               # what I am to players who do not know me: a random number
 	"online/blocked": [],          # theirs, if I do not want to meet them again

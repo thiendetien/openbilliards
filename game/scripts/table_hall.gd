@@ -26,6 +26,7 @@ var _grid := GridContainer.new()
 var _scroll := ScrollContainer.new()
 var _note: Label
 var _panel: VBoxContainer
+var _rolled := 0                               # how far its settings are
 var _shown := "?"                              # what the panel was built for
 
 
@@ -116,7 +117,7 @@ func _fill() -> void:
 	for old in _panel.get_children():
 		_panel.remove_child(old)
 		old.queue_free()
-	var tight := _at > 0 and what.is_empty() and get_viewport_rect().size.y < 800.0     # no room for the settings as well
+	var tight := _at > 0 and what.is_empty() and (hall == "club" or get_viewport_rect().size.y < 800.0)     # no room for the settings as well
 	_panel.add_theme_constant_override("separation", 5 if tight else 10)
 	if not tight:
 		var big := Tile.new(_at)
@@ -131,39 +132,73 @@ func _fill() -> void:
 		_panel.add_child(l)
 	if _at == 0:
 		say.call(Lang.t(NAMES[hall]), 32, UiKit.IVORY, UiKit.LOUD)
-		say.call(Lang.t("Chỉ đánh 9 bi. Gần đầy thì sảnh tự mở thêm bàn.") if hall == "plain" else Lang.t("Đủ thể thức: 9 bi, đánh đền, 10 bi, 8 bi. Lúc nào cũng có bàn trống."), 19, UiKit.DIM)
+		say.call(Lang.t("9 bi, đua 3 ván, mỗi cú 30 giây. Ai ngồi vào trước thì chọn phòng.") if hall == "plain" else Lang.t("Đủ thể thức, đủ phòng. Ai ngồi vào trước thì đặt luật, người sau chơi theo."), 19, UiKit.DIM)
 		say.call(Lang.t("Bấm vào một bàn để ngồi. Bàn có dấu + là đang chờ người."), 19, UiKit.DIM)
 		return
-	say.call(Lang.t("Bàn %d") % _at, 32, UiKit.IVORY, UiKit.LOUD)
+	say.call(Lang.t("Bàn %d") % _at, 26 if tight else 32, UiKit.IVORY, UiKit.LOUD)
 	if what.has("name2"):
 		say.call("%s  %d – %d  %s" % [what["name"], what["s"][0], what["s"][1], what["name2"]], 24, UiKit.IVORY, UiKit.SAY)
-		say.call(_rules(what), 19, UiKit.DIM)
+		say.call(rules(what), 19, UiKit.DIM)
 		say.call(Lang.t("Bàn này đủ người rồi."), 19, UiKit.DIM)
 	elif what.has("code"):
 		say.call(Lang.t("%s đang chờ người") % what["name"], 24, UiKit.IVORY, UiKit.SAY)
-		say.call(_rules(what), 19, UiKit.DIM)
+		say.call(rules(what), 19, UiKit.DIM)
 		_foot(func(): sit.emit(what["code"]))
 	elif what.has("name"):
 		say.call(Lang.t("Bạn đã chặn người này."), 19, UiKit.DIM)
 	else:
-		if not tight or hall == "plain":
-			say.call(Lang.t("Bàn trống. Ngồi vào rồi chờ người khác tới đánh."), 19, UiKit.DIM)
-		var game: String = GameSettings.read("match/game") if hall == "club" else "nine"
-		var tiles := []
-		if hall == "club":
-			var kind := OptionTile.new("Thể thức", "match/game", MatchFlow.GAMES.keys().map(func(g): return [g, Lang.t(MatchFlow.GAMES[g]["name"])]))
-			kind.chosen.connect(func():
-				_shown = "?"
-				_fill(), CONNECT_DEFERRED)
-			tiles.append(kind)
+		if hall == "plain":
+			say.call(rules({"game": "nine", "race": Online.PLAIN["race"], "secs": Online.PLAIN["secs"]}), 19, UiKit.DIM)
+			say.call(Lang.t("Bạn ngồi trước nên được chọn phòng:"), 19, UiKit.IVORY)
+			_places()
+			_foot(func(): take.emit(hall, _at))
+			return
+		var game: String = GameSettings.read("match/game")
+		var kind := OptionTile.new("Thể thức", "match/game", MatchFlow.GAMES.keys().map(func(g): return [g, Lang.t(MatchFlow.GAMES[g]["name"])]))
+		kind.chosen.connect(func():
+			_shown = "?"
+			_fill(), CONNECT_DEFERRED)
+		var tiles := [OptionTile.new("Phòng", "table/hall", ClothPicker.HALLS.keys().map(func(id): return [id, ClothPicker.HALLS[id]])), kind]
 		tiles.append(OptionTile.new("Đánh tới", "match/points", Den369.TARGETS.map(func(n): return [n, Lang.t("%d điểm") % n])) if game == "den" \
 			else OptionTile.new("Đua tới", "match/race", GameMenu.RACES.map(func(n): return [n, Lang.t("%d ván") % n])))
 		tiles.append(OptionTile.new("Thời gian mỗi cú", "online/secs", Online.CLOCKS))
+		var roll := ScrollContainer.new()          # (on a phone not all of them are seen at once)
+		roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_panel.add_child(roll)
+		var list := UiKit.vbox(0)
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		roll.add_child(list)
 		for t: OptionTile in tiles:
 			t.size_flags_vertical = Control.SIZE_FILL
-			t.custom_minimum_size.y = 78 if tight else 84
-			_panel.add_child(t)
-		_foot(func(): take.emit(hall, _at))
+			var paper := t.get_theme_stylebox("panel").duplicate() as StyleBox
+			paper.content_margin_top = 2
+			paper.content_margin_bottom = 3
+			t.add_theme_stylebox_override("panel", paper)
+			list.add_child(t)
+			t.mouse_filter = Control.MOUSE_FILTER_PASS
+			for c: Control in t.find_children("*", "Control", true, false):
+				if c.mouse_filter == Control.MOUSE_FILTER_STOP:
+					c.mouse_filter = Control.MOUSE_FILTER_PASS      # (so that they can be dragged)
+		roll.set_deferred("scroll_vertical", _rolled)
+		roll.get_v_scroll_bar().value_changed.connect(func(at: float): _rolled = int(at))
+		_panel.add_child(UiKit.primary("Ngồi vào bàn", func(): take.emit(hall, _at)))
+
+
+## The places one may choose from in the plain hall, as pictures.
+func _places() -> void:
+	var all := {}
+	for id: String in Online.PLAIN_PLACES:
+		var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
+			GameSettings.write("online/place", id)
+			for k: String in all:
+				all[k].chosen = k == id)
+		b.big = 24
+		b.custom_minimum_size.y = 96
+		b.size_flags_vertical = Control.SIZE_FILL
+		b.chosen = id == Online.plain_place()
+		all[id] = b
+		_panel.add_child(b)
 
 
 func _foot(act: Callable) -> void:
@@ -173,9 +208,9 @@ func _foot(act: Callable) -> void:
 	_panel.add_child(UiKit.primary("Ngồi vào bàn", act))
 
 
-static func _rules(what: Dictionary) -> String:
-	return "%s, %s, %s" % [Lang.t(MatchFlow.GAMES[what["game"]]["name"]), (Lang.t("%d điểm") if what["game"] == "den" else Lang.t("đua %d ván")) % what["race"],
-		Lang.t("mỗi cú %d giây") % what["secs"] if what["secs"] > 0 else Lang.t("không giới hạn giờ")]
+static func rules(what: Dictionary) -> String:
+	return "%s, %s, %s%s" % [Lang.t(MatchFlow.GAMES[what["game"]]["name"]), (Lang.t("%d điểm") if what["game"] == "den" else Lang.t("đua %d ván")) % what["race"],
+		Lang.t("mỗi cú %d giây") % what["secs"], ", " + ClothPicker.HALLS[what["place"]] if what.get("place", "") != "" else ""]
 
 
 # ---- one table ---------------------------------------------------------------------

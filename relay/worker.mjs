@@ -217,7 +217,7 @@ export class Room {
     if (m.t === "state") return this.played(m, room);
     if (m.t === "open" && seat === 0) {
       room.open = true;
-      room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 24), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
+      room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 24), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), place: text(m.place, 12), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
     } else if (m.t === "hello" && seat === 1 && room.card) Object.assign(room.card, { id2: text(m.id, 32), name2: text(m.name, 24) });
     else if (m.t === "score" && seat === 0 && room.card && Array.isArray(m.s)) room.card.s = [whole(m.s[0]), whole(m.s[1])];
     else return;
@@ -315,7 +315,7 @@ export class Room {
 }
 
 /// The tables of the halls with those who watch them, and what players report about each other.
-/// A table: {"hall","n","game","race","secs","id","name"}, and "code" while one may sit down,
+/// A table: {"hall","n","game","race","secs","place","id","name"}, and "code" while one may sit down,
 /// else "id2","name2","s". One that is empty again: {"hall","n"}.
 export class Lobby {
   constructor(ctx) {
@@ -351,7 +351,7 @@ export class Lobby {
   }
 
   told(code, r) {
-    const card = { hall: r.hall, n: r.n, game: r.game, race: r.race, secs: r.secs, id: r.id, name: r.name };
+    const card = { hall: r.hall, n: r.n, game: r.game, race: r.race, secs: r.secs, place: r.place ?? "", id: r.id, name: r.name };
     return r.two ? { ...card, id2: r.id2 ?? "", name2: r.name2 ?? "", s: r.s ?? [0, 0] } : { ...card, code };
   }
 

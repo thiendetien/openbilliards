@@ -35,7 +35,7 @@
 class_name Online
 extends Node
 
-const VERSION := 12            # of these messages: both sides must have the same
+const VERSION := 13            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -48,8 +48,12 @@ const SLOW := 600              # a bad line: there and back [ms]
 # The clock is the World Nineball Tour's (Shot Clock Rules, July 2024): 30 s, 60 s for the first
 # stroke after the break or after a push-out, one extension of 30 s for each player in a rack, and a
 # standard foul when it runs out. Only that here the extension is taken by itself.
-const CLOCKS := [[30, "30 giây"], [60, "60 giây"], [120, "120 giây"], [0, "Không"]]
+# Nobody plays online without a clock.
+const CLOCKS := [[30, "30 giây"], [60, "60 giây"], [120, "120 giây"]]
 const EXTS := [[1, "1 lần"], [2, "2 lần"], [0, "Không"]]
+# The plain hall: nothing to set but where one plays, and whoever sits down first says that.
+const PLAIN := {"race": 3, "secs": 30, "exts": 1}
+const PLAIN_PLACES := ["club", "street"]      # ClothPicker.HALLS
 const FIRST := 60.0
 const MORE := 30.0
 # With a clock for the strokes nothing else waits for ever either:
@@ -202,27 +206,39 @@ func _say(what: Dictionary) -> void:
 	link.send(what)
 
 
-## The game at my table. In the plain hall it is always 9-ball.
-func _mine() -> Dictionary:
+## What is played at my table and where, for everybody who comes to it.
+func table_rules() -> Dictionary:
+	var plain := open and _hall == "plain"
 	var game := GameMenu.chosen_game()
-	if open and _hall == "plain":
-		game.merge({"game": "nine", "race": GameSettings.read("match/race")}, true)
-	return game
+	if plain:
+		game.merge({"game": "nine", "race": PLAIN["race"]}, true)
+	return {"game": game, "secs": PLAIN["secs"] if plain else wanted_secs(), "exts": PLAIN["exts"] if plain else int(GameSettings.read("online/exts")),
+		"place": plain_place() if plain else GameSettings.read("table/hall") as String}
+
+
+func _told_rules() -> String:
+	var r := table_rules()
+	return TableHall.rules({"game": r["game"]["game"], "race": r["game"]["race"], "secs": r["secs"], "place": r["place"]})
+
+
+static func plain_place() -> String:
+	var at: String = GameSettings.read("online/place")
+	return at if at in PLAIN_PLACES else PLAIN_PLACES[0]
 
 
 ## My table, for the hall.
 func _advertise() -> void:
 	_listed = 0.0
-	var game := _mine()
-	_say({"t": "open", "v": VERSION, "id": Lobby.me(), "name": GameSettings.read("match/name1"), "game": game["game"], "race": game["race"], "secs": wanted_secs(), "hall": _hall, "table": _table})
+	var mine := table_rules()
+	var game: Dictionary = mine["game"]
+	_say({"t": "open", "v": VERSION, "id": Lobby.me(), "name": GameSettings.read("match/name1"), "game": game["game"], "race": game["race"], "secs": mine["secs"], "place": mine["place"], "hall": _hall, "table": _table})
 
 
 ## `again`: said once more, to a friend who was cut off before they had heard it.
 func _hello(again := false) -> void:
 	_with = CueParts.chosen()
 	_say({"t": "hello", "again": again, "n": _n if phase == Phase.PLAY else 0, "v": VERSION, "id": Lobby.me() if open else "", "kernel": main.sim.kernel_version(), "name": GameSettings.read("match/name1"),
-		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts"),
-		"place": GameSettings.read("table/hall"), "cloth": ClothPicker.COLORS[ClothPicker.load_choice()][0]})
+		"cue": _with, "racks": CueLog.of(_with).get("racks", 0), "cloth": ClothPicker.COLORS[ClothPicker.load_choice()][0]}.merged(table_rules()))
 
 
 func _meet(m: Dictionary) -> void:
@@ -249,14 +265,16 @@ func _meet(m: Dictionary) -> void:
 	if friend == mine:   # (both never chose one)
 		friend = Lang.t("Đối thủ")
 	_late = ranked and not _found and _num(m, "n") > 0.0
-	var rules: Dictionary = {"game": {"game": "nine", "race": _rules.get("race")}}.merged(_rules) if ranked else m if _seat == 1 else {"game": _mine(), "secs": wanted_secs(), "exts": GameSettings.read("online/exts")}
+	var rules: Dictionary = {"game": {"game": "nine", "race": _rules.get("race")}}.merged(_rules) if ranked else m if _seat == 1 else table_rules()
 	var g: Dictionary = rules["game"] if rules.get("game") is Dictionary else {}
 	var game := {"game": str(g.get("game")), "race": clampi(int(_num(g, "race")), 1, 100), "nine": int(_num(g, "nine")), "strict": g.get("strict") == true, "lift": g.get("lift") == true}
-	_secs = clampi(int(_num(rules, "secs")), 0, 600)
+	_secs = int(_num(rules, "secs"))
+	if not CLOCKS.any(func(c): return c[0] == _secs):
+		_secs = PLAIN["secs"]
 	_exts = clampi(int(_num(rules, "exts")), 0, 5)
-	place = GameSettings.read("table/hall")
+	place = table_rules()["place"]
 	cloth = ClothPicker.COLORS[ClothPicker.load_choice()][0]
-	if _seat == 1:             # (a game from before 2027-01-02 does not say)
+	if _seat == 1:             # whoever came second plays by what the first has chosen
 		if m.get("place") is String and m["place"] in ClothPicker.HALLS:
 			place = m["place"]
 		if m.get("cloth") is String and ClothPicker.COLORS.any(func(c): return c[0] == m["cloth"]):
@@ -320,7 +338,7 @@ func _heard(m: Dictionary) -> void:
 				if phase == Phase.ROOM and _table < 1:
 					_stop(Lang.t("Sảnh này vừa hết bàn, thử lại sau ít phút"))
 				elif phase == Phase.ROOM and not _here:
-					main.menu.room(_code, false, _hall, _table)
+					main.menu.room(_code, false, _hall, _table, _told_rules())
 		"peer":
 			if open and _seat == 0 and phase == Phase.ROOM and m.get("on") != true and not ranked:   # came and went: nobody else can sit there now
 				host(_hall, _table)

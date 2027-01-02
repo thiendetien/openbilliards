@@ -78,7 +78,8 @@ static func _table(t: Dictionary) -> Dictionary:
 		return {}
 	var id := str(t.get("id")).left(32)
 	var out := {"id": id, "name": shown(Online._name(t["name"])), "game": t["game"],
-		"race": clampi(int(Online._num(t, "race")), 1, 100), "secs": clampi(int(Online._num(t, "secs")), 0, 600)}
+		"race": clampi(int(Online._num(t, "race")), 1, 100), "secs": clampi(int(Online._num(t, "secs")), 1, 600),
+		"place": t["place"] if t.get("place") is String and ClothPicker.HALLS.has(t["place"]) else ""}
 	if t.get("name2") is String:
 		var s: Array = t["s"] if t.get("s") is Array and t["s"].size() == 2 else [0, 0]
 		out.merge({"id2": str(t.get("id2")).left(32), "name2": shown(Online._name(t["name2"])), "s": s.map(func(x): return clampi(int(x), 0, 999) if x is float or x is int else 0)})

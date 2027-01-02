@@ -209,7 +209,7 @@ try {
     ws.onopen = () => done(ws);
     ws.onerror = no;
   });
-  const sit = (more = {}) => ({ t: "open", v: 77, id: "h", name: "Chủ", game: "nine", race: 5, secs: 30, hall: "plain", table: 12, ...more });
+  const sit = (more = {}) => ({ t: "open", v: 77, id: "h", name: "Chủ", game: "nine", race: 5, secs: 30, hall: "plain", table: 12, place: "street", ...more });
   const on = (n, hall = "plain") => (m) => m.t === "hall" && !m.first && m.tables.some((t) => t.n === n && t.hall === hall);
   const seen = async (ws, is) => (await ws.until((m) => on(...is)(m)))?.tables[0];
   const eye = await open("/hall/77");

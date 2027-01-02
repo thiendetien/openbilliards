@@ -762,8 +762,8 @@ func dialling() -> void:
 
 
 ## My room is open: its code is all the friend needs. `guest`: I am in theirs, and they are away.
-## `hall_`: it is for everybody, at table `n` there.
-func room(code: String, guest := false, hall_ := "", n := 0) -> void:
+## `hall_`: it is for everybody, at table `n` there, and `rules` what is played at it.
+func room(code: String, guest := false, hall_ := "", n := 0, rules := "") -> void:
 	if guest:
 		var w := _room_screen(Lang.t("Phòng %s") % code)
 		w.add_child(UiKit.label("Người tạo phòng đang không mở game.\nHọ quay lại là bắt đầu.", 22, UiKit.DIM))
@@ -776,6 +776,7 @@ func room(code: String, guest := false, hall_ := "", n := 0) -> void:
 		var t := _room_screen(Lang.t("Bàn của bạn"))
 		t.add_child(UiKit.label(Lang.t(TableHall.NAMES[hall_]), 24, UiKit.DIM, UiKit.HEAD))
 		t.add_child(UiKit.label(Lang.t("Bàn %d") % n if n > 0 else "…", 96, UiKit.GOLD, UiKit.LOUD))
+		t.add_child(UiKit.label(rules, 21, UiKit.IVORY))
 		t.add_child(UiKit.label("Đang chờ người ngồi vào, có người là bắt đầu.", 21, UiKit.IVORY))
 		t.add_child(_gap(8))
 		t.add_child(UiKit.label(Lang.t("Rủ bạn bè thì gửi mã %s") % code, 21, UiKit.DIM))
