@@ -89,7 +89,7 @@
           <dl id="facts"></dl>
           <div class="act"><label for="coins">Tặng xu</label><input id="coins" type="number" min="1" max="5000" value="100"><button type="button" id="do-coins">Tặng</button></div>
           <div class="act"><label for="pack">Gói</label><select id="pack"><option value="">Không có</option><option value="table">Chủ bàn</option><option value="all">Mở khóa tất cả</option></select><button type="button" id="do-pack">Lưu gói</button></div>
-          <p class="say">Có gói thì không bị giới hạn số trận online mỗi ngày. Những phần khác của gói chưa làm trong game.</p>
+          <p class="say">Cho không lấy tiền. Gói đầu tiên kèm 500 xu. Người đó về trang chủ là có.</p>
           <div class="act"><label for="days">Cấm chơi online, số ngày</label><input id="days" type="number" min="1" max="3650" value="7"><button type="button" class="stop" id="do-ban">Cấm</button><button type="button" id="un-ban">Bỏ cấm</button></div>
           <div class="act"><button type="button" id="do-rename">Bắt đổi tên</button><button type="button" id="do-anew">Xóa điểm rank</button></div>
         </div>
@@ -128,6 +128,16 @@
         <h2>Phòng ở sảnh thường</h2>
         <div id="pictures"></div>
         <div class="foot"><button class="go" data-save="places">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+
+      <section class="card" id="shop">
+        <h2>Bán gói <em id="shop-now"></em></h2>
+        <div class="seg" role="radiogroup" aria-label="Bán gói">
+          <label><input type="radio" name="shop" value="off"><span>Tắt, mở hết</span></label>
+          <label><input type="radio" name="shop" value="on"><span>Bật, khóa phần của gói</span></label>
+        </div>
+        <p class="say">Bật thì ai chưa có gói chỉ chơi được phần miễn phí, và trong Cửa hàng có trang Gói.</p>
+        <div class="foot"><button class="go" data-save="shop">Lưu</button><span class="told" role="status"></span></div>
       </section>
 
       <section class="card" id="free">

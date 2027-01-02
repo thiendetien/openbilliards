@@ -70,6 +70,10 @@ const SHOW = {
     pick("online", v ? "on" : "off");
     $("online-now").textContent = v ? "đang mở" : "đang đóng";
   },
+  shop(v = false) {
+    pick("shop", v ? "on" : "off");
+    $("shop-now").textContent = v ? "đang bán" : "đang tắt";
+  },
   oldest: (v) => ($("least").value = v),
   news: (v) => ([$("vi").value, $("en").value] = [v?.vi ?? "", v?.en ?? ""]),
   places: (v) => document.querySelectorAll("#pictures input").forEach((i) => (i.checked = v.includes(i.value))),
@@ -79,6 +83,7 @@ const READ = {
   rank: () => (picked("rank") !== "hours" ? picked("rank") : Number($("from").value) === Number($("to").value) % 24 ? null : `${$("from").value}-${$("to").value}`),
   free: () => number("count"),
   online: () => picked("online") === "on",
+  shop: () => picked("shop") === "on",
   oldest: () => number("least"),
   news: () => ($("vi").value.trim() && $("en").value.trim() ? { vi: $("vi").value.trim(), en: $("en").value.trim() } : null),
   places: () => {
@@ -234,6 +239,7 @@ document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => {
   const what = b.dataset.save, to = READ[what]();
   if (to === null || to === undefined) return told(what, MISSING[what], true);
   if (what === "online" && !to) return sure("Đóng chơi online? Người chơi sẽ không vào được sảnh, phòng hay rank cho tới khi bạn mở lại.", "Đóng", () => save(what, to));
+  if (what === "shop" && to) return sure("Bật bán gói? Ai chưa có gói sẽ bị khóa 10 bi, 8 bi, 3-6-9, các phòng khác The Studio, máy giỏi và ba giải sau. Game chưa nối thanh toán nên lúc này họ chưa tự mua được.", "Bật", () => save(what, to));
   save(what, to);
 }));
 for (const what of Object.keys(SHOW)) card(what).addEventListener("input", () => {

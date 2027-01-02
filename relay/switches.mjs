@@ -3,7 +3,7 @@
 // switches.mjs: what whoever runs the relay may change while it runs, for everybody, without a new game
 // or a new relay (moderate.mjs). Kept in the Lobby; the games read it when they start.
 //
-//   GET  /switches   {"rank","places","news","online","oldest"}
+//   GET  /switches   {"rank","places","news","online","shop","oldest"}
 //   POST /set        {"what","to"} with REPORT_KEY → all of it as it is now
 //
 //   rank     "off", "on", or the hours of the day it is open, in Vietnam: "20-22"
@@ -11,6 +11,7 @@
 //   places   where one may play in the plain hall: ids of ClothPicker.HALLS
 //   news     a line on the first page, {"vi","en"}; null: none
 //   online   false: nobody gets into a room, the halls or ranked, while the relay is looked after. Who plays plays on
+//   shop     true: the packs are on sale, and what is in them is closed to who has none (game/scripts/packs.gd)
 //   oldest   games older than this (Online.VERSION) are told to update before they play online
 
 const FOR_MS = 20_000;       // each part of the relay asks again after so long
@@ -22,12 +23,13 @@ const GOOD = {
   places: (v) => Array.isArray(v) && v.length > 0 && v.length <= 12 && v.every((p) => typeof p === "string" && /^[a-z]{2,16}$/.test(p)),
   news: (v) => v === null || (typeof v === "object" && Object.keys(v).sort().join() === "en,vi" && line(v.vi) && line(v.en)),
   online: (v) => typeof v === "boolean",
+  shop: (v) => typeof v === "boolean",
   oldest: (v) => Number.isInteger(v) && v >= 0 && v <= 9999,
 };
 const first = (env) => ({
   rank: GOOD.rank(env.RANK) ? env.RANK : "off",
   free: Math.max(0, Math.floor(Number(env.FREE_A_DAY ?? 0)) || 0),
-  places: ["club", "street"], news: null, online: true, oldest: 0,
+  places: ["club", "street"], news: null, online: true, shop: false, oldest: 0,
 });
 const json = (what, status = 200) => new Response(JSON.stringify(what), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const lobby = (env, how, body) => env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/${how}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }));

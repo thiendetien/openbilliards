@@ -58,8 +58,8 @@ Sửa phần iOS (`web_sign_in.rs`) thì trên Mac phải chạy lại `./game/b
 ## Phòng công khai và báo cáo
 
 Người lạ gặp nhau ở hai sảnh (`HALLS` trong `worker.mjs`: số bàn, mở thêm bao nhiêu, khi còn mấy bàn trống). Ngồi vào bàn trống là phòng
-lên sảnh, bàn trống lại khi cả hai đã đi. Phòng có mã không lên sảnh. Máy chủ chỉ nhận 9 bi ở sảnh thường, nhưng **chưa** kiểm tra ai được
-mở bàn ở Sảnh Câu lạc bộ: phải làm trước khi bán gói.
+lên sảnh, bàn trống lại khi cả hai đã đi. Phòng có mã không lên sảnh. Máy chủ chỉ nhận 9 bi ở sảnh thường. Khi bán gói (`set shop on`) thì tạo phòng có mã và mở bàn ở Sảnh Câu lạc bộ cần có gói, máy chủ kiểm tra;
+bản game trước 15 chưa biết việc này nên `set oldest 15` trước.
 Báo cáo của người chơi giữ 90 ngày. Muốn xem thì đặt một mật khẩu dài, chỉ làm một lần:
 
 ```bash
@@ -98,7 +98,8 @@ node relay/moderate.mjs set free 5                  # mỗi ngày 5 trận Onlin
 node relay/moderate.mjs set places club,street      # phòng chọn được ở sảnh thường (mã trong ClothPicker.HALLS)
 node relay/moderate.mjs set news "Tối nay bảo trì" "Maintenance tonight"    # dòng trên trang chủ; set news off: bỏ
 node relay/moderate.mjs set online off              # bảo trì: không ai vào được sảnh, phòng hay rank; trận đang đánh thì đánh nốt
-node relay/moderate.mjs set oldest 14               # bản game cũ hơn (Online.VERSION) được nhắc cập nhật, không chơi online được
+node relay/moderate.mjs set shop on                 # bán gói: khóa phần của gói với ai chưa có; off: mở hết (game/scripts/packs.gd)
+node relay/moderate.mjs set oldest 15               # bản game cũ hơn (Online.VERSION) được nhắc cập nhật, không chơi online được
 ```
 
 Rank **đóng sẵn** cho tới khi `set rank on`. Đóng thì ai đang tìm trận được báo, trận đang đánh thì đánh nốt. Máy chủ đổi trong khoảng

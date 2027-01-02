@@ -17,6 +17,7 @@ var note := ""                    # the same as fact, beside the title
 var trophy: Texture2D             # instead of a picture: stands at the foot of the tile, the words over it
 var badge: Texture2D              # on top of the picture, at its right
 var won := false                  # else it is only a black shape
+var locked := false               # it takes a pack (packs.gd)
 var chosen := false:              # one of a few: this one
 	set(v):
 		chosen = v
@@ -117,6 +118,10 @@ func _draw() -> void:
 			draw_texture_rect(badge, Rect2(size.x - d * 1.08, (size.y - d) * 0.36, d, d), false)
 		_words_under(ci, r)
 	draw_set_transform_matrix(_frame)      # (the words have moved on their own)
+	if locked:
+		var at := Vector2(size.x - 24.0, size.y - 25.0 if trophy else 24.0)      # (over a trophy the name is at the top)
+		draw_circle(at, 16.0, Color(0, 0, 0, 0.62), true, -1, true)
+		UiKit.padlock(self, at - Vector2(0, 1), UiKit.GOLD)
 	if lit:
 		Slant.band(ci, r, 0.0, size.y, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.03))
 	if chosen or lit:

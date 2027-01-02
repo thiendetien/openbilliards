@@ -267,6 +267,11 @@ static func star(on: CanvasItem, at: Vector2, r: float, color: Color) -> void:
 	on.draw_colored_polygon(p, color)
 
 
+static func padlock(on: CanvasItem, at: Vector2, color := IVORY, k := 1.0) -> void:
+	on.draw_arc(at + Vector2(0, -3) * k, 4.5 * k, PI, TAU, 14, color, 2.2 * k, true)
+	on.draw_rect(Rect2(at + Vector2(-7, -3) * k, Vector2(14, 11) * k), color)
+
+
 ## A ring that goes round while something is on its way. `r`: its radius.
 static func spinner(r := 20.0, color := GOLD) -> Control:
 	var c := Control.new()

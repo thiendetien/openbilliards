@@ -14,7 +14,7 @@ const PRICES := {
 	"cue": {"azure": 300, "emerald": 500, "lagoon": 800, "lotus": 1200, "lava": 1200, "amethyst": 1800, "brocade": 1800},
 	"cloth": {"charcoal": 120, "slate": 120, "powder_blue": 120, "electric_blue": 120, "burgundy": 120, "camel": 120},
 }
-const PACK := ["bronze_drum", "abalone", "carved"]      # cues that no coins buy: they come with the pack, not on sale yet
+const PACK := ["bronze_drum", "abalone", "carved"]      # cues that no coins buy: they come with the large pack (packs.gd)
 
 static var path := "user://wallet.cfg"   # scripts that try things point this elsewhere
 static var _cfg: ConfigFile
@@ -163,7 +163,7 @@ static func price(kind: String, id: String) -> int:
 
 
 static func owned(kind: String, id: String) -> bool:
-	if full:
+	if full or Packs.bought("all"):
 		return true
 	if price(kind, id) > 0:
 		return file().get_value("bought", kind + "_" + id, false)

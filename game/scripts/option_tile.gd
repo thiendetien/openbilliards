@@ -16,6 +16,10 @@ var _tall := false                # room for the balls over the words, not besid
 var balls := Rect2(0.3, 0.3, 0.4, 0.4)    # where they are in the picture, in shares of it: they stay clear of the words
 const WORDS := 172.0              # how high the words are when the picture is over them
 const BESIDE := 0.57              # where the picture begins when it is beside them, in shares of the width
+var locked := Callable():         # tells for a value which pack it takes (packs.gd), "" for none
+	set(f):
+		locked = f
+		_value.queue_redraw()
 var _paints := []                 # a colour for each option: the field is that
 
 
@@ -69,6 +73,9 @@ func _init(title: String, key: String, options: Array, about := "", picture := "
 	field.add_child(_value)
 	field.add_child(_arrow(1))
 	_value.resized.connect(_squeeze)
+	_value.draw.connect(func():
+		if locked.is_valid() and locked.call(_options[_at()][0]) != "":
+			UiKit.padlock(_value, Vector2(_value.size.x - 20.0, _value.size.y * 0.5 - 1.0), UiKit.GOLD))
 	if about != "":
 		var l := UiKit.label(about, 17, Color(UiKit.IVORY, 0.82))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -115,6 +122,11 @@ func _at() -> int:
 	return 0
 
 
+## What it is set to.
+func value() -> Variant:
+	return _options[_at()][0]
+
+
 func _step(way: int) -> void:
 	GameSettings.write(_key, _options[posmod(_at() + way, _options.size())][0])
 	_show()
@@ -132,6 +144,7 @@ func _show() -> void:
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			_value.add_theme_color_override(k, UiKit.INK if c.get_luminance() > 0.42 else UiKit.IVORY)
 	_dots.queue_redraw()
+	_value.queue_redraw()
 
 
 ## A long name gets smaller letters rather than lose its end.

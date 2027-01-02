@@ -6,6 +6,7 @@
 // referee themselves (game/scripts/online.gd).
 //
 //   /new          open a room            → {"t":"room","code","seat":0,"key","peer":false}
+//   /new/plain    the same for a table in the plain hall, which needs no pack (packs.gd). Nobody gets in before it is in the hall
 //   /join/12345   take the other seat    → the same with seat 1, or {"t":"no","why"}
 //   header X-Bida-Key: a player who was cut off comes back to their own seat
 //   /hall/10      the tables of the open halls, for that version of the game, and every change from then on:
@@ -102,7 +103,8 @@ export default {
       return seek(request, env, (await named(request, env)).id, code);
     }
     if (env.GUESTS === "0" && !who.id && (what === "new" || what === "join") && !(who = await named(request, env)).id) return once({ t: "no", why: "sign-in" });
-    const spent = async () => who.id !== "" && (await switches(env)).free > 0 && !(await ofAccount(env, who.id, "may")).ok;
+    const may = () => ofAccount(env, who.id, "may");
+    const spent = async () => who.id !== "" && (await switches(env)).free > 0 && !(await may()).ok;
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
@@ -117,8 +119,9 @@ export default {
       if (await shutNow()) return once({ t: "no", why: "shut" });
       if (who.barred) return once({ t: "no", why: "barred", until: who.barred });
       if (await spent()) return once({ t: "no", why: "day" });
+      if (code !== "plain" && (await switches(env)).shop && !(who.id && (await may()).pack)) return once({ t: "no", why: "pack" });
       for (let i = 0; i < 8; i++) {
-        const answer = await ask(digits(), "new");
+        const answer = await ask(digits(), code === "plain" ? "plain" : "new");
         if (answer.status !== 409) return answer;   // 409: somebody plays there
       }
     }
@@ -160,9 +163,9 @@ export class Room {
     const [how, code, as = "-", id = ""] = new URL(request.url).pathname.split("/").filter(Boolean);
     const who = as === "-" ? "" : as;
     const room = (await this.ctx.storage.get("room")) ?? null;
-    if (how === "new") {
+    if (how === "new" || how === "plain") {
       if (room) return new Response("taken\n", { status: 409 });
-      return this.seat({ code, keys: [secret(), null] }, 0, who, id);
+      return this.seat({ code, keys: [secret(), null], ...(how === "plain" ? { plain: true } : {}) }, 0, who, id);
     }
     if (how === "rank") {                  // (only the Ladder asks this)
       if (room) return new Response("taken\n", { status: 409 });
@@ -182,6 +185,7 @@ export class Room {
       const seat = room.keys.indexOf(key);
       return seat < 0 ? this.refuse(FULL) : this.seat(room, seat, room.rank ? room.rank.names[seat] : who, id);
     }
+    if (room.plain && !room.open) return this.refuse(NO_ROOM);
     if (room.keys[1]) return this.refuse(FULL);
     room.keys[1] = secret();
     return this.seat(room, 1, who, id);
@@ -250,6 +254,7 @@ export class Room {
     if (!room) return;
     if (m.t === "state") return this.played(m, room);
     if (m.t === "open" && seat === 0) {
+      if (room.plain && (m.hall === "club" || m.game !== "nine")) return;
       room.open = true;
       room.card = { ...room.card, v: whole(m.v), id: text(m.id, 32), name: text(m.name, 24), game: text(m.game, 8), race: whole(m.race), secs: whole(m.secs), place: text(m.place, 12), hall: m.hall === "club" || m.game !== "nine" ? "club" : "plain", table: room.card?.table ?? whole(m.table) };
     } else if (m.t === "hello" && seat === 1 && room.card) Object.assign(room.card, { id2: text(m.id, 32), name2: text(m.name, 24) });

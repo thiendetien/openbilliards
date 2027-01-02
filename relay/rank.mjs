@@ -105,7 +105,7 @@ export async function inAccount(kept, env, how, said, now) {
       return left === 0 ? { why: "day" } : { name, points: r.points, games: r.games };
     }
     case "may":                            // a match with a friend
-      return { ok: left !== 0 };
+      return { ok: left !== 0, pack: (await kept.get("pack")) ?? "" };
     case "played":
       count(r, now);
       break;

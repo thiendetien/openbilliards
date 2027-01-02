@@ -21,7 +21,7 @@ static func now() -> Dictionary:
 ## Only what makes sense.
 static func clean(said: Variant) -> Dictionary:
 	var d: Dictionary = said if said is Dictionary else {}
-	var out := {"rank": "off", "places": [], "news": {}, "online": d.get("online") != false, "oldest": int(Online._num(d, "oldest"))}
+	var out := {"rank": "off", "places": [], "news": {}, "online": d.get("online") != false, "shop": d.get("shop") == true, "oldest": int(Online._num(d, "oldest"))}
 	if d.get("rank") is String and (d["rank"] == "on" or not _hours(d["rank"]).is_empty()):
 		out["rank"] = d["rank"]
 	for id: Variant in d["places"] if d.get("places") is Array else []:

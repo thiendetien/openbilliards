@@ -40,6 +40,7 @@ const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
 const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban", "about"];   // asked by the relay itself, never from outside (me())
 const LONGEST_BAN = 3650;              // days
+const WITH_PACK = 500;                 // coins that come with the first one
 const PRESENT = 5000;                  // coins at a time
 const PACKS = ["", "table", "all"];    // what is to be sold (docs): none, the one for a table of one's own, all of it
 const NOBODY = "-";                    // who has a name that nobody may have
@@ -401,11 +402,20 @@ export class Account {
     if (count(purse, said, now)) await this.kept.put("purse", purse);
     const save = (await this.kept.get("save")) ?? { rev: 0, data: {} };
     const mine = said.save && typeof said.save === "object" && !Array.isArray(said.save) ? said.save : null;
-    const holds = { coins: purse.coins, bought: Object.keys(purse.bought), days: lately(purse), name: (await this.kept.get("name")) ?? "" };
+    const holds = { coins: purse.coins, bought: Object.keys(purse.bought), days: lately(purse), name: (await this.kept.get("name")) ?? "", pack: (await this.kept.get("pack")) ?? "" };
     if (!mine || said.rev !== save.rev) return answer({ ...holds, rev: save.rev, save: save.data });   // another device was here first: the game puts the two together
     if (JSON.stringify(mine).length > SAVED) return no(413);
     await this.kept.put("save", { rev: save.rev + 1, data: mine });
     return answer({ ...holds, rev: save.rev + 1 });
+  }
+
+  /// A pack is theirs, and the first time coins with it.
+  async gets(pack, purse) {
+    await this.kept.put("pack", pack);
+    if (purse.packed) return;
+    purse.packed = true;
+    purse.coins += WITH_PACK;
+    await this.kept.put("purse", purse);
   }
 
   /// For whoever runs the relay: does what is asked and says how they stand.
@@ -416,7 +426,7 @@ export class Account {
       await this.kept.put("purse", purse);
     }
     if (pack === "") await this.kept.delete("pack");
-    else if (pack) await this.kept.put("pack", pack);
+    else if (pack) await this.gets(pack, purse);
     if (rename) await this.kept.delete("name");
     if (anew) await inAccount(this.kept, this.env, "anew", {}, now);
     const barred = (await this.kept.get("barred")) ?? 0;

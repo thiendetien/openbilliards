@@ -8,11 +8,11 @@
 const at = process.env.BIDA_AT ?? "https://bida-relay.bidasim9.workers.dev";
 const [what, name, days, more] = process.argv.slice(2);
 const number = (v) => (/^\d{1,4}$/.test(v ?? "") ? Number(v) : undefined);
-const to = { rank: days, online: { on: true, off: false }[days], free: number(days), oldest: number(days), places: days?.split(","), news: days === "off" ? null : days && more ? { vi: days, en: more } : undefined }[name ?? ""];
+const to = { rank: days, online: { on: true, off: false }[days], shop: { on: true, off: false }[days], free: number(days), oldest: number(days), places: days?.split(","), news: days === "off" ? null : days && more ? { vi: days, en: more } : undefined }[name ?? ""];
 const good = { reports: true, disputes: true, ban: /^[a-z0-9]{3,16}$/.test(name ?? "") && /^[1-9]\d{0,3}$/.test(days ?? ""), unban: /^[a-z0-9]{3,16}$/.test(name ?? ""), switches: true, set: to !== undefined };
 if (!Object.hasOwn(good, what ?? "") || !good[what]) {
   console.log("node relay/moderate.mjs reports | disputes | ban <ten> <so ngay> | unban <ten>");
-  console.log('                        switches | set rank off|on|20-22 | set free 5 | set places club,street | set news "<tieng Viet>" "<English>" | set news off | set oldest 14 | set online on|off');
+  console.log('                        switches | set rank off|on|20-22 | set free 5 | set places club,street | set news "<tieng Viet>" "<English>" | set news off | set oldest 14 | set online on|off | set shop on|off');
   process.exit(1);
 }
 

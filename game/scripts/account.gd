@@ -38,6 +38,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	_cfg.load(path)
 	state = IN if _token() != "" else OUT
+	Packs.held = _cfg.get_value("me", "pack", "") if state == IN else ""
 	if state == IN:
 		_see_photo()
 	var t := Timer.new()
@@ -333,6 +334,9 @@ func sync(done := Callable(), tries := 3) -> void:
 			_lapse()
 		elif good:
 			Wallet.told(r["coins"], r["bought"], r["days"] if r.get("days") is Dictionary else {})
+			if r.get("pack") in ["", "table", "all"]:
+				_keep("pack", r["pack"])
+				Packs.held = r["pack"]
 			if Nick.ok(r.get("name")):
 				GameSettings.write(Nick.KEY, r["name"])
 			elif Nick.mine() != "":
@@ -410,6 +414,7 @@ func _leave() -> void:
 func _wipe() -> void:
 	_cfg.clear()
 	_cfg.save(path)
+	Packs.held = ""
 	photo = null
 	DirAccess.remove_absolute(_photo_path())
 	Wallet.wipe()

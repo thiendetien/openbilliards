@@ -226,7 +226,9 @@ static func _length() -> String:
 
 
 func versus() -> void:
-	_setup("Đấu với máy", home, [OptionTile.new("Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, Lang.t(AiPlayer.NAMES[n - 1])]))], versus, "Vào bàn", func():
+	var rival := OptionTile.new("Trình độ máy", "match/ai_level", range(1, 6).map(func(n): return [n, Lang.t(AiPlayer.NAMES[n - 1])]))
+	rival.locked = Packs.for_level
+	_setup("Đấu với máy", home, [rival], versus, "Vào bàn", func():
 		var level: int = GameSettings.read("match/ai_level")
 		play.emit({
 			"mode": "ai",
@@ -263,6 +265,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 		"eight": Lang.t("Bi trơn hoặc bi sọc, hết bi mình rồi đánh bi 8. Ăn rùa vẫn tính, trừ bi 8."),
 	}[game], "res://assets/menu/%s.webp" % game)
 	kind.balls = BALLS[game]
+	kind.locked = Packs.for_game
 	kind.chosen.connect(again, CONNECT_DEFERRED)       # (it is thrown away by this)
 	left.add_child(kind)
 	var tiles := []
@@ -288,6 +291,7 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	var where := UiKit.hbox(10)
 	right.add_child(where)
 	var room_ := OptionTile.new("Phòng", "table/hall", ClothPicker.HALLS.keys().map(func(id): return [id, ClothPicker.HALLS[id]]), "", "")
+	room_.locked = Packs.for_hall
 	room_.chosen.connect(settings_changed.emit)
 	where.add_child(room_)
 	var mine := range(ClothPicker.COLORS.size()).filter(ClothPicker.unlocked)
@@ -295,7 +299,28 @@ func _setup(title: String, from: Callable, more: Array, again: Callable, go: Str
 	cloth.paint(mine.map(func(i): return ClothPicker.shown(i)))
 	cloth.chosen.connect(func(): cloth_picked.emit(ClothPicker.load_choice()))
 	where.add_child(cloth)
-	right.add_child(UiKit.primary(go, act))
+	var need := func() -> String: return Packs.most(([room_, kind] + more.filter(func(c): return c is OptionTile and c.locked.is_valid())).map(func(c: OptionTile): return c.locked.call(c.value())))
+	var start := _gate(go, need, again, act)
+	for c: Control in [room_] + more:
+		if c is OptionTile:
+			c.chosen.connect(start.get_meta("look"))
+	right.add_child(start)
+
+
+## The button a game begins with. When it takes a pack (`need`) it says so, and leads there; `again` is the
+## way back. Its "look" is to be called when something has been set.
+func _gate(text: String, need: Callable, again: Callable, act: Callable) -> Button:
+	var b := UiKit.primary(text, func():
+		var which: String = need.call()
+		if which == "":
+			act.call()
+		else:
+			packs(again, which))
+	var look := func():
+		b.text = Lang.t(text) if need.call() == "" else Lang.t("Mở bằng gói %s") % Packs.name_of(need.call())
+	b.set_meta("look", look)
+	look.call()
+	return b
 
 
 ## A hole in the page: behind it is the real table (window()).
@@ -337,6 +362,8 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	var where := given if given != "" else GameSettings.read("table/hall") as String
 	var words := _caption(_pane, ClothPicker.HALLS[where],
 		Lang.t("%s, gặp %s, đua %d ván") % [Lang.t(Cup.ROUNDS[Cup.current()["round"]]), cfg["names"][1], cfg["race"]] if given != "" else "")
+	var go := _gate("Vào bàn", func() -> String:
+		return Packs.most([Packs.for_game(cfg.get("game", Packs.FREE_GAME)), Packs.for_hall(GameSettings.read("table/hall")) if given == "" else ""]), choose_table.bind(cfg, from), func(): play.emit(cfg))
 	if given == "":
 		var row := UiKit.hbox(12)
 		v.add_child(row)
@@ -347,7 +374,9 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 				for k: String in halls:
 					halls[k].chosen = k == id
 				words.text = ClothPicker.HALLS[id]
+				go.get_meta("look").call()
 				settings_changed.emit())
+			b.locked = Packs.for_hall(id) != ""
 			b.big = 24
 			b.custom_minimum_size.y = 104
 			b.size_flags_vertical = Control.SIZE_FILL
@@ -359,7 +388,6 @@ func choose_table(cfg: Dictionary, from: Callable) -> void:
 	var left := _column(foot, 1.0)
 	left.add_theme_constant_override("separation", 8)
 	_cloths(left, ClothPicker.COLORS.size(), Vector2(58, 60))
-	var go := UiKit.primary("Vào bàn", func(): play.emit(cfg))
 	go.custom_minimum_size = Vector2(270, 60)
 	go.size_flags_horizontal = Control.SIZE_FILL
 	go.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -529,8 +557,12 @@ func friends(error := "") -> void:
 	head.add_child(UiKit.primary("Chơi ngay", halls.play_now, 190))
 	halls.beside = _turns()
 	v.add_child(halls)
-	halls.sit.connect(func(code): online.emit("join", code))
-	halls.take.connect(func(hall_, n): online.emit("table", "%s/%d" % [hall_, n]))
+	halls.sit.connect(func(code): _if_left(friends, func(): online.emit("join", code)))
+	halls.take.connect(func(hall_, n):
+		if hall_ == "club" and not Packs.open("table"):
+			packs(friends, "table", Lang.t("Ngồi trước ở Sảnh Câu lạc bộ thì cần gói này. Ngồi vào bàn đang chờ người thì không cần."))
+			return
+		_if_left(friends, func(): online.emit("table", "%s/%d" % [hall_, n])))
 
 
 ## Words on a grey plate: what is behind them changes, and may be as bright as they are.
@@ -548,6 +580,15 @@ func _plate(words: Array, high: int) -> PanelContainer:
 	for l: Label in words:
 		row.add_child(l)
 	return plate
+
+
+## Goes on to play online, or to the packs when today's free matches are used up.
+func _if_left(back_to: Callable, act: Callable) -> void:
+	var r := account.ranked()
+	if Packs.on_sale() and r.get("limit", 0) > 0 and r.get("left", -1) == 0:
+		packs(back_to, "table", Lang.t("Hôm nay hết trận miễn phí, mai lại có. Có gói thì đánh bao nhiêu cũng được."))
+	else:
+		act.call()
 
 
 ## How many matches online are left today; nothing for who has no limit. The server is asked anew each time.
@@ -599,7 +640,7 @@ func rank(error := "") -> void:
 	if Switches.rank_hours() != "" and error == "":
 		right.add_child(UiKit.label(Switches.rank_hours() + Lang.t(", giờ Việt Nam"), 20, UiKit.GOLD))
 	right.add_child(_gap(6))
-	right.add_child(UiKit.primary("Tìm trận", func(): online.emit("seek", "")))
+	right.add_child(UiKit.primary("Tìm trận", func(): _if_left(rank, func(): online.emit("seek", ""))))
 	var day := UiKit.label("", 18, UiKit.DIM)
 	day.visible = false
 	right.add_child(day)
@@ -711,7 +752,7 @@ func rank_over(title: String, line: String, coins: Control) -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(hint)
 	right.add_child(_gap(6))
-	var again := UiKit.primary("Tìm trận tiếp", func(): online.emit("seek", ""))
+	var again := UiKit.primary("Tìm trận tiếp", func(): _if_left(rank, func(): online.emit("seek", "")))
 	again.disabled = true
 	right.add_child(again)
 	right.add_child(UiKit.button("Về menu chính", func(): quit_to_home.emit()))
@@ -743,8 +784,13 @@ func by_code() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	var left := _column(cols, 1.25)
-	var make := MenuTile.new("Tạo phòng", "Bạn nhận một mã năm số, gửi cho người muốn đánh cùng", "res://assets/menu/hotseat.webp", new_room)
+	var make := MenuTile.new("Tạo phòng", "Bạn nhận một mã năm số, gửi cho người muốn đánh cùng", "res://assets/menu/hotseat.webp", func():
+		if Packs.open("table"):
+			_if_left(by_code, new_room)
+		else:
+			packs(by_code, "table", Lang.t("Tạo phòng thì cần gói này. Vào phòng của bạn bè thì không cần.")))
 	make.big = 40
+	make.locked = not Packs.open("table")
 	left.add_child(make)
 	left.add_child(_turns())
 	var card := PanelContainer.new()
@@ -758,7 +804,7 @@ func by_code() -> void:
 	right.add_child(code)
 	var join := func():
 		if code.full():
-			online.emit("join", code.text)
+			_if_left(by_code, func(): online.emit("join", code.text))
 	var go := UiKit.primary("Vào", join)
 	var press := func(key: String):
 		if key == "ok":
@@ -930,6 +976,7 @@ func practice() -> void:
 	for pair in [[solo, "solo/best"], [ten, "solo/best_ten"]]:
 		var rec_solo: int = GameSettings.read(pair[1])
 		pair[0].fact = Lang.t("Kỷ lục %d lượt") % rec_solo if rec_solo > 0 else ""
+	ten.locked = Packs.for_game("ten") != ""
 	for b: MenuTile in [free, solo, ten, two]:
 		b.big = 29
 		b.small = 16
@@ -975,15 +1022,19 @@ func cups() -> void:
 			"", func():
 				if Cup.under_way(i):
 					Cup.take(i)
+				elif Packs.for_cup(i) != "":
+					packs(cups, Packs.for_cup(i))
+					return
 				else:
 					Cup.enter(i)
 				bracket())
+		b.locked = Packs.for_cup(i) != "" and not Cup.under_way(i)
 		b.small = 17
 		b.trophy = Cup.picture(i)
 		b.won = Cup.wins(i) > 0
 		b.disabled = not Cup.open(i)
 		b.fact = Lang.t("Đang đấu: %s") % Lang.t(Cup.ROUNDS[Cup.run_of(i)["round"]]).to_lower() if Cup.under_way(i) \
-			else Lang.t("Vô địch %d lần") % Cup.wins(i) if b.won else Lang.t("Tham gia") if Cup.open(i) else Lang.t("Chưa mở")
+			else Lang.t("Vô địch %d lần") % Cup.wins(i) if b.won else Lang.t("Xem gói") if b.locked and Cup.open(i) else Lang.t("Tham gia") if Cup.open(i) else Lang.t("Chưa mở")
 		row.add_child(b)
 
 
@@ -1336,11 +1387,44 @@ func _read(title: String, text: String, back_to: Callable) -> void:
 ## The cues, to look at and to choose from.
 func cues(from: Callable) -> void:
 	var v := _page("Cửa hàng cơ", from) if in_match else _page("Bida Sim", home, "cues")
+	if Packs.on_sale() and not in_match:
+		v.add_theme_constant_override("separation", 12)
+		v.add_child(_shelves("cues"))
 	var shop := CueShop.new()
+	shop.to_packs.connect(packs.bind(cues.bind(from), "all"))
 	shop.with_cups = not in_match
 	shop.changed.connect(settings_changed.emit)
 	shop.to_cups.connect(cups)
 	v.add_child(shop)
+
+
+## The two parts of the shop.
+func _shelves(now: String) -> PanelContainer:
+	var tabs := PanelContainer.new()
+	UiKit.segments(tabs, [["cues", "Cơ"], ["packs", "Gói"]], now, func(t):
+		if t != now:
+			(cues if t == "cues" else packs).call(home), 150, 48)
+	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return tabs
+
+
+## The packs. `need`: the one that what was pressed takes, `why`: and why; "": come to look.
+func packs(from: Callable, need := "", why := "") -> void:
+	in_match = false
+	var v := _page("Gói mở khóa", from) if need != "" else _page("Bida Sim", home, "cues")
+	if need == "":
+		v.add_theme_constant_override("separation", 12)
+		v.add_child(_shelves("packs"))
+	else:
+		v.add_child(UiKit.label(why if why != "" else Lang.t("Phần này nằm trong gói %s.") % Packs.name_of(need), 21, UiKit.IVORY))
+	var row := UiKit.hbox(16)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(row)
+	for which: String in Packs.NAMES:
+		row.add_child(PackCard.new(which, which == need or need == "" and which == "all"))
+	var foot := UiKit.label("Mua một lần, dùng mãi trên mọi máy của bạn. Không mua thì vẫn đánh 9 bi, đấu máy, hai giải đầu và online mỗi ngày.", 18, UiKit.IVORY)
+	foot.clip_text = true
+	v.add_child(foot)
 
 
 # ---- pieces -------------------------------------------------------------------

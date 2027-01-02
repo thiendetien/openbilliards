@@ -189,7 +189,7 @@ func _fill() -> void:
 					c.mouse_filter = Control.MOUSE_FILTER_PASS      # (so that they can be dragged)
 		roll.set_deferred("scroll_vertical", _rolled)
 		roll.get_v_scroll_bar().value_changed.connect(func(at: float): _rolled = int(at))
-		_panel.add_child(UiKit.primary("Ngồi vào bàn", func(): take.emit(hall, _at)))
+		_panel.add_child(UiKit.primary("Ngồi vào bàn" if Packs.open("table") else Lang.t("Mở bằng gói %s") % Packs.name_of("table"), func(): take.emit(hall, _at)))
 
 
 ## The places one may choose from in the plain hall, as pictures.

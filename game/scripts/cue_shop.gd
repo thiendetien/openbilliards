@@ -8,6 +8,7 @@ class_name CueShop
 extends HBoxContainer
 
 signal changed                     # another cue is in use
+signal to_packs                    # ... or to see the pack it is in
 signal to_cups                     # the player wants to go and win this one
 
 # where the camera looks: metres from the tip, how much it sees (1: all of the cue, as
@@ -177,8 +178,8 @@ func _look(id: String) -> void:
 	elif id in Wallet.PACK:
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
 		_story.text = Lang.t("Có trong gói Mở khóa tất cả.")
-		_do.text = Lang.t("Chưa mở bán")
-		_do.disabled = true
+		_do.text = Lang.t("Xem gói") if Packs.on_sale() else Lang.t("Chưa mở bán")
+		_do.disabled = not (Packs.on_sale() and with_cups)
 	else:
 		var cup: String = Lang.t(Cup.CUPS[Cup.giving("cue", id)]["name"])
 		_about.text = shaft + ". " + Lang.t("Càng nhiều sao, đánh áp phê càng ít bạt.")
@@ -203,7 +204,7 @@ func _act() -> void:
 		_look(_seen)
 		return
 	if not CueParts.owned(_seen):
-		to_cups.emit()
+		(to_packs if _seen in Wallet.PACK else to_cups).emit()
 		return
 	CueParts.choose(_seen)
 	_look(_seen)

@@ -35,7 +35,7 @@
 class_name Online
 extends Node
 
-const VERSION := 14            # of these messages: both sides must have the same
+const VERSION := 15            # of these messages: both sides must have the same
 const RELAY := "wss://bida-relay.bidasim9.workers.dev"   # relay/README.md; `-- --relay=ws://…` for another
 const GIVE_UP := 60.0          # a player who is cut off has this long to come back [s]
 const REDIAL := 2.5
@@ -158,7 +158,7 @@ func host(hall := "", n := 0, again := false) -> void:
 	_hall = hall
 	_table = n
 	_told = []
-	_enter("/new")
+	_enter("/new/plain" if hall == "plain" else "/new")
 
 
 func join(code: String) -> void:
@@ -473,7 +473,7 @@ func _heard(m: Dictionary) -> void:
 			if str(m.get("why")) in ["barred", "shut"]:
 				_stop(_refused(m))
 				return
-			_stop({"sign-in": Lang.t("Cần đăng nhập lại để chơi online"), "day": Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé"),
+			_stop({"pack": Lang.t("Tạo phòng thì cần gói %s") % Packs.name_of("table"), "sign-in": Lang.t("Cần đăng nhập lại để chơi online"), "day": Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé"),
 				"no-room": Lang.t("Không có phòng này, xem lại mã"), "full": Lang.t("Phòng này đủ hai người rồi")}.get(str(m.get("why")), Lang.t("Không vào được phòng")))
 		"hello":
 			if phase == Phase.ROOM:
