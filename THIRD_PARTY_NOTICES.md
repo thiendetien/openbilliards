@@ -82,3 +82,7 @@ Their versions and notices, verbatim, are in
 assets of the web app and their licences; `web/vendor/LICENSE-Apache-2.0.txt`
 is the Apache License 2.0 text that the ltc-sheen data and the
 pooltool-derived code need.
+
+The game in `game/` uses the Barlow and Barlow Condensed fonts (Copyright 2017
+The Barlow Project Authors, SIL Open Font License 1.1); the licence is in
+`game/assets/fonts/Barlow-OFL.txt`.

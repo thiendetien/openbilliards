@@ -1,0 +1,40 @@
+Privacy policy
+Updated: 2 January 2027
+
+In short: you sign in with Google to play Bida Sim. The game gets your Google name and picture and never asks for your email or phone number. It uses the network to sign in, to save your progress and to play online. Once you have signed in, you can also play without a network.
+
+1. What the game stores
+The player name you choose, settings, match statistics, drill records, cup progress, a random number for your device and the numbers of players you have blocked. All of it stays on your device. Except for what sections 2 and 3 describe, we do not receive it and cannot see it. If you back up your device, Apple's backup may contain it.
+
+2. When you play online
+Your device sends the name you chose, the look of your cue, the racks you have won with it and your shots through a relay server to the device of the other person in the room. The server only passes them on and does not keep the content of the match. The room code and the key for rejoining the room are deleted about two minutes after both players have left. The server runs on Cloudflare, which processes IP addresses to make the connection under its own policy. The other person in the room sees the name you chose, so do not use anything you would not want them to know. If you are signed in, your device also sends your sign-in key, so that the server knows the name is yours. That key is not passed to the other person.
+When you open the Play online page, the game connects to the halls and gets the list of their tables. When you sit down at a table in a hall, the name you chose, your device's random number, the game, the race and the time per shot are shown at that table to anybody who opens the hall. While you play, the hall shows both names and the score. The table is free again when you leave, and after about 15 minutes at the latest if the connection is lost. A room with a code is not shown in the halls. At a table in a hall your device sends its random number to the other player, so that you can block or report each other. The number is not tied to your real name or your device and is gone when you delete the game.
+When you play ranked, the server finds somebody whose points are near yours, shows each of you the name and tier of the other, and hears the score from both devices. While the match goes on it keeps the latest shot. If the two devices report different results, it stores both names, the score and that shot for review, for the latest 200 such matches at most. Signed-in players can see the leaderboard of the season: the chosen name, tier, points, matches and wins of the top 100. Deleting your account takes you off it.
+When you report a player, the server stores their number and name, the reason, your number and the time. We use this only to deal with the report and delete it after about 90 days.
+
+3. When you sign in
+Signing in takes place on Google's page in your browser. Google passes an ID number, your name and your profile picture to Firebase Authentication, the Google sign-in service we use. Firebase keeps these and the time you signed in. Our own server stores only a hash of your Firebase account number and a key that lets us delete that account when you ask. Your name and picture pass through our server on their way to the game, for 10 minutes at most, and are then kept only on your device. The game shows them in the corner of your menu; other players do not see them. The picture is downloaded directly from Google's servers. We do not receive your password or email. The sign-in page sets one cookie for that sign-in only, for 10 minutes at most.
+The server stores what belongs to the account: your coins and the coins earned per day, the cues and cloths you bought, the pack you have and the number of its purchase, the name you chose, the cue in use, statistics, cups, cue histories, records, your ranked points, how many ranked matches you have played and won, whom you have met that day, how many online matches you have played that day, when you have left matches, and when each signed-in device was last used. We use this so that you can continue on another device, and to prevent cheating. The data is held on Cloudflare's service and may be outside your country. The sign-in log contains only part of the account's number and is kept for a few days.
+A name belongs to one account only. When you delete the account, somebody else can take it.
+If an account is shut out of online play for breaking the rules, the server stores the date on which that ends, and the name you chose until then. A name that breaks the rules may be taken away; the game then asks you for another.
+The server counts how many new players and how many online matches there are each day. These are numbers only, without saying who.
+The data is kept until you delete the account. Only that date stays, with the hash of the account number, until the day itself, so that nobody can escape it by deleting the account.
+
+4. What the game does not do
+No advertising, no tracking across other apps, no third-party analytics. It does not ask for your location, contacts, camera, microphone or photos.
+
+5. Apple's part
+When you download the game from the App Store or TestFlight, Apple processes data under its own policy. If you allow it on your device, Apple may send us crash reports and usage figures. When you buy a pack, Apple takes the payment and we do not see your card details. Our server sends the number of the purchase to Apple to ask whether it is genuine. In TestFlight, feedback you send includes the information TestFlight shows you.
+
+6. Deleting your data
+If you are signed in, open Settings, Account and choose Delete account: the data on the server, the Firebase account and the progress on that device are deleted. Signing out only clears the progress from the device and does not delete the account.
+Deleting the game from your device deletes everything it has stored there, but not your account.
+
+7. Children
+The game asks nobody for personal information, children included. Children should ask an adult before signing in and playing online, above all in open rooms.
+
+8. When this policy changes
+If the game later gains features that need more data, we will update this page and ask for your consent again before you play on.
+
+9. Contact
+Send questions through App Support on the game's App Store page.

@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Bida Sim fork authors.
+name = "bida-relay"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "ACCOUNT"
+class_name = "Account"
+
+[[durable_objects.bindings]]
+name = "LOGIN"
+class_name = "Login"
+
+[[durable_objects.bindings]]
+name = "NICK"
+class_name = "Nick"
+
+[[durable_objects.bindings]]
+name = "LADDER"
+class_name = "Ladder"
+
+# (the free plan only has rooms with SQLite storage)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Lobby"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Account", "Login"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Nick"]
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["Ladder"]
+
+# how many matches online a day are free, 0: no limit. Turned on when there are packs to buy.
+# (until `moderate.mjs set free` says otherwise: switches.mjs. Ranked is closed until `set rank on`)
+[vars]
+FREE_A_DAY = "0"
+# "0": nobody plays online without having signed in
+GUESTS = "0"
+
+# how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
+[[ratelimits]]
+name = "KEYS"                # with the REPORT_KEY, right or wrong
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "KNOCKS"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "DOORS"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+# what account.mjs logs is kept for a few days; not each request, whose address may hold a sign-in code
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

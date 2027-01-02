@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/menu_back.gdshader" id="1_yrrp1"]
+
+[resource]
+shader = ExtResource("1_yrrp1")
+shader_parameter/size = null
+shader_parameter/window = null
+shader_parameter/moves = null
+shader_parameter/fresh = null

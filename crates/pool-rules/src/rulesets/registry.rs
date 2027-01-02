@@ -42,6 +42,7 @@ static REGISTRY: &[&RulesetEntry] = &[
     &super::carom3c_v2::ENTRY,
     &super::snooker_v2::ENTRY,
     &super::heyball::ENTRY,
+    &super::nineball_v2::ENTRY,
 ];
 
 /// The shipped ids: the five frozen 011/012 slots in their frozen order,
@@ -55,10 +56,10 @@ static REGISTRY: &[&RulesetEntry] = &[
 /// GH-491 registry-growth event (build 18, WPA Rules of Heyball
 /// eff. 2025-08-16; `[&str; 10]` → `[&str; 11]`, the ten existing
 /// prefixes untouched).
-pub const RULESET_IDS: [&str; 11] = [
+pub const RULESET_IDS: [&str; 12] = [
     "nineball-v1", "eightball-v1", "onepocket-v1", "snooker-v1", "carom3c-v1",
     "eightball-v2", "fourteenone-v1", "tenball-v1", "carom3c-v2", "snooker-v2",
-    "heyball-v1",
+    "heyball-v1", "nineball-v2",
 ];
 
 /// Registry lookup. Unknown id → the frozen `unknown-ruleset` error

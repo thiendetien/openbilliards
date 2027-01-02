@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/table.gdshader" id="1_4vgah"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_4vgah")
+shader_parameter/exposure = null
+shader_parameter/cue_tip = null
+shader_parameter/cue_butt = null
+shader_parameter/what = null
+shader_parameter/bed_half = null
+shader_parameter/lamp_y = null
+shader_parameter/shades = null
+shader_parameter/frame = null
+shader_parameter/plate = null
+shader_parameter/stain = null
+shader_parameter/edge = null
+shader_parameter/satin = null
+shader_parameter/gloss = null

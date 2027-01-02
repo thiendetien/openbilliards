@@ -17,7 +17,10 @@ case "${1:-host}" in
     case "$(uname -s)" in
       Darwin) cp "$crate/target/release/libpool_godot.dylib" "$here/bin/" ;;
       Linux)  cp "$crate/target/release/libpool_godot.so" "$here/bin/" ;;
-      *)      cp "$crate/target/release/pool_godot.dll" "$here/bin/" ;;
+      *)      # a running game keeps its dll locked; Windows still lets it be renamed
+              rm -f "$here/bin/"pool_godot.dll.old* 2>/dev/null || true
+              [ ! -f "$here/bin/pool_godot.dll" ] || mv "$here/bin/pool_godot.dll" "$here/bin/pool_godot.dll.old$$"
+              cp "$crate/target/release/pool_godot.dll" "$here/bin/" ;;
     esac
     ;;
   ios)

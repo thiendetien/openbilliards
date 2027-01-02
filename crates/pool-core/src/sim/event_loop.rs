@@ -1,4 +1,5 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
+// Modified by the Bida Sim fork, 2026-12-22: low hops meet the rail like balls on the bed.
 
 //! Deterministic event loop (trunk-owned, FINAL — leaf modules replace only
 //! the physics bodies this loop calls).
@@ -1380,6 +1381,41 @@ fn cushion_normal_speed(
     Ok(Some(balls[i].state.vel.dot(n).abs()))
 }
 
+/// A rail hit by a ball off the cloth: the free-body nose impulse, unless that
+/// would drive a ball at the slate. The nose leans over a ball whose centre is
+/// below it, and within the few ms of contact such a ball is back on the slate,
+/// which takes the vertical push: that is the planar impact, and the ball drops
+/// the last millimetres on its own. The free-body answer would instead fire it
+/// down at several m/s and bounce it over the rail, for a hop of 0.1 mm.
+fn resolve_linear_cushion_flier(
+    b: &BallState,
+    p: &crate::params::BallParams,
+    seg: &crate::table::LinearCushionSegment,
+    resp: &crate::params::CushionResponse,
+    opts: &SimOptions,
+) -> Result<BallState, SimError> {
+    let free = resolve_linear_cushion_airborne(b, p, seg, resp);
+    if b.pos.z >= seg.height || free.vel.z >= b.vel.z.min(0.0) {
+        return Ok(free);
+    }
+    let mut on_bed = *b;
+    on_bed.pos.z = p.r;
+    on_bed.vel.z = 0.0;
+    on_bed.motion = MotionState::Sliding;
+    let mut out = resolve_linear_cushion_model(
+        opts.cushion_model,
+        &on_bed,
+        p,
+        seg,
+        resp,
+        &opts.cushion_friction,
+    )?;
+    out.pos.z = b.pos.z;
+    out.vel.z = b.vel.z.min(0.0);
+    out.motion = crate::resolve::ball_table::final_motion_state(&out, p);
+    Ok(out)
+}
+
 /// Resolve the winning candidate, mutating ball states; returns the event
 /// kind and participant post-state snapshots. `stats` receives the
 /// feature-018 compliant-cluster fallback counter (contract
@@ -1495,12 +1531,13 @@ fn resolve_event(
             let i = ball_index(balls, id)?;
             let was_airborne = balls[i].state.motion == MotionState::Airborne;
             let mut post = if was_airborne {
-                resolve_linear_cushion_airborne(
+                resolve_linear_cushion_flier(
                     &balls[i].state,
                     &balls[i].params,
                     &table.linear[s as usize],
                     &table.cushion_response,
-                )
+                    opts,
+                )?
             } else {
                 resolve_linear_cushion_model(
                     opts.cushion_model,

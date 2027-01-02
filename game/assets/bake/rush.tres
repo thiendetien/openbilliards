@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/rush.gdshader" id="1_ou4ep"]
+
+[resource]
+shader = ExtResource("1_ou4ep")
+shader_parameter/smear = null

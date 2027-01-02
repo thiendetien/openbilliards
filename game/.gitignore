@@ -5,3 +5,5 @@ bin/
 # exports
 export/
 *.tmp
+# third-party reference models (tools/blender/import_ref_table.py) — never committed
+assets/table/local/

@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/aim_marks.gdshader" id="1_bmtgd"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_bmtgd")
+shader_parameter/what = null
+shader_parameter/red = null
+shader_parameter/half_width = null

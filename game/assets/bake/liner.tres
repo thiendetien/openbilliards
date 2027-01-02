@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/liner.gdshader" id="1_km0md"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_km0md")
+shader_parameter/radius = null
+shader_parameter/count = null
+shader_parameter/balls = null
