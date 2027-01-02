@@ -3,7 +3,7 @@
 # menu_photos.py — photographs for the tiles and the grounds of the menu, taken in the halls of
 # the game at their own tables, every one with a cloth of its own. Needs what stills.py needs, and the
 # cups as a library (trophy_library.py):
-#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online rank two solo solo_ten row ell zigzag ring club
+#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online rank two solo solo_ten row ell zigzag ring nine ten eight den club
 # SK=0.4 in the environment: a quick look. Then menu_pictures.py puts them into assets/menu.
 import sys,os,math
 GAME,WK,CUPS,OUTD,*SH=sys.argv[sys.argv.index("--")+1:]
@@ -109,6 +109,20 @@ def solo_ten():
     ball(10,0,0,to=V(*eye)+V(0,0,.02),tilt=.2); ball(0,-.17,.24,to=V(*eye))
     area((-.8,.5,.7),(0,0,0),12,(1,.80,.55),.4); area((.9,-.1,.7),(0,0,0),10,(1,.62,.35),.4)
     snap("solo_ten",eye,(0,.0,.028),30,(0,-.02,R),5,1280,800,.75,side=.28,low=-.14)
+def game(name,h,m,felt,wide,warm,cool):
+    """A game as it is racked, from in front; where the balls are is for BALLS in game_menu.gd."""
+    hall(h); real_table(m,felt); dim(.6); eye=(.25,.27,.225); to=V(*eye)
+    if name=="den":
+        eye=(.05,-.42,.20); at=(0,.03,.022); p=[(-.068,0),(.068,0),(0,.05)]
+        for n,(x,y) in zip((3,6,9),p): ball(n,x,y,to=V(*eye),tilt=-x*2)
+        p=[V(x,y,R) for x,y in p]; c=0
+    else: p=rack(name,to); c=FOOT; at=(.0,FOOT+{"nine":.08,"ten":.065,"eight":.09}[name],.012)
+    area((-.8,c+.5,.7),(0,c,0),12,warm,.4); area((.9,c-.3,.7),(0,c,0),11,cool,.4); lights(3.0,1 if name=="den" else -1,40,warm,cool)
+    snap(name,eye,at,wide,(.02,c+.02,.03),8,1280,800,.75); told(name,p)
+def nine(): game("nine","club","prism",BLUE,31,(1,.72,.38),(.45,.70,1))
+def ten(): game("ten","theatre","column",AMBER,31,(1,.80,.55),(1,.62,.35))
+def eight(): game("eight","emerald","wedge",GREEN,35,(1,.86,.62),(.45,1,.8))
+def den(): game("den","studio","prism",VIOLET,32,(1,.55,.75),(.45,.60,1))
 def drills():
     """The patterns as the game lays them: read out of practice.gd."""
     import re

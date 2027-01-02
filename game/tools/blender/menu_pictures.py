@@ -25,7 +25,7 @@ def rich(im, mean):
 
 
 for name, photo in {"versus": "versus", "online": "online", "rank": "rank", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop",
-        "solo": "solo", "solo_ten": "solo_ten"}.items():
+        "solo": "solo", "solo_ten": "solo_ten", "nine": "nine", "ten": "ten", "eight": "eight", "den": "den"}.items():
     rich(Image.open(f"{FROM}/{photo}.png"), 0.09).save(f"{TO}/menu/{name}.webp", quality=88, method=6)
 for name in ("row", "ell", "zigzag", "ring"):
     rich(Image.open(f"{FROM}/{name}.png").resize((960, 675), Image.LANCZOS), 0.09).save(f"{TO}/drills/{name}.webp", quality=88, method=6)
