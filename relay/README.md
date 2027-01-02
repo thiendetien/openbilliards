@@ -79,6 +79,23 @@ node relay/moderate.mjs unban teo99
 Cấm theo tên trong game, tối đa 3650 ngày. Người bị cấm vẫn chơi một mình được; trận đang đánh thì đánh nốt. Xóa tài khoản rồi
 đăng nhập lại bằng cùng tài khoản Google thì vẫn còn bị cấm. Hết hạn là máy chủ tự quên.
 
+## Công tắc
+
+Đổi được lúc máy chủ đang chạy, không phải cập nhật game hay đưa lại máy chủ (`switches.mjs`, trong game là `switches.gd`). Cần đặt
+`REPORT_KEY` trước, như ở trên.
+
+```bash
+node relay/moderate.mjs switches                    # đang để thế nào
+node relay/moderate.mjs set rank on                 # mở Rank; off: đóng; 20-22: mở mỗi ngày 20 giờ tới 22 giờ (giờ Việt Nam)
+node relay/moderate.mjs set free 5                  # mỗi ngày 5 trận Online miễn phí, 0: không giới hạn
+node relay/moderate.mjs set places club,street      # phòng chọn được ở sảnh thường (mã trong ClothPicker.HALLS)
+node relay/moderate.mjs set news "Tối nay bảo trì" "Maintenance tonight"    # dòng trên trang chủ; set news off: bỏ
+node relay/moderate.mjs set oldest 14               # bản game cũ hơn (Online.VERSION) được nhắc cập nhật, không chơi online được
+```
+
+Rank **đóng sẵn** cho tới khi `set rank on`. Đóng thì ai đang tìm trận được báo, trận đang đánh thì đánh nốt. Máy chủ đổi trong khoảng
+20 giây; game hỏi lại lúc mở và khi về trang chủ sau 5 phút, mất mạng thì dùng lần nghe cuối. `ChoiThuFull.bat` mở sẵn Rank.
+
 ## Gói miễn phí chịu được bao nhiêu
 
 Theo trang giá Cloudflare Durable Objects (đọc ngày 30/12/2026): 100.000 lượt gọi mỗi ngày, 20 tin nhắn gửi lên tính là một lượt,
@@ -99,5 +116,5 @@ xem ở `/disputes` bằng `REPORT_KEY`.
 Mùa là một quý (giờ Việt Nam). Sang mùa mới điểm lùi nửa đường về 800 và đánh lại 5 trận xếp hạng; hạng mùa trước vẫn giữ.
 Bảng xếp hạng (`/me/top`) là 100 người điểm cao nhất mùa, chỉ tính người đã xếp hạng xong; xóa tài khoản là rời bảng.
 
-`FREE_A_DAY` trong `wrangler.toml` là số trận Online miễn phí mỗi ngày, đang để `0` là không giới hạn.
+`FREE_A_DAY` trong `wrangler.toml` là số trận Online miễn phí mỗi ngày khi chưa `set free`, đang để `0` là không giới hạn.
 Chỉ bật khi đã có gói để mua. Khách chưa đăng nhập thì máy chủ không đếm được.

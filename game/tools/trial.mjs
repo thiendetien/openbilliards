@@ -19,6 +19,7 @@ const second = await up();
 if (!second) {
   for (const k of ["GOOGLE_ID", "GOOGLE_SECRET", "FIREBASE_KEY"]) delete process.env[k];
   process.env.BIDA_HOST = "127.0.0.1";
+  process.env.RANK ??= "on";        // (closed for the real players until it is opened: relay/switches.mjs)
   process.argv[2] = String(PORT);
   await import("../../relay/local.mjs");
   for (let i = 0; i < 50 && !(await up()); i++) await new Promise((r) => setTimeout(r, 100));

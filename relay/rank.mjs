@@ -7,12 +7,15 @@
 //   /rank/12  (WebSocket, "Authorization: Bearer ...")   look for a match, for that version of the game
 //       {"t":"wait","n"}              so many are looking, this one included
 //       {"t":"match","code","key"}    go to /join/<code> with the key; also for one who comes back to a match
-//       {"t":"no","why"}              sign-in, name, day (no free match left), locked ("until"), barred ("until"), busy (again elsewhere)
+//       {"t":"no","why"}              sign-in, name, day (no free match left), locked ("until"), barred ("until"), busy (again elsewhere),
+//                                 closed (ranked is not open now), old (this game must be updated)
 //   POST /me/rank                     {"points","placed","games","wins","left","limit","until","season","ends","last"}
 //   POST /me/top                      {"top":[{"name","points","games","wins"}],"me"}: the best of this season, and one's own place among them, 0: none
 //
 // The points: 100 to a step, four steps to a tier. The first PLACING matches move them far.
 // A season is a quarter of a year. With a new one everybody goes half way back to where they began and is placed anew.
+
+import { rankOpen, switches } from "./switches.mjs";
 
 const PLACING = 5;
 export const START = 800;
@@ -40,9 +43,6 @@ const post = async (stub, how, body = {}) => (await stub.fetch(new Request(`http
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
 export const ladder = (env) => env.LADDER.get(env.LADDER.idFromName("ladder"));
 export const ofAccount = (env, id, how, body) => post(account(env, id), how, body);
-
-/// How many matches a day are free; 0: no limit (until there is something to buy).
-export const limit = (env) => Math.max(0, Math.floor(Number(env.FREE_A_DAY ?? 0)) || 0);
 
 // ---- the seasons ------------------------------------------------------------------------
 /// "2027-1": the first quarter of that year, as it is in Vietnam.
@@ -88,12 +88,13 @@ const free = (r, pack, most, now) => (pack || most === 0 ? -1 : Math.max(0, most
 
 /// What the account knows of ranked play. null: not one of its questions.
 export async function inAccount(kept, env, how, said, now) {
+  const most = (await switches(env)).free;      // (0: no limit. Before anything is read here: others may come in between)
   const r = inSeason({ ...fresh(), ...(await kept.get("rank")) }, now);
-  const left = free(r, (await kept.get("pack")) ?? "", limit(env), now), lock = until(r, now);
+  const left = free(r, (await kept.get("pack")) ?? "", most, now), lock = until(r, now);
   if (r.match && now - r.match.at > LONGEST_MS + 600_000) r.match = null;
   switch (how) {
     case "rank":
-      return { points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, games: r.games, wins: r.wins, left, limit: limit(env), until: lock > now ? lock : 0,
+      return { points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, games: r.games, wins: r.wins, left, limit: most, until: lock > now ? lock : 0,
         season: r.season, ends: ends(now), last: r.past };
     case "seek": {
       const name = (await kept.get("name")) ?? "";
@@ -131,7 +132,7 @@ export async function inAccount(kept, env, how, said, now) {
       if (said.left) r.left = [...r.left, now].slice(-10);
       if (said.argued) r.argued = [...r.argued, now].slice(-10);
       if (r.match?.id === said.id) r.match = null;
-      const says = { before, points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, left: free(r, (await kept.get("pack")) ?? "", limit(env), now) };
+      const says = { before, points: r.points, placed: Math.min(r.games, PLACING), placing: PLACING, left: free(r, (await kept.get("pack")) ?? "", most, now) };
       if (r.games >= PLACING) says.stand = { season: r.season, name: (await kept.get("name")) ?? "", points: r.points, games: r.games, wins: r.wins };
       r.last = [...r.last, { id: said.id, says }].slice(-5);
       await kept.put("rank", r);
@@ -239,6 +240,9 @@ export const unlist = (env, who) => post(ladder(env), "forget", { who });
 export async function seek(request, env, who, version) {
   const got = who ? await ofAccount(env, who, "seek") : { why: "sign-in" };
   if (!got.name) return once(got.match ? { t: "match", ...got.match } : { t: "no", ...got });
+  const now = await switches(env);
+  if (!rankOpen(now)) return once({ t: "no", why: "closed" });
+  if (Number(version) < now.oldest) return once({ t: "no", why: "old" });
   return ladder(env).fetch(new Request(`https://ladder/seek/${version}/${who}/${got.name}/${got.points}/${got.games}`, request));
 }
 
@@ -273,6 +277,10 @@ export class Ladder {
     }
     if (how === "disputes") return json((await this.ctx.storage.get("disputes")) ?? []);
     if (["stand", "top", "forget"].includes(how)) return json(await this.list(how, await request.json()));
+    if (how === "shut") {          // ranked has been closed: nobody waits for nothing
+      for (const ws of this.ctx.getWebSockets()) this.out(ws, { t: "no", why: "closed" });
+      return json({});
+    }
     const before = this.ctx.getWebSockets(`who:${who}`);
     if (this.ctx.getWebSockets().length - before.length >= SEEKERS) return once({ t: "no", why: "busy" });
     for (const old of before) this.out(old, { t: "no", why: "busy" });

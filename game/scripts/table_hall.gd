@@ -188,7 +188,7 @@ func _fill() -> void:
 ## The places one may choose from in the plain hall, as pictures.
 func _places() -> void:
 	var all := {}
-	for id: String in Online.PLAIN_PLACES:
+	for id: String in Switches.places():
 		var b := MenuTile.new(ClothPicker.HALLS[id], "", "res://assets/halls/%s.webp" % id, func():
 			GameSettings.write("online/place", id)
 			for k: String in all:

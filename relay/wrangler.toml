@@ -49,6 +49,7 @@ tag = "v5"
 new_sqlite_classes = ["Ladder"]
 
 # how many matches online a day are free, 0: no limit. Turned on when there are packs to buy.
+# (until `moderate.mjs set free` says otherwise: switches.mjs. Ranked is closed until `set rank on`)
 [vars]
 FREE_A_DAY = "0"
 # "0": nobody plays online without having signed in

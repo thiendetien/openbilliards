@@ -133,10 +133,15 @@ func home() -> void:
 		door()
 		return
 	account.look()
+	Switches.ask(self, func(): if _on("home") and not is_instance_valid(_asking): home())
 	if account.nameless():
 		naming(home)
 		return
 	var v := _page("Bida Sim", Callable(), "home")
+	if Switches.news() != "":
+		var news := UiKit.label(Switches.news(), 21, UiKit.GOLD, UiKit.HEAD)
+		news.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # (one line: wrapped, it would push the page apart)
+		v.add_child(news)
 	var rows := _rest(v, 8)
 	var top := UiKit.hbox(8)
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -145,18 +150,25 @@ func home() -> void:
 	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
 	var stands := account.ranked()
 	var climb := MenuTile.new("Đánh rank", "Gặp người ngang trình, thắng thì lên hạng", "res://assets/menu/rank.webp", rank)
-	climb.big = 66
 	climb.focus = Vector2(0.5, 0.55)
 	climb.badge = Rank.badge(Rank.tier(stands["points"])) if Rank.placed(stands) else null
 	climb.fact = Rank.line(stands)
-	climb.size_flags_stretch_ratio = 1.65
-	top.add_child(climb.arrive(0.0))
+	if not Switches.has_rank():
+		climb.disabled = true
+		climb.badge = null
+		climb.fact = Lang.t("Sắp mở")
+	elif not Switches.rank_open():
+		climb.fact = Switches.rank_hours()
 	var side := UiKit.vbox(8)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(side)
 	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
 	net.focus = Vector2(0.7, 0.3)
-	side.add_child(net.arrive(0.05))
+	var first := climb if Switches.rank_open() else net      # the large one: where people are to be met now
+	var second := net if first == climb else climb
+	first.size_flags_stretch_ratio = 1.65
+	top.add_child(first.arrive(0.0))
+	top.add_child(side)
+	side.add_child(second.arrive(0.05))
 	var ai := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
 		"res://assets/menu/versus.webp", versus)
 	ai.focus = Vector2(0.6, 0.45)
@@ -181,7 +193,8 @@ func home() -> void:
 	var shop := MenuTile.new("Cửa hàng", "Cơ của bạn và cơ mới", "res://assets/menu/shop.webp", cues.bind(home))
 	shop.focus = Vector2(0.55, 0.42)
 	low.add_child(shop.arrive(0.25))
-	for t: MenuTile in [net, ai]:
+	first.big = 66
+	for t: MenuTile in [second, ai]:
 		t.big = 32 if UiKit.phone() else 38
 	for t: MenuTile in low.get_children():
 		t.big = 30 if UiKit.phone() else 34
@@ -530,6 +543,8 @@ func rank(error := "") -> void:
 	hint.custom_minimum_size.x = 280
 	hint.visible = error != ""
 	right.add_child(hint)
+	if Switches.rank_hours() != "" and error == "":
+		right.add_child(UiKit.label(Switches.rank_hours() + Lang.t(", giờ Việt Nam"), 20, UiKit.GOLD))
 	right.add_child(_gap(6))
 	right.add_child(UiKit.primary("Tìm trận", func(): online.emit("seek", "")))
 	var day := UiKit.label("", 18, UiKit.DIM)

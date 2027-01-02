@@ -13,8 +13,9 @@
 //   /list/9       the open rooms, for the game as it was before the halls
 //   /rank/12      look for a ranked match: rank.mjs. Its room is one of these too, with both seats already given away
 //   /report       a player reports another (POST)
-//   /reports, /disputes, /ban    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
-//                 matches the two games did not agree on, and keeping somebody out (account.mjs)
+//   /switches     what is open at the moment: switches.mjs
+//   /reports, /disputes, /ban, /set    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
+//                 matches the two games did not agree on, keeping somebody out (account.mjs), and the switches
 //
 // A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
 // where anybody may sit down. The host is told which, {"t":"table","hall","n"}: the one asked for, or
@@ -30,8 +31,9 @@
 // /login and /me are the accounts: account.mjs.
 import { accounts, ban, named } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
-import { begun, comes, goes, hear, judge, ladder, limit, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
+import { begun, comes, goes, hear, judge, ladder, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
 export { Ladder } from "./rank.mjs";
+import { rankOpen, set, shown, switches } from "./switches.mjs";
 
 const EMPTY_MS = 120_000;     // a room both have left is kept this long
 const LONGEST = 16_384;       // characters in one message
@@ -65,6 +67,12 @@ export default {
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "ban" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ban(request, env);
+      if (what === "switches") return shown(env);
+      if (what === "set" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) {
+        const answer = await set(request, env);
+        if (!rankOpen(await switches(env))) await ladder(env).fetch(new Request("https://ladder/shut"));
+        return answer;
+      }
       if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
       if (what === "disputes" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ladder(env).fetch(new Request("https://ladder/disputes"));
       return new Response("Bida relay\n");
@@ -80,7 +88,7 @@ export default {
       return seek(request, env, (await named(request, env)).id, code);
     }
     if (env.GUESTS === "0" && !who.id && (what === "new" || what === "join") && !(who = await named(request, env)).id) return once({ t: "no", why: "sign-in" });
-    const spent = async () => who.id !== "" && limit(env) > 0 && !(await ofAccount(env, who.id, "may")).ok;
+    const spent = async () => who.id !== "" && (await switches(env)).free > 0 && !(await ofAccount(env, who.id, "may")).ok;
     if (what === "join" && /^\d{5}$/.test(code ?? "")) {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
@@ -417,6 +425,12 @@ export class Lobby {
     await this.load();
     if (how === "put") return json({ n: await this.put(which, await request.json(), now) });
     if (how === "drop") await this.drop(which);
+    if (how === "switches") return json((await this.kept.get("switches")) ?? {});
+    if (how === "switch") {
+      const all = { ...(await this.kept.get("switches")), ...(await request.json()) };
+      await this.kept.put("switches", all);
+      return json(all);
+    }
     if (how === "hall") {
       await this.sweep(now);
       return this.watch(Number(which));

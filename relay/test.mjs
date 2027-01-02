@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Ladder, after, begun, comes, ends, goes, hear, inSeason, judge, next, ranked, season } from "./rank.mjs";
+import { rankOpen } from "./switches.mjs";
 import { A_DAY, CUPS, GIFT, PRICES, PROVIDERS, count, shown } from "./account.mjs";
 
 let bad = 0;
@@ -136,7 +137,7 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
 
 // ---- over the wire
 const port = 8791, at = process.env.BIDA_AT ?? `http://127.0.0.1:${port}`;   // (another: one that has the stand-in for Google too)
-const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2", REPORT_KEY: "k".repeat(32) };
+const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2", RANK: "on", REPORT_KEY: "k".repeat(32) };
 delete env.GOOGLE_ID;
 const relay = spawn(process.execPath, [here("local.mjs").pathname.replace(/^\/(\w:)/, "$1"), String(port)], { env, stdio: ["ignore", "ignore", "inherit"] });
 const call = (path, body, headers = {}) => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body ?? {}), headers, redirect: "manual" });
@@ -362,7 +363,7 @@ try {
   await new Promise((r) => setTimeout(r, 100));
   const before = (await stands(dan)).left;
   f2.tell(state([0, 1], false)), f1.tell(state([0, 1], true)), f2.tell(state([0, 2], false));
-  await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 30 && !((await stands(dan)).left === 0 && (await stands(fay)).left === 1); i++) await new Promise((r) => setTimeout(r, 100));
   ok("a match with a friend is one turn, after its first rack", before === 1 && (await stands(dan)).left === 0 && (await stands(fay)).left === 1);
   const [gil, hoa] = await Promise.all(["gil01", "hoa01"].map(named));
   const look = [await open("/rank/77", gil.token), await open("/rank/77", gil.token)];
@@ -396,6 +397,37 @@ try {
     ok("deleting the account does not help", await shutOut());
     await as(rude, "name", { name: "rude02" });
     ok("and let in again", (await (await ban({ name: "rude02", days: 0 })).json()).until === 0 && (await met("/new", rude.token)).t === "room" && (await met("/rank/77", rude.token)).t === "wait");
+  }
+
+  // ---- the switches
+  {
+    const key = { "X-Bida-Key": "k".repeat(32) }, turn = (what, to, k = key) => call("/set", { what, to }, k), now = async () => (await fetch(`${at}/switches`)).json();
+    const met = async (path, token) => {
+      const ws = await open(path, token), m = await ws.until((x) => ["no", "room", "wait"].includes(x.t));
+      ws.close();
+      return m;
+    };
+    const vn = (h, m = 0) => Date.UTC(2027, 0, 5, h - 7, m);
+    ok("the hours are those in Vietnam", rankOpen({ rank: "20-22" }, vn(20)) && rankOpen({ rank: "20-22" }, vn(21, 59)) && !rankOpen({ rank: "20-22" }, vn(22)) && !rankOpen({ rank: "20-22" }, vn(19, 59)));
+    ok("also over midnight, and until it", rankOpen({ rank: "22-2" }, vn(23)) && rankOpen({ rank: "22-2" }, vn(1)) && !rankOpen({ rank: "22-2" }, vn(2)) && rankOpen({ rank: "20-24" }, vn(23)) && !rankOpen({ rank: "20-24" }, vn(0)));
+    ok("closed unless it is said", !rankOpen({ rank: "off" }) && !rankOpen({}) && rankOpen({ rank: "on" }));
+    ok("only who has the key turns them", (await (await turn("rank", "off", {})).text()).startsWith("Bida") && (await (await turn("rank", "off", { "X-Bida-Key": "x" })).text()).startsWith("Bida") && (await now()).rank === "on");
+    const odd = [["rank", "maybe"], ["rank", "20-20"], ["rank", "0-24"], ["rank", 1], ["free", -1], ["free", "5"], ["places", []], ["places", ["../x"]], ["news", "hi"], ["news", { vi: "a" }], ["news", { vi: "a\nb", en: "b" }], ["oldest", 1.5], ["constructor", 1]];
+    ok("nothing odd", (await Promise.all(odd.map(([w, to]) => turn(w, to)))).every((r) => r.status === 400));
+    const kim = (await signIn("kim")).got;
+    await as(kim, "name", { name: "kim01" });
+    const waits = await open("/rank/77", kim.token);
+    await waits.until((m) => m.t === "wait");
+    await turn("rank", "off");
+    ok("closed: who waits is told, and who comes", (await waits.until((m) => m.t === "no")).why === "closed" && (await met("/rank/77", kim.token)).why === "closed" && (await now()).rank === "off");
+    ok("and friends still meet", (await met("/new", kim.token)).t === "room");
+    await turn("rank", "on"), await turn("oldest", 78);
+    ok("an old game is told so", (await met("/rank/77", kim.token)).why === "old" && (await met("/rank/78", kim.token)).t === "wait");
+    await turn("free", 7), await turn("places", ["studio"]), await turn("news", { vi: "Tối nay bảo trì", en: "Maintenance tonight" });
+    const all = await now();
+    ok("the others", (await (await as(kim, "rank")).json()).limit === 7 && all.places.join() === "studio" && all.news.vi === "Tối nay bảo trì" && all.oldest === 78 && !("free" in all));
+    await turn("news", null), await turn("oldest", 0), await turn("free", 2);
+    ok("and no more", (await now()).news === null);
   }
 
   let last = 0;

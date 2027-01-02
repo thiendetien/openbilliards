@@ -53,7 +53,7 @@ const CLOCKS := [[30, "30 giây"], [60, "60 giây"], [120, "120 giây"]]
 const EXTS := [[1, "1 lần"], [2, "2 lần"], [0, "Không"]]
 # The plain hall: nothing to set but where one plays, and whoever sits down first says that.
 const PLAIN := {"race": 3, "secs": 30, "exts": 1}
-const PLAIN_PLACES := ["club", "street"]      # ClothPicker.HALLS
+const PLAIN_PLACES := ["club", "street"]      # ClothPicker.HALLS; unless the relay says others (switches.gd)
 const FIRST := 60.0
 const MORE := 30.0
 # With a clock for the strokes nothing else waits for ever either:
@@ -151,6 +151,8 @@ static func relay() -> String:
 func host(hall := "", n := 0, again := false) -> void:
 	if not again:
 		_put_out = []
+		if _too_old():
+			return
 	ranked = false
 	open = hall != ""
 	_hall = hall
@@ -160,6 +162,8 @@ func host(hall := "", n := 0, again := false) -> void:
 
 
 func join(code: String) -> void:
+	if _too_old():
+		return
 	ranked = false
 	open = false               # (the relay says)
 	_enter("/join/" + code)
@@ -167,6 +171,9 @@ func join(code: String) -> void:
 
 ## Looks for somebody to play a ranked match with.
 func seek() -> void:
+	if Switches.too_old() or not Switches.rank_open():
+		main.menu.rank(_refused({"why": "old" if Switches.too_old() else "closed"}))
+		return
 	ranked = true
 	_found = false
 	_key = ""
@@ -174,6 +181,12 @@ func seek() -> void:
 	phase = Phase.SEEK
 	link.dial("%s/rank/%d" % [relay(), VERSION], "", main.menu.account.badge())
 	main.menu.seeking(0)
+
+
+func _too_old() -> bool:
+	if Switches.too_old():
+		main.menu.friends(_refused({"why": "old"}))
+	return Switches.too_old()
 
 
 func _enter(path: String, key := "") -> void:
@@ -243,7 +256,7 @@ func _told_rules() -> String:
 
 static func plain_place() -> String:
 	var at: String = GameSettings.read("online/place")
-	return at if at in PLAIN_PLACES else PLAIN_PLACES[0]
+	return at if at in Switches.places() else Switches.places()[0]
 
 
 ## My table, for the hall.
@@ -539,6 +552,8 @@ func _refused(m: Dictionary) -> String:
 		"barred":
 			var days := ceili((_num(m, "until") / 1000.0 - Time.get_unix_time_from_system()) / 86400.0)
 			return Lang.t("Tài khoản này bị khóa chơi online, còn %d ngày") % clampi(days, 1, 3650)
+		"old": return Lang.t("Có bản mới, cập nhật game rồi mới chơi online được")
+		"closed": return Lang.t("Rank đang đóng. %s, giờ Việt Nam") % Switches.rank_hours() if Switches.rank_hours() != "" else Lang.t("Rank chưa mở")
 		"busy": return Lang.t("Tài khoản này đang tìm trận ở máy khác")
 	return Lang.t("Không vào được phòng")
 
