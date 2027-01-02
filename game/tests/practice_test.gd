@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# practice_test.gd — every one-shot drill can be done (some shot found by the kernel
-# scores), a drill plays through to its result, and undo / free placement work.
+# practice_test.gd — every drill can be begun (the kernel finds a shot that pots its first
+# ball), a drill plays through to its result, and undo / free placement work.
 #   godot --path game --script res://tests/practice_test.gd   (needs a window)
 extends SceneTree
 
-const TIPS := {"straight": [0.0], "cut": [0.0], "stop": [-0.4, -0.2, 0.0], "follow": [0.2, 0.4], "draw": [-0.5, -0.3]}
+const POCKETS := [Vector2(0.66, 1.295), Vector2(-0.66, 1.295), Vector2(0.69, 0.0), Vector2(-0.69, 0.0), Vector2(0.66, -1.295), Vector2(-0.66, -1.295)]
 
 var main: Node3D
 var bad := 0
@@ -17,27 +17,28 @@ func check(what: String, ok: bool) -> void:
 		bad += 1
 
 
-## A shot that scores on the table as it lies, or {} — aimed around the ghost ball.
-func find_shot(id: String, s: Dictionary) -> Dictionary:
-	var ball: Vector2 = s["balls"][1]
-	var side := signf(ball.x) if absf(ball.x) > 0.001 else (1.0 if s["cue"].x < 0.0 else -1.0)
-	var corner := Vector2(Practice.CORNER.x * side, Practice.CORNER.y)
-	var ghost: Vector2 = ball - (corner - ball).normalized() * main.ball_r * 2.0
-	var aim: float = (ghost - s["cue"]).angle()
-	for b in TIPS[id]:
-		for n in 13:
-			var v := 1.2 + n * 0.4
-			for k in 17:
-				var phi := aim + deg_to_rad((k - 8) * 0.15)
-				var at: PackedFloat64Array = main.sim.address(phi, 0.0, b, 0.0)
-				if main.sim.shoot(v, phi, deg_to_rad(at[1]), 0.0, at[0]) != "":
-					continue
-				var e: PackedFloat64Array = main.sim.sample(main.sim.show_until() + 0.1)
-				var i: int = main.ball_ids.find(1) * 8
-				if e[7] == 4.0 or e[i + 7] != 4.0:
-					continue
-				if s["zone"].is_empty() or Vector2(e[0], e[1]).distance_to(s["zone"]["at"]) <= s["zone"]["r"]:
-					return {"v": v, "phi": phi, "b": b}
+## A shot that pots ball `id` (0: any) first and keeps the cue ball up, or {}.
+func find_shot(id: int) -> Dictionary:
+	var s: PackedFloat64Array = main.sim.rest_samples()
+	var cue := Vector2(s[0], s[1])
+	for b in main.practice._up():
+		if id != 0 and b != id:
+			continue
+		var i: int = main.ball_ids.find(b) * 8
+		var ball := Vector2(s[i], s[i + 1])
+		for pocket in POCKETS:
+			var ghost: Vector2 = ball - (pocket - ball).normalized() * main.ball_r * 2.0
+			if (ghost - cue).normalized().dot((pocket - ball).normalized()) < 0.35:
+				continue
+			for v in [1.6, 2.4, 3.4]:
+				for k in 13:
+					var phi := (ghost - cue).angle() + deg_to_rad((k - 6) * 0.2)
+					var at: PackedFloat64Array = main.sim.address(phi, 0.0, 0.0, 0.0)
+					if main.sim.shoot(v, phi, deg_to_rad(at[1]), 0.0, at[0]) != "":
+						continue
+					var e: PackedFloat64Array = main.sim.sample(main.sim.show_until() + 0.1)
+					if e[7] != 4.0 and e[i + 7] == 4.0 and main.sim.first_hit() == b:
+						return {"v": v, "phi": phi}
 	return {}
 
 
@@ -46,16 +47,17 @@ func _init() -> void:
 	root.add_child(main)
 	while main.state != main.State.MENU:
 		await process_frame
+	# every pattern lies clear of the rails and of itself, and its first ball can be potted
 	for d in Practice.DRILLS:
-		if d["run"] != "":
-			continue
-		var missing := []
-		for i in d["tries"]:
-			var s := Practice.shot_setup(d["id"], i, main.ball_r)
-			main.practice._lay(s["balls"], s["cue"])
-			if find_shot(d["id"], s).is_empty():
-				missing.append(i + 1)
-		check("drill %s, no shot for %s" % [d["id"], missing], missing.is_empty())
+		var clear := true
+		var all: Array = d["balls"] + ([d["cue"]] if d.has("cue") else [])
+		for i in all.size():
+			clear = clear and absf(all[i].x) < 0.60 and absf(all[i].y) < 1.24
+			for j in i:
+				clear = clear and all[i].distance_to(all[j]) > main.ball_r * 2.2
+		check("drill %s lies clear" % d["id"], clear)
+		main.practice.start(d["id"])
+		check("drill %s, a first shot" % d["id"], not find_shot(1 if d["order"] else 0).is_empty())
 
 	# free practice: two shots, then back twice
 	main._play({"mode": "practice"})
@@ -146,18 +148,17 @@ func _init() -> void:
 	check("drag", main.state == main.State.EDIT and Vector2(p.x, p.y).distance_to(Vector2(0.3, 0.1)) < 1e-4)
 	main._toggle_edit()
 
-	# a whole drill, every shot found by the kernel
-	var old := Practice.best("stop")
-	main.practice.start("stop")
+	# a whole drill: one ball in each try, then a miss
+	var old := Practice.best("ring")
+	main.practice.start("ring")
 	while not main.ui.dialog_open():
 		if main.state == main.State.AIM:
-			var s := Practice.shot_setup("stop", main.practice.attempt, main.ball_r)
-			var shot := find_shot("stop", s)
+			var shot := find_shot(1) if main.practice._up().size() == 8 else {"v": 0.3, "phi": main.phi}
 			main.phi = shot["phi"]
 			main.spin_a = 0.0
-			main.spin_b = shot["b"]
+			main.spin_b = 0.0
 			main._fire(shot["v"])
 		await process_frame
-	check("a perfect round scores %d" % main.practice.points, main.practice.points == 10)
-	GameSettings.write("drill/stop", old)
+	check("one ball a try scores %d" % main.practice.points, main.practice.points == Practice.TRIES)
+	GameSettings.write("drill/ring", old)
 	quit(1 if bad else 0)

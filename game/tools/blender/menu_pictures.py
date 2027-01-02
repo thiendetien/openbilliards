@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
-# menu_pictures.py — the tiles of the first page: photographs of our own tables and halls
+# menu_pictures.py — the tiles of the first page and of the practice page: photographs of our own tables and halls
 # (menu_photos.py), each with a cloth of its own. What is behind the page: menu_grounds.py.
-#   python tools/blender/menu_pictures.py <folder of photographs> assets/menu
+#   python tools/blender/menu_pictures.py <folder of photographs> assets
 import sys
 
 import numpy as np
@@ -24,5 +24,8 @@ def rich(im, mean):
     return Image.fromarray(np.uint8(np.clip(a, 0, 1) * 255))
 
 
-for name, photo in {"versus": "versus", "online": "online", "rank": "rank", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop"}.items():
-    rich(Image.open(f"{FROM}/{photo}.png"), 0.09).save(f"{TO}/{name}.webp", quality=88, method=6)
+for name, photo in {"versus": "versus", "online": "online", "rank": "rank", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop",
+        "solo": "solo", "solo_ten": "solo_ten"}.items():
+    rich(Image.open(f"{FROM}/{photo}.png"), 0.09).save(f"{TO}/menu/{name}.webp", quality=88, method=6)
+for name in ("row", "ell", "zigzag", "ring"):
+    rich(Image.open(f"{FROM}/{name}.png").resize((960, 675), Image.LANCZOS), 0.09).save(f"{TO}/drills/{name}.webp", quality=88, method=6)

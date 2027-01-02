@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Bida Sim fork authors.
 #
 # menu_photos.py — photographs for the tiles and the grounds of the menu, taken in the halls of
-# the game at their own tables, all with a light grey cloth. Needs what stills.py needs, and the
+# the game at their own tables, every one with a cloth of its own. Needs what stills.py needs, and the
 # cups as a library (trophy_library.py):
-#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online rank two club
+#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online rank two solo solo_ten row ell zigzag ring club
 # SK=0.4 in the environment: a quick look. Then menu_pictures.py puts them into assets/menu.
 import sys,os,math
 GAME,WK,CUPS,OUTD,*SH=sys.argv[sys.argv.index("--")+1:]
@@ -45,7 +45,7 @@ GREY=(.180,.186,.198)
 def dim(k):
     for l in bpy.data.lights: l.energy*=k
 # Every tile its own hall, its own cloth, its own angle: side by side they must not look alike.
-BLUE,GREEN,VIOLET,RED,LEAF,WINE=(.003,.030,.110),(.001,.038,.024),(.026,.007,.075),(.110,.003,.005),(.003,.042,.012),(.070,.003,.010)
+BLUE,GREEN,VIOLET,RED,LEAF,WINE,AMBER=(.003,.030,.110),(.001,.038,.024),(.026,.007,.075),(.110,.003,.005),(.003,.042,.012),(.070,.003,.010),(.100,.034,.004)
 def area(at,to,w,c,size=.5,**k): light("AREA",at,to,w,c,size=size,**k)
 def lights(y,way,n,a,b):
     """Far lamps, out of focus: soft discs of colour where a hall would only be black."""
@@ -98,6 +98,33 @@ def two():
     cue((-.60,.476,.034),-math.pi/2+.90,.012,"dragon"); cue((.60,.476,.0068),-math.pi/2-.90,.0045,"abalone"); ball(9,-.085,-.005,to=up,tilt=math.pi); ball(0,.085,-.005,to=up)
     area((-.8,.5,.6),(0,0,0),30,(1,.80,.55),.3); area((1.2,.3,.8),(0,0,0),12,(1,.5,.45),.4)
     snap("two",eye,(0,-.059,0),44,(0,0,.02),8,1280,640,.75,side=.50,low=-.06)
+def solo():
+    # the money ball, close
+    hall("club"); real_table("prism",BLUE); dim(.8); eye=(.10,-.36,.095); lights(2.7,1,40,(1,.66,.30),(.35,.65,1))
+    ball(9,0,0,to=V(*eye)+V(0,0,.02),tilt=-.2); ball(0,-.20,.20,to=V(*eye))
+    area((-.8,.5,.7),(0,0,0),12,(1,.72,.38),.4); area((.9,-.1,.7),(0,0,0),10,(.45,.70,1),.4)
+    snap("solo",eye,(0,.0,.028),30,(0,-.02,R),5,1280,800,.75,side=.28,low=-.14)
+def solo_ten():
+    hall("theatre"); real_table("column",AMBER); dim(.9); eye=(.10,-.36,.105); lights(3.0,1,40,(1,.50,.14),(1,.72,.34))
+    ball(10,0,0,to=V(*eye)+V(0,0,.02),tilt=.2); ball(0,-.17,.24,to=V(*eye))
+    area((-.8,.5,.7),(0,0,0),12,(1,.80,.55),.4); area((.9,-.1,.7),(0,0,0),10,(1,.62,.35),.4)
+    snap("solo_ten",eye,(0,.0,.028),30,(0,-.02,R),5,1280,800,.75,side=.28,low=-.14)
+def drills():
+    """The patterns as the game lays them: read out of practice.gd."""
+    import re
+    s=open(GAME+"/scripts/practice.gd",encoding="utf8").read(); pair=lambda t:[tuple(map(float,p)) for p in re.findall(r"Vector2\(([-\d.]+), ([-\d.]+)\)",t)]
+    return {i:(pair(c),pair(b)) for i,c,b in re.findall(r'"id": "(\w+)"(.*?)"balls": \[(.*?)\]\}',s,re.S)}
+def pattern(name,h,m,felt,mid,wide,cue_at=None,k=1.9,side=0):
+    # from a little above, the balls larger than they are: the pattern is what must be seen
+    hall(h); real_table(m,felt); dim(.55); eye=(1.35,mid-1.15,1.45); c,b=drills()[name]
+    for i,(x,y) in enumerate(b): ball(i+1,x,y,k,V(*eye),(i*37%50-25)/70)
+    ball(0,*(c[0] if c else cue_at),k,V(*eye))
+    area((-1.2,mid+.9,1.3),(0,mid,0),46,(1,.86,.66),.4); area((1.4,mid-.5,1.2),(0,mid,0),22,(.65,.80,1),.5)
+    snap(name,eye,(0,mid,0),wide,(0,mid,0),11,1280,900,.75,side=side,low=-.12)
+def row(): pattern("row","emerald","wedge",GREEN,.48,40,(.30,.06))
+def ell(): pattern("ell","emerald","column",BLUE,.24,42,(.06,.18),2.2,.09)
+def zigzag(): pattern("zigzag","studio","prism",VIOLET,.13,49,(.06,-.34),2.3)
+def ring(): pattern("ring","hanoi","taper",RED,0,29)
 def club():
     hall("club"); real_table("prism",GREY); eye=(-2.35,-2.75,.42); rack("nine",V(*eye)); ball(0,.1,-.66,to=V(*eye))
     light("AREA",(-3.6,-1.0,1.4),(0,0,-.2),38,(1,.86,.70),size=1.2); light("AREA",(3.0,1.6,1.3),(0,0,-.1),40,(.6,.78,1),size=1)

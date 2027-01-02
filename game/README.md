@@ -151,9 +151,9 @@ PC: giữ nút giữa chuột (hoặc K), bàn hiện từ trên xuống, đưa 
 **Đánh lại** (nút, phím Z) có trong mọi chế độ luyện tập: bàn, lượt, lỗi, điểm về như trước cú đánh, và ván hay
 bài đó không tính kỷ lục. **Tua** (nút, phím cách) có ở mọi chế độ: bi chạy nốt trong 0,3 giây rồi dừng.
 
-Đánh tự do (xếp bi tùy ý) và 8 bài tập tính điểm, giữ kỷ lục từng bài.
-Bài tập khai báo trong `DRILLS` của `scripts/practice.gd`; thêm bài kiểu một cú thì
-`practice_test.gd` sẽ dùng lõi để kiểm tra lượt nào cũng có cách đánh được.
+Đánh tự do (xếp bi tùy ý) và 4 thế bi tính điểm từ dễ đến khó (hàng bi, chữ L, zíc zắc, vòng tròn), giữ kỷ lục từng thế; trượt là
+hết lượt, mỗi thế 3 lượt. Khai báo trong `DRILLS` của `scripts/practice.gd`, hình chụp bằng `tools/blender/menu_photos.py`.
+*Hai người một máy* cũng nằm trong trang Luyện tập.
 
 **Tập ngắm** (`scripts/aim_marks.gd`, chỉ trong đánh tự do, bài tập tính điểm và chơi một mình, tắt sẵn): *điểm chết* là chấm
 nhỏ trên bi đang chĩa cơ vào, chạm đúng đó thì bi vào lỗ có vòng đỏ. Lõi tính (`crates/pool-godot/src/dead_spot.rs`) với
@@ -524,9 +524,9 @@ Chỉ cái đang chọn hoặc đang rê chuột mới có khung trắng. Một 
 thanh tiến độ chạy từ 0, bấm thì nút lún và nảy lại, vạch vàng ở chân ô chạy hết ô khi rê hay chạm, thỉnh thoảng một vệt sáng lướt qua các ô trang chính,
 nút vàng tự lóe mỗi 4,5 giây (chỉ trong menu, lúc đánh thì không). Chỉ dịch phần vẽ (`offset_transform`), bố cục đứng yên. Ảnh trong ô giữ là ảnh, không làm phim.
 
-**Nỉ trong mọi hình của menu là xám nhạt** (chủ dự án chọn). Ảnh các ô trang chính và ảnh nền chụp trong phòng thật của game: `tools/blender/menu_photos.py`
+Mỗi ô của menu một màu nỉ, một góc máy (chủ dự án chê nỉ xám). Ảnh các ô trang chính, trang Luyện tập và ảnh nền chụp trong phòng thật của game: `tools/blender/menu_photos.py`
 (cúp lấy từ `trophy_library.py`), rồi `menu_pictures.py` đưa vào `assets/menu/`.
 
-Hình các thể thức trong `assets/menu/`, `seats/` (bàn trong sảnh), `drills/` (bài tập), `still/` (hình cạnh các trang, đồng xu) render bằng
+Hình các thể thức trong `assets/menu/`, `seats/` (bàn trong sảnh), `still/` (hình cạnh các trang, đồng xu) render bằng
 `tools/blender/stills.py`, mặt bi lấy từ game bằng `tools/ball_paint.gd`; cách chạy ghi ở đầu hai file. Cúp vàng: `tools/blender/trophy.py`.
 Render xong chạy `--import`. Nó in ra chỗ bi nằm trong hình của mỗi thể thức, chép vào `BALLS` trong `game_menu.gd`.

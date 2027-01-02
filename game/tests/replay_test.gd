@@ -4,6 +4,7 @@
 # Watching a shot again must leave the table, the turn and the dialog as they were.
 extends SceneTree
 
+const CORNER := Vector2(0.66, 1.295)
 const INTO_CORNER := Vector2(0.7071, 0.7071)
 var bad := 0
 
@@ -22,7 +23,7 @@ func _init() -> void:
 	await process_frame
 	m.replay.open()
 	check("nothing to watch before the first shot", not m.replay.visible)
-	m.practice._lay({1: Practice.CORNER - INTO_CORNER * 0.5}, Practice.CORNER - INTO_CORNER)
+	m.practice._lay({1: CORNER - INTO_CORNER * 0.5}, CORNER - INTO_CORNER)
 	m._aim_at_ball(1)
 	m._begin_aim()
 	m.spin_b = -0.3   # draw: the cue ball stays on the table

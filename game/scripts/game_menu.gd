@@ -173,17 +173,14 @@ func home() -> void:
 	low.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(low)
 	low.add_child(cup.arrive(0.15))
-	var two := MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat)
-	two.focus = Vector2(0.95, 0.45)
-	low.add_child(two.arrive(0.20))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
-	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
-	drill.fact = Lang.t("%d / %d bài tập") % [done, Practice.DRILLS.size()]
+	var drill := MenuTile.new("Luyện tập", "Đánh tự do, thế bi, hai người một máy", "res://assets/menu/free.webp", practice)
+	drill.fact = Lang.t("%d / %d thế bi") % [done, Practice.DRILLS.size()]
 	drill.focus = Vector2(0.56, 0.45)
-	low.add_child(drill.arrive(0.25))
+	low.add_child(drill.arrive(0.20))
 	var shop := MenuTile.new("Cửa hàng", "Cơ của bạn và cơ mới", "res://assets/menu/shop.webp", cues.bind(home))
 	shop.focus = Vector2(0.55, 0.42)
-	low.add_child(shop.arrive(0.30))
+	low.add_child(shop.arrive(0.25))
 	for t: MenuTile in [net, ai]:
 		t.big = 32 if UiKit.phone() else 38
 	for t: MenuTile in low.get_children():
@@ -391,7 +388,7 @@ func _caption(on: Control, title: String, about: String) -> Label:
 
 
 func hotseat() -> void:
-	_setup("Hai người một máy", home, [_name_tile("Người thứ nhất", true), _name_tile("Người thứ hai", false)], hotseat, "Vào bàn", func():
+	_setup("Hai người một máy", practice, [_name_tile("Người thứ nhất", true), _name_tile("Người thứ hai", false)], hotseat, "Vào bàn", func():
 		play.emit({"mode": "hotseat", "names": [GameSettings.read("match/name1"), GameSettings.read("match/name2")]}.merged(chosen_game())))
 
 
@@ -803,12 +800,14 @@ func practice() -> void:
 	var free := MenuTile.new("Đánh tự do", "Không luật, tự xếp bi, đánh lại được", "res://assets/menu/free.webp", func(): choose_table({"mode": "practice"}, practice))
 	var solo := MenuTile.new("9 bi một mình", "Đủ luật, hết bàn càng ít lượt càng tốt", "res://assets/menu/solo.webp", func(): choose_table({"mode": "solo", "game": "nine"}, practice))
 	var ten := MenuTile.new("10 bi một mình", "Phải gọi lỗ, bi 10 vào cuối cùng", "res://assets/menu/solo_ten.webp", func(): choose_table({"mode": "solo", "game": "ten"}, practice))
+	var two := MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat)
 	for pair in [[solo, "solo/best"], [ten, "solo/best_ten"]]:
 		var rec_solo: int = GameSettings.read(pair[1])
 		pair[0].fact = Lang.t("Kỷ lục %d lượt") % rec_solo if rec_solo > 0 else ""
-	for b: MenuTile in [free, solo, ten]:
-		b.big = 36
-		b.focus = Vector2(0.5, 0.50)          # (the balls over the words)
+	for b: MenuTile in [free, solo, ten, two]:
+		b.big = 29
+		b.small = 16
+		b.focus = Vector2(0.9, 0.45) if b == two else Vector2(0.6, 0.45)
 		b.custom_minimum_size.y = 120
 		top.add_child(b)
 	var set_ := UiKit.hbox(14)        # (the two aids: aim_marks.gd)
@@ -817,20 +816,17 @@ func practice() -> void:
 			OptionTile.new("Laser về lỗ", "practice/laser", [[false, "Tắt"], [true, "Bật"]])]:
 		o.chosen.connect(settings_changed.emit)
 		set_.add_child(o)
-	var row: HBoxContainer
-	for i in Practice.DRILLS.size():
-		var d: Dictionary = Practice.DRILLS[i]
-		if i % 4 == 0:
-			row = UiKit.hbox(14)
-			row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			v.add_child(row)
-		var rec := Practice.best(d["id"])
+	var row := UiKit.hbox(14)         # four patterns, from easy to hard
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.size_flags_stretch_ratio = 1.15
+	v.add_child(row)
+	for d: Dictionary in Practice.DRILLS:
 		var b := MenuTile.new(d["name"], d["about"], "res://assets/drills/%s.webp" % d["id"], func(): play.emit({"mode": "practice", "drill": d["id"]}))
-		b.big = 25
+		b.big = 29
 		b.small = 16
-		b.focus = Vector2(0.62, 0.62)
-		b.note = "%d / %d" % [rec, Practice.top_score(d)]
-		b.custom_minimum_size.y = 104
+		b.focus = Vector2(0.5, 0.5)
+		b.note = "%d / %d" % [Practice.best(d["id"]), Practice.top_score(d)]
+		b.custom_minimum_size.y = 120
 		row.add_child(b)
 
 
@@ -950,7 +946,7 @@ func pause(kind: String) -> void:
 	for c in {
 		"free": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Tự xếp bi"), "_toggle_edit"], [Lang.t("Xếp lại bi"), "_rerack"], [Lang.t("Bài tập"), "pick_drill"]],
 		"solo": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Bỏ ván này, xếp ván mới"), "new_solo_rack"]],
-		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Bài khác"), "pick_drill"]],
+		"drill": [[Lang.t("Đánh lại cú vừa rồi"), "undo"], [Lang.t("Làm lại bài này"), "_rerack"], [Lang.t("Thế bi khác"), "pick_drill"]],
 	}.get(kind, []):
 		v.add_child(UiKit.button(c[0], func(): command.emit(c[1]), 320))
 	v.add_child(UiKit.button("Đổi màu nỉ", cloths.bind(pause.bind(kind)), 320))

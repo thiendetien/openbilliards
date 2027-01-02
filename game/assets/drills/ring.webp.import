@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://desbdqaacpsi4"
-path="res://.godot/imported/cut.webp-5f483368c278fa40572c17f9dbd59de5.ctex"
+uid="uid://c6wunikokve4e"
+path="res://.godot/imported/ring.webp-d6a0a5d735a422aa7c9afb33ad2e5d6e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/drills/cut.webp"
-dest_files=["res://.godot/imported/cut.webp-5f483368c278fa40572c17f9dbd59de5.ctex"]
+source_file="res://assets/drills/ring.webp"
+dest_files=["res://.godot/imported/ring.webp-d6a0a5d735a422aa7c9afb33ad2e5d6e.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
