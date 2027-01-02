@@ -144,9 +144,9 @@ func home() -> void:
 	rows.add_child(top)
 	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
 	var stands := account.ranked()
-	var climb := MenuTile.new("Đánh rank", "Gặp người ngang trình, thắng thì lên hạng", "res://assets/menu/nine.webp", rank)
+	var climb := MenuTile.new("Đánh rank", "Gặp người ngang trình, thắng thì lên hạng", "res://assets/menu/rank.webp", rank)
 	climb.big = 66
-	climb.focus = Vector2(0.85, 0.5)
+	climb.focus = Vector2(0.4, 0.78)
 	climb.badge = Rank.badge(Rank.tier(stands["points"])) if Rank.placed(stands) else null
 	climb.fact = Rank.line(stands)
 	climb.size_flags_stretch_ratio = 1.65

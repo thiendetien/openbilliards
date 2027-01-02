@@ -137,7 +137,9 @@ class View extends Control:
 		if _change != 0:
 			draw_string(UiKit.LOUD, Vector2(at, y + 121.0), "%+d" % _change, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, UiKit.GOLD if _change > 0 else UiKit.RED)
 		elif step[1] > 0:
-			draw_string(UiKit.BODY, Vector2(at, y + 119.0), Lang.t("còn %d điểm lên %s") % [step[1] - step[0], Rank.name_of(p - step[0] + step[1])], HORIZONTAL_ALIGNMENT_LEFT, x + w - at, 18, UiKit.DIM)
+			var next := Lang.t("còn %d điểm lên %s") % [step[1] - step[0], Rank.name_of(p - step[0] + step[1])]
+			var beside := at + UiKit.BODY.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= x + w
+			draw_string(UiKit.BODY, Vector2(at if beside else x, y + (119.0 if beside else 146.0)), next, HORIZONTAL_ALIGNMENT_LEFT, x + w - (at if beside else x), 18, UiKit.DIM)
 
 	func _big(text: String, at: Vector2, w: float, c: Color) -> void:
 		var long := UiKit.LOUD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x

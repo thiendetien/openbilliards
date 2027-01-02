@@ -25,5 +25,5 @@ def rich(im, mean):
 # the arena is nearly black round its table: as bright as the others on the whole, its cloth would be white
 MEAN = {"online": 0.085}
 
-for name, photo in {"versus": "versus", "online": "online", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop"}.items():
+for name, photo in {"versus": "versus", "online": "online", "rank": "rank", "cup": "cup", "hotseat": "two", "free": "practice", "shop": "shop"}.items():
     rich(Image.open(f"{FROM}/{photo}.png"), MEAN.get(name, 0.20)).save(f"{TO}/{name}.webp", quality=88, method=6)

@@ -3,7 +3,7 @@
 # menu_photos.py — photographs for the tiles and the grounds of the menu, taken in the halls of
 # the game at their own tables, all with a light grey cloth. Needs what stills.py needs, and the
 # cups as a library (trophy_library.py):
-#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online two club
+#   blender -b --python tools/blender/menu_photos.py -- <game dir> <work> <cups.blend> <out> versus cupshot practice shop online rank two club
 # SK=0.4 in the environment: a quick look. Then menu_pictures.py puts them into assets/menu.
 import sys,os,math
 GAME,WK,CUPS,OUTD,*SH=sys.argv[sys.argv.index("--")+1:]
@@ -69,6 +69,12 @@ def online():
     rack("nine",V(*eye)); ball(0,0,-.635,to=V(*eye))
     light("AREA",(-3,2,1.6),(0,0,-.1),90,(.35,.85,.80),size=1.2); light("AREA",(3.2,-1.2,.9),(0,0,-.2),26,(1,.8,.6),size=1)
     snap("online",eye,(-.02,-.1,-.10),31,(.3,-.7,0),4,1000,800,.6)
+def rank():
+    # (the right half stays empty: the badge of the player's tier goes there)
+    hall("emerald"); real_table("wedge",GREY); dim(.55); eye=(.10,-1.30,.115)
+    ball(9,-.085,-.74,to=V(*eye),tilt=.18); ball(0,.0,-.22,to=V(*eye))
+    light("AREA",(-1.2,-.2,.9),(-.1,-.6,0),13,(1,.80,.56),size=.5); light("AREA",(1.3,.9,.8),(-.1,-.5,0),15,(.35,.90,.75),size=.5)
+    snap("rank",eye,(.045,-.50,.020),27,(-.085,-.775,R),3.2,1280,800,.5)
 def two():
     hall("hanoi"); real_table("taper",GREY); dim(.7); eye=(.12,-1.25,.26)
     cue((-.42,.55,.034),-math.pi/2+.46,.012,"dragon"); cue((.42,.55,.0068),-math.pi/2-.46,.0045,"abalone"); ball(9,0,.02,to=V(*eye)); ball(0,-.13,.14,to=V(*eye))
