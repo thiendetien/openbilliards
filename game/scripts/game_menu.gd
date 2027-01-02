@@ -137,27 +137,30 @@ func home() -> void:
 		naming(home)
 		return
 	var v := _page("Bida Sim", Callable(), "home")
-	# one tall picture, and beside it three rows, each cut at another place
-	var all := UiKit.hbox(8)
-	all.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_rest(v, 8).add_child(all)
-	var rows := UiKit.vbox(8)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.size_flags_stretch_ratio = 1.75
+	var rows := _rest(v, 8)
+	var top := UiKit.hbox(8)
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	top.size_flags_stretch_ratio = 1.9
+	rows.add_child(top)
 	var game: String = Lang.t(MatchFlow.GAMES[GameSettings.read("match/game")]["name"]).to_lower()
 	var stands := account.ranked()
 	var climb := MenuTile.new("Đánh rank", "Gặp người ngang trình, thắng thì lên hạng", "res://assets/menu/rank.webp", rank)
-	climb.big = 54 if UiKit.phone() else 62
-	climb.focus = Vector2(0.5, 0.56)
+	climb.big = 66
+	climb.focus = Vector2(0.5, 0.55)
 	climb.badge = Rank.badge(Rank.tier(stands["points"])) if Rank.placed(stands) else null
 	climb.fact = Rank.line(stands)
-	all.add_child(climb.arrive(0.0))
-	all.add_child(rows)
+	climb.size_flags_stretch_ratio = 1.65
+	top.add_child(climb.arrive(0.0))
+	var side := UiKit.vbox(8)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(side)
 	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
-	net.focus = Vector2(0.7, 0.4)
+	net.focus = Vector2(0.7, 0.3)
+	side.add_child(net.arrive(0.05))
 	var ai := MenuTile.new("Đấu với máy", Lang.t("Trình độ %s, %s, %s") % [Lang.t(AiPlayer.NAMES[GameSettings.read("match/ai_level") - 1]).to_lower(), game, _length()],
 		"res://assets/menu/versus.webp", versus)
 	ai.focus = Vector2(0.6, 0.45)
+	side.add_child(ai.arrive(0.10))
 	var won := 0
 	for i in Cup.CUPS.size():
 		won += int(Cup.wins(i) > 0)
@@ -166,26 +169,25 @@ func home() -> void:
 	cup.focus = Vector2(0.95, 0.5)
 	cup.calm = true
 	cup.fact = "%s: %s" % [Lang.t(Cup.CUPS[on[0]]["name"]), Lang.t(Cup.ROUNDS[Cup.run_of(on[0])["round"]]).to_lower()] if on.size() == 1 else Lang.t("%d / %d cúp") % [won, Cup.CUPS.size()]
+	var low := UiKit.hbox(8)
+	low.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(low)
+	low.add_child(cup.arrive(0.15))
 	var two := MenuTile.new("Hai người một máy", "Thay nhau đánh", "res://assets/menu/hotseat.webp", hotseat)
 	two.focus = Vector2(0.95, 0.45)
+	low.add_child(two.arrive(0.20))
 	var done := Practice.DRILLS.filter(func(d): return Practice.best(d["id"]) > 0).size()
 	var drill := MenuTile.new("Luyện tập", "Đánh tự do, chơi một mình, bài tập", "res://assets/menu/free.webp", practice)
 	drill.fact = Lang.t("%d / %d bài tập") % [done, Practice.DRILLS.size()]
-	drill.focus = Vector2(0.7, 0.45)
+	drill.focus = Vector2(0.56, 0.45)
+	low.add_child(drill.arrive(0.25))
 	var shop := MenuTile.new("Cửa hàng", "Cơ của bạn và cơ mới", "res://assets/menu/shop.webp", cues.bind(home))
-	shop.focus = Vector2(0.6, 0.42)
-	var wait := 0.05
-	for row: Array in [[1.35, net, 1.55, cup, 1.0], [1.0, ai, 1.0, drill, 1.15], [0.85, shop, 1.35, two, 1.0]]:
-		var line := UiKit.hbox(8)
-		line.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		line.size_flags_stretch_ratio = row[0]
-		rows.add_child(line)
-		for i in [1, 3]:
-			var t: MenuTile = row[i]
-			t.big = (30 if UiKit.phone() else 36) if row[0] < 1.3 else 36 if UiKit.phone() else 44
-			t.size_flags_stretch_ratio = row[i + 1]
-			line.add_child(t.arrive(wait))
-			wait += 0.05
+	shop.focus = Vector2(0.55, 0.42)
+	low.add_child(shop.arrive(0.30))
+	for t: MenuTile in [net, ai]:
+		t.big = 32 if UiKit.phone() else 38
+	for t: MenuTile in low.get_children():
+		t.big = 30 if UiKit.phone() else 34
 
 
 ## How long a game is, as it is set.

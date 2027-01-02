@@ -53,7 +53,7 @@ def lights(y,way,n,a,b):
         u,v,w=[(math.sin(i*k+1.3)*43758.5)%1 for k in (12.9898,78.233,37.719)]
         c=a if w<.6 else b; block(((u-.5)*5.5,way*y,.10+v*1.5),(.03,)*3,surface("bulb%d%.2f"%(i%4,c[2]),c,.5,emit=1.2+1.3*(i%4)))
 def rank():
-    # the break, seen from behind the rack: the hall above is for the badge, the cloth below for the words
+    # the break, seen from behind the rack; the right side is for the badge, the cloth below for the words
     hall("club"); real_table("prism",BLUE); dim(.9); eye=(.13,-.02,.115); lights(2.7,-1,46,(1,.66,.30),(.35,.65,1))
     scene.render.use_motion_blur=True; scene.render.motion_blur_shutter=.5; scene.frame_set(1)
     for n,x,y,vx,vy in ((1,.035,-.33,.010,.030),(2,-.16,-.47,-.060,.010),(3,.13,-.40,.035,.015),(4,-.27,-.62,-.05,-.02),(9,-.055,-.44,.004,.006),(5,.27,-.55,.075,.0),(6,-.10,-.72,-.03,-.05),(7,.17,-.70,.05,-.03),(8,-.02,-.60,.0,-.014)):
@@ -61,7 +61,7 @@ def rank():
         for t,k in ((0,-1),(2,1)): o.location=at+V(vx,vy)*k*.55; o.keyframe_insert("location",frame=t)
     ball(0,.03,-.80,to=V(*eye))
     area((-1.1,-1.3,.9),(0,-.5,0),34,(1,.62,.26)); area((1.2,-.9,.8),(0,-.5,0),30,(.30,.62,1)); area((.1,.3,1.0),(0,-.5,0),9,(1,.95,.88),.7)
-    snap("rank",eye,(.0,-.60,.088),50,(.035,-.33,R),3.2,1000,1100,.75)
+    snap("rank",eye,(.0,-.60,.075),43,(.035,-.33,R),3.2,1280,800,.75,side=-.36,low=-.17)
 def online():
     # the rack from right above, a diamond on its corner
     hall("emerald"); real_table("wedge",GREEN); dim(.5); eye=(.0,-.02,.74); up=V(0,0,3)
@@ -85,7 +85,7 @@ def practice():
     hall("street"); real_table("oak",LEAF); dim(.8); eye=(.16,.62,.135)
     ball(8,.545,1.170,to=V(*eye),tilt=.1); ball(0,.38,.98,to=V(*eye)); ball(3,.10,1.10,to=V(*eye),tilt=.2)
     area((-.6,1.5,.9),(.5,1.1,0),15,(1,.72,.35),.4); area((1.2,.4,.9),(.5,1.1,0),12,(.45,.85,1),.4)
-    snap("practice",eye,(.47,1.08,.02),27,(.44,1.05,R),8,1280,640,.7,side=.36,low=-.04)
+    snap("practice",eye,(.47,1.08,.02),27,(.44,1.05,R),8,1280,640,.7,side=.46,low=-.15)
 def shop():
     # no table: cues on dark wood, near enough to see the inlay
     clear(); world(.25,(.5,.55,.65)); block((0,0,-.02),(9,9,.04),surface("plank",(.060,.018,.007),.34,coat=.25,grain=(3,42,3,.6),bump=(6,300,6,.5)))
