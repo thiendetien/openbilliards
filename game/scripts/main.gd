@@ -1154,6 +1154,7 @@ func _process(delta: float) -> void:
 	if intro.rolling():
 		intro.advance(delta)
 	if intro.rolling():
+		marks.clear()
 		_film_frame()
 		return
 	var haste := 3.5 if watching and online.playing() and not _from_top() else 10.0      # (to a friend and back again without a rush)
@@ -2199,7 +2200,7 @@ func _rehearse() -> void:
 	film.visible = false
 	cue.take(cue_id)
 	cue.visible = false
-	marks.advance(0.0)
+	marks.clear()
 	_fit_cue()
 	cam.global_transform = _cam_goal()
 

@@ -144,7 +144,13 @@ func _mouth(k: int) -> Vector3:
 	return main.kroot.to_global(Vector3(c["x"], c["y"], 0.02))
 
 
-## To have them drawn once before they are needed; advance() puts that right.
+## Nothing of it: in a film they would stand where the last aim of a practice left them.
+func clear() -> void:
+	for m: MeshInstance3D in [_line, _dot, _ring]:
+		m.visible = false
+
+
+## To have them drawn once before they are needed; clear() or advance() puts that right.
 func show_all() -> void:
 	for m: MeshInstance3D in [_line, _dot, _ring]:
 		m.visible = true
@@ -152,9 +158,7 @@ func show_all() -> void:
 
 func advance(delta: float) -> void:
 	var on: bool = allowed() and main.state == main.State.AIM and not main.ball_nodes.is_empty()
-	_line.visible = false
-	_dot.visible = false
-	_ring.visible = false
+	clear()
 	if not (on and (spot_on or laser_on)) or main._racked or not main.sim.has_method("dead_spot"):
 		return
 	var s: PackedFloat64Array = main.sim.rest_samples()
