@@ -1084,7 +1084,14 @@ func _account(v: Container) -> void:
 	match account.state:
 		Account.OUT:
 			say.call(Lang.t("Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.") if account.lapsed() else Lang.t("Đăng nhập để vào chơi. Xu, cơ, cúp và hạng nằm trong tài khoản, đổi máy hay cài lại game vẫn còn."))
-			press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
+			if account.busy():
+				var wait := UiKit.hbox(14)
+				wait.custom_minimum_size.y = 62
+				wait.add_child(UiKit.spinner(22))
+				wait.add_child(UiKit.label("Đang mở trang đăng nhập Google…", 22, UiKit.IVORY))
+				v.add_child(wait)
+			else:
+				press.call(UiKit.primary("Đăng nhập bằng Google", account.sign_in, 360))
 			say.call(Lang.t("Chỉ cần đăng nhập một lần, sau đó không có mạng vẫn chơi được."), 19, UiKit.DIM)
 			say.call(Lang.t("Game lấy tên và ảnh Google để hiện ở góc menu của bạn, người chơi khác không thấy. Game không lấy email."), 19, UiKit.DIM)
 		Account.WAITING:

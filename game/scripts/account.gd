@@ -189,6 +189,7 @@ func sign_in() -> void:
 		return
 	_busy = true
 	trouble = ""
+	changed.emit.call_deferred()      # (the page shows that something is on its way at once)
 	_door = LoginDoor.new()
 	add_child(_door)
 	_door.came.connect(func(proof: String):
@@ -210,6 +211,11 @@ func sign_in() -> void:
 			_door.open(url)
 			_wait()
 		changed.emit())
+
+
+## The server has been asked for a sign-in and has not answered yet.
+func busy() -> bool:
+	return _busy
 
 
 ## How they stand in ranked play, as last heard; {} for never.

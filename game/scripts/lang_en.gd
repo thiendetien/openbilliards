@@ -598,6 +598,7 @@ const WORDS := {
 	"Máy này đã bị đăng xuất. Đăng nhập lại để lưu tiếp, đồ của bạn vẫn còn.": "This device was signed out. Sign in again to keep saving. Your things are still here.",
 	"Trình duyệt vừa mở. Trang đó phải hiện đúng số này:": "Your browser has opened. That page must show this number:",
 	"Đang chờ bạn đăng nhập xong…": "Waiting for you to finish signing in…",
+	"Đang mở trang đăng nhập Google…": "Opening the Google sign-in page…",
 	"Mở lại trang": "Open the page again",
 	"Thôi": "Cancel",
 	"Đã đăng nhập bằng Google.": "Signed in with Google.",

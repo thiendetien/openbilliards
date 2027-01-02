@@ -267,6 +267,21 @@ static func star(on: CanvasItem, at: Vector2, r: float, color: Color) -> void:
 	on.draw_colored_polygon(p, color)
 
 
+## A ring that goes round while something is on its way. `r`: its radius.
+static func spinner(r := 20.0, color := GOLD) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(r, r) * 2.0
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.pivot_offset = Vector2(r, r)
+	c.draw.connect(func():
+		c.draw_arc(Vector2(r, r), r - 2.0, 0.0, TAU, 48, Color(color, 0.18), 4.0, true)
+		c.draw_arc(Vector2(r, r), r - 2.0, 0.0, TAU * 0.3, 24, color, 4.0, true))
+	c.ready.connect(func():
+		var t := c.create_tween().set_loops()
+		t.tween_property(c, "rotation", TAU, 0.9).from(0.0))
+	return c
+
+
 ## The one button a screen is about.
 static func primary(text: String, cb: Callable, w := 0) -> Button:
 	return button(text, cb, w, 62, "Primary")
