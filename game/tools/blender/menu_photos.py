@@ -35,51 +35,69 @@ def cup(i,at,tall):
     with bpy.data.libraries.load(CUPS) as (fr,to): to.collections=["cup%d"%i]
     c=to.collections[0]; top=max((o.matrix_basis@Vector(q)).z for o in c.objects for q in o.bound_box); k=tall/top
     for o in list(c.objects): scene.collection.objects.link(o); o.matrix_world=Matrix.Translation(at)@Matrix.Rotation(-.35,4,"Z")@Matrix.Scale(k,4)@o.matrix_basis
-def snap(name,at,to,fov,focus,stop,w=1280,h=800,expo=0.8,n=220):
-    camera(V(*at),V(*to),fov,V(*focus),stop); scene.camera.data.dof.aperture_blades=0
+def snap(name,at,to,fov,focus,stop,w=1280,h=800,expo=0.8,n=220,roll=0.0,side=0.0,low=0.0):
+    # side, low: what is looked at stands that far to the right and (less than 0) up, the words being on the left
+    camera(V(*at),V(*to),fov,V(*focus),stop).rotation_euler.rotate_axis("Z",roll); scene.camera.data.shift_x,scene.camera.data.shift_y=-side,low; scene.camera.data.dof.aperture_blades=0
     hall_kit.develop(); scene.view_settings.exposure=expo; scene.view_settings.gamma=1
     r=scene.render; r.film_transparent=False; r.resolution_x,r.resolution_y=int(w*SK),int(h*SK); scene.cycles.samples=int(n*SK); scene.cycles.use_denoising=True; scene.cycles.sample_clamp_indirect=4
     r.image_settings.file_format="PNG"; r.image_settings.color_mode="RGB"; r.image_settings.color_depth="8"; r.filepath=OUTD+"/%s.png"%name; bpy.ops.render.render(write_still=True); print("SHOT",name,flush=True)
 GREY=(.180,.186,.198)
 def dim(k):
     for l in bpy.data.lights: l.energy*=k
-def versus():
-    hall("club"); real_table("prism",GREY); dim(.8); eye=(.135,-1.03,.098)
-    for n,x,y in ((9,-.155,-.30),(1,.02,.42),(3,-.36,.30),(5,.30,.16),(7,.16,.62)): ball(n,x,y,to=V(*eye),tilt=.2)
-    ball(0,.02,-.66,to=V(*eye)); d=-math.pi/2+.62; cue((.02+math.cos(d)*(R+.018),-.66+math.sin(d)*(R+.018),R+.004),d,.06,"brocade")
-    light("AREA",(-1.2,.5,.9),(0,-.5,0),15,(1,.66,.36),size=.5); light("AREA",(1.3,1.2,.8),(0,-.4,0),14,(.40,.65,1),size=.5)
-    snap("versus",eye,(-.055,-.40,.046),38,(.02,-.685,R),3.2,expo=.55)
-def cupshot():
-    hall("theatre"); real_table("column",GREY); dim(.7); cup(4,V(.0,-.3,0),.60)
-    light("AREA",(-1.0,-1.2,1.2),(0,-.3,.3),20,(1,.84,.62),size=.5); light("AREA",(1.0,.6,1.0),(0,-.3,.35),34,(1,.60,.32),size=.35)
-    snap("cup",(.30,-1.85,.20),(-.21,-.3,.275),22,(0,-.36,.3),2.2,1000,800,.45)
-def practice():
-    hall("street"); real_table("oak",(.157,.184,.220)); dim(.75); eye=(-.42,-1.02,.20)
-    for n,x,y in ((1,-.05,-.16),(2,.20,.14),(3,-.20,.20),(4,.42,-.10),(6,.05,.62),(5,-.42,.62)): ball(n,x,y,to=V(*eye),tilt=.15)
-    ball(0,-.19,-.55,to=V(*eye)); d=-math.pi/2-.55
-    light("AREA",(1.2,1.4,1.0),(0,0,0),14,(.5,.75,1),size=.5); light("AREA",(-1.2,-.2,.8),(0,-.3,0),9,(1,.7,.4),size=.4)
-    snap("practice",eye,(.03,0,.035),38,(-.10,-.35,R),4,1000,800,.55)
-def shop():
-    hall("club"); real_table("prism",GREY); dim(.5); eye=(.34,-.95,.20)
-    for i,s in enumerate(("lotus","brocade","royal","dragon","abalone")): cue((-.30+i*.085,.55+i*.02,.0068),-math.pi/2+.16-i*.02,.0045,s)
-    light("AREA",(-.8,-.2,.45),(0,-.4,0),10,(1,.72,.42),shape="RECTANGLE",size=.12,size_y=1.3); light("AREA",(.8,.3,.45),(0,-.3,0),9,(.45,.70,1),shape="RECTANGLE",size=.10,size_y=1.3)
-    snap("shop",eye,(-.03,-.40,0),30,(.03,-.48,.01),3.5,1000,800,.7)
-def online():
-    hall("emerald"); real_table("wedge",GREY); dim(.8); eye=(1.75,-2.75,.42)
-    rack("nine",V(*eye)); ball(0,0,-.635,to=V(*eye))
-    light("AREA",(-3,2,1.6),(0,0,-.1),90,(.35,.85,.80),size=1.2); light("AREA",(3.2,-1.2,.9),(0,0,-.2),26,(1,.8,.6),size=1)
-    snap("online",eye,(-.02,-.1,-.10),31,(.3,-.7,0),4,1000,800,.6)
+# Every tile its own hall, its own cloth, its own angle: side by side they must not look alike.
+BLUE,GREEN,VIOLET,RED,LEAF,WINE=(.003,.030,.110),(.001,.038,.024),(.026,.007,.075),(.110,.003,.005),(.003,.042,.012),(.070,.003,.010)
+def area(at,to,w,c,size=.5,**k): light("AREA",at,to,w,c,size=size,**k)
+def lights(y,way,n,a,b):
+    """Far lamps, out of focus: soft discs of colour where a hall would only be black."""
+    for i in range(n):
+        u,v,w=[(math.sin(i*k+1.3)*43758.5)%1 for k in (12.9898,78.233,37.719)]
+        c=a if w<.6 else b; block(((u-.5)*5.5,way*y,.10+v*1.5),(.03,)*3,surface("bulb%d%.2f"%(i%4,c[2]),c,.5,emit=1.2+1.3*(i%4)))
 def rank():
-    # (the right half stays empty: the badge of the player's tier goes there)
-    hall("emerald"); real_table("wedge",GREY); dim(.55); eye=(.10,-1.30,.115)
-    ball(9,-.085,-.74,to=V(*eye),tilt=.18); ball(0,.0,-.22,to=V(*eye))
-    light("AREA",(-1.2,-.2,.9),(-.1,-.6,0),13,(1,.80,.56),size=.5); light("AREA",(1.3,.9,.8),(-.1,-.5,0),15,(.35,.90,.75),size=.5)
-    snap("rank",eye,(.045,-.50,.020),27,(-.085,-.775,R),3.2,1280,800,.5)
+    # the break, seen from behind the rack: the hall above is for the badge, the cloth below for the words
+    hall("club"); real_table("prism",BLUE); dim(.9); eye=(.13,-.02,.115); lights(2.7,-1,46,(1,.66,.30),(.35,.65,1))
+    scene.render.use_motion_blur=True; scene.render.motion_blur_shutter=.5; scene.frame_set(1)
+    for n,x,y,vx,vy in ((1,.035,-.33,.010,.030),(2,-.16,-.47,-.060,.010),(3,.13,-.40,.035,.015),(4,-.27,-.62,-.05,-.02),(9,-.055,-.44,.004,.006),(5,.27,-.55,.075,.0),(6,-.10,-.72,-.03,-.05),(7,.17,-.70,.05,-.03),(8,-.02,-.60,.0,-.014)):
+        o=ball(n,x,y,to=V(*eye),tilt=.3*math.sin(n*2.1)); at=o.location.copy()
+        for t,k in ((0,-1),(2,1)): o.location=at+V(vx,vy)*k*.55; o.keyframe_insert("location",frame=t)
+    ball(0,.03,-.80,to=V(*eye))
+    area((-1.1,-1.3,.9),(0,-.5,0),34,(1,.62,.26)); area((1.2,-.9,.8),(0,-.5,0),30,(.30,.62,1)); area((.1,.3,1.0),(0,-.5,0),9,(1,.95,.88),.7)
+    snap("rank",eye,(.0,-.60,.088),50,(.035,-.33,R),3.2,1000,1100,.75)
+def online():
+    # the rack from right above, a diamond on its corner
+    hall("emerald"); real_table("wedge",GREEN); dim(.5); eye=(.0,-.02,.74); up=V(0,0,3)
+    rack("nine",up,1.0,-.10); ball(0,-.13,-.17,to=up)
+    area((-.9,.7,.8),(-.1,0,0),42,(1,.86,.62),.3); area((1.3,-.6,.7),(0,0,0),10,(.4,1,.8),.5)
+    snap("online",eye,(.0,-.019,0),33,(0,.0,R),8,1280,640,.8,roll=-1.05,side=.44,low=-.10)
+def versus():
+    # the tip, a hand's breadth from the cue ball
+    hall("studio"); real_table("prism",VIOLET); dim(.9); eye=(.155,-.80,.060)
+    ball(0,.0,-.60,to=V(*eye)); d=math.pi+.52; cue((-.052,-.628,R+.003),d,.07,"amethyst")
+    for n,x,y in ((9,-.10,-.10),(1,.26,.10),(3,-.33,.22),(6,.02,.40)): ball(n,x,y,to=V(*eye),tilt=.2)
+    area((-1.0,-.2,.7),(0,-.6,0),16,(1,.45,.75),.4); area((1.0,-.1,.8),(0,-.6,0),16,(.40,.55,1),.4); area((.1,-1.1,.7),(0,-.6,0),3,(1,.95,.9),.5)
+    snap("versus",eye,(-.045,-.58,.040),30,(-.01,-.625,R),5,1280,640,.75,side=.38,low=-.06)
+def cupshot():
+    hall("theatre"); real_table("column",WINE); dim(.9); cup(4,V(.0,-.3,0),.60)
+    lights(3.0,1,40,(1,.50,.14),(1,.72,.34))
+    area((-1.0,-1.2,1.2),(0,-.3,.3),26,(1,.84,.62)); area((1.0,.6,1.0),(0,-.3,.35),44,(1,.55,.22),.35)
+    snap("cup",(.20,-1.75,.30),(0,-.3,.30),23,(0,-.36,.35),1.6,1100,700,.8,side=.47,low=-.13)
+def practice():
+    # the last ball, in the jaws of the corner
+    hall("street"); real_table("oak",LEAF); dim(.8); eye=(.16,.62,.135)
+    ball(8,.545,1.170,to=V(*eye),tilt=.1); ball(0,.38,.98,to=V(*eye)); ball(3,.10,1.10,to=V(*eye),tilt=.2)
+    area((-.6,1.5,.9),(.5,1.1,0),15,(1,.72,.35),.4); area((1.2,.4,.9),(.5,1.1,0),12,(.45,.85,1),.4)
+    snap("practice",eye,(.47,1.08,.02),27,(.44,1.05,R),8,1280,640,.7,side=.36,low=-.04)
+def shop():
+    # no table: cues on dark wood, near enough to see the inlay
+    clear(); world(.25,(.5,.55,.65)); block((0,0,-.02),(9,9,.04),surface("plank",(.060,.018,.007),.34,coat=.25,grain=(3,42,3,.6),bump=(6,300,6,.5)))
+    for i,s in enumerate(("lava","lagoon","gold","amethyst","dragon","jade","brocade")): cue((-.20+i*.062,.92+.05*math.sin(i*2.2),.0138),-math.pi/2,.0008,s)
+    area((-.7,.3,.5),(0,-.05,0),9,(1,.74,.42),shape="RECTANGLE",size=.10,size_y=1.4); area((.8,.1,.5),(0,-.05,0),7,(.5,.72,1),shape="RECTANGLE",size=.10,size_y=1.4); area((0,-.9,.5),(0,0,0),4,(1,.95,.9),.3)
+    snap("shop",(.12,-.30,.27),(-.01,.03,0),40,(.0,.03,.012),5,1280,640,1.35,roll=.62)
 def two():
-    hall("hanoi"); real_table("taper",GREY); dim(.7); eye=(.12,-1.25,.26)
-    cue((-.42,.55,.034),-math.pi/2+.46,.012,"dragon"); cue((.42,.55,.0068),-math.pi/2-.46,.0045,"abalone"); ball(9,0,.02,to=V(*eye)); ball(0,-.13,.14,to=V(*eye))
-    light("AREA",(-1.2,.6,.8),(0,-.2,0),15,(1,.42,.30),size=.5); light("AREA",(1.2,.9,.8),(0,-.2,0),14,(.9,.9,1),size=.5)
-    snap("two",eye,(0,-.20,.02),33,(0,-.25,.02),4,1000,800,.6)
+    # two cues across one another, from above
+    hall("hanoi"); real_table("taper",RED); dim(.5); eye=(0,-.06,.66); up=V(0,0,3)
+    cue((-.60,.476,.034),-math.pi/2+.90,.012,"dragon"); cue((.60,.476,.0068),-math.pi/2-.90,.0045,"abalone"); ball(9,-.085,-.005,to=up,tilt=math.pi); ball(0,.085,-.005,to=up)
+    area((-.8,.5,.6),(0,0,0),30,(1,.80,.55),.3); area((1.2,.3,.8),(0,0,0),12,(1,.5,.45),.4)
+    snap("two",eye,(0,-.059,0),44,(0,0,.02),8,1280,640,.75,side=.50,low=-.06)
 def club():
     hall("club"); real_table("prism",GREY); eye=(-2.35,-2.75,.42); rack("nine",V(*eye)); ball(0,.1,-.66,to=V(*eye))
     light("AREA",(-3.6,-1.0,1.4),(0,0,-.2),38,(1,.86,.70),size=1.2); light("AREA",(3.0,1.6,1.3),(0,0,-.1),40,(.6,.78,1),size=1)

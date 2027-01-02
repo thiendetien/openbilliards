@@ -96,7 +96,6 @@ const WORDS := {
 	"cơ %s (%d\u00a0sao)": "%s cue (%d\u00a0stars)",
 	"nỉ %s": "%s cloth",
 	"Giải đấu": "Cups",
-	"Tám người, thua một trận là dừng": "Eight players, one loss and you are out",
 	"Tám người, thua một trận là dừng. Vô địch thì mở giải sau và nhận thưởng.": "Eight players, one loss and you are out. Win to open the next cup and take the prize.",
 	"%d / %d cúp": "%d / %d cups",
 	"Tên bạn": "Your name",
