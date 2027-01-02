@@ -252,7 +252,12 @@ Góc ảnh tối dần là `shaders/vignette.gdshader`.
 Trên PC phim mở đầu **dựng thẳng** theo mức đồ họa của máy, luôn đúng một cảnh: The Studio, nỉ xám nhạt, cơ thường, số trên bi quay một kiểu (`FILM_*` trong `main.gd`), nét hơn mọi bản phim.
 Trên điện thoại và iPad thì **phát phim quay sẵn** ở mức Ultra (`assets/film/`, 1080p, bốn dải ngang, mỗi dải một luồng giải mã), 3D tắt hẳn. Đổi cảnh, bàn, cú đánh hay The Studio thì quay lại:
 `GODOT=… FFMPEG=… sh tools/film_opening.sh <thư mục>` (chạy chậm hơn phim nhiều lần). Nhạc, tiếng bi, tên game và viền đen vẫn thêm lúc phát.
-Khi làm bản xuất cho PC: bỏ `assets/film/*` ra (31 MB, PC không dùng).
+Bản xuất cho PC (preset `Windows`) bỏ phim và tiếng cho loa nhỏ ra, PC không dùng tới. Cần tải Export Templates của Godot 4.8 trước, rồi trong `game/`:
+
+```bash
+mkdir -p export/windows
+godot --headless --path . --export-release Windows export/windows/BidaSim.exe
+```
 Đừng nén Theora bằng ffmpeg trên Windows: hình vỡ mà không báo lỗi.
 
 Phim mở đầu (23,5 giây) cắt theo nhạc `assets/music/opening.ogg`, 120 nhịp một phút: dồn căng, phá, ba bi chết liên tiếp,
