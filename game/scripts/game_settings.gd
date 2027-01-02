@@ -81,6 +81,12 @@ static func aim_unit() -> float:
 	return 1.0 if mobile() else AIM_UNIT
 
 
+## As far as "video/aim_zoom" goes. At a real table nobody sees the balls larger than that; a small
+## screen needs the longer lens only to show them as large as a big one does.
+static func aim_zoom_most() -> float:
+	return 1.5 if not mobile() else 2.6 if UiKit.phone() else 1.7
+
+
 static func read(key: String, missing: Variant = null) -> Variant:
 	var k := key.split("/")
 	var d: Variant = DEFAULTS.get(key, missing)
@@ -93,6 +99,8 @@ static func read(key: String, missing: Variant = null) -> Variant:
 	var v: Variant = _file().get_value(k[0], k[1], d)
 	if key == "table/hall" and v == "blue":      # a hall there was before the club
 		v = "club"
+	if key == "video/aim_zoom":                  # (it once went farther)
+		v = clampf(v, 1.0, aim_zoom_most())
 	return Lang.t(v) if key.begins_with("match/name") and v == d else v      # a name nobody has chosen
 
 
