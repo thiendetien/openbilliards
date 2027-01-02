@@ -16,6 +16,7 @@ var filmed := func() -> bool: return false     # the opening film covers the tab
 signal scene(reel: String)          # what the camera does behind this screen (intro.gd)
 
 const RACES := [3, 5, 7, 9]
+const MAKER := "thiendetien"       # as it stands on the page "Giới thiệu"
 # which photograph is behind a page (MenuGround.PICTURES), by its tab or its name
 const BEHIND := {"home": "play", "cues": "shop", "settings": "settings", "Cửa hàng cơ": "shop",
 	"Chơi online": "online", "Đánh rank": "online", "Đang tìm đối thủ": "online", "Đã có đối thủ": "online", "Phòng có mã": "online", "Giải đấu": "cups"}
@@ -176,6 +177,11 @@ func home() -> void:
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var net := MenuTile.new("Chơi online", "Với bạn bè hoặc người lạ", "res://assets/menu/online.webp", friends)
 	net.focus = Vector2(0.7, 0.3)
+	if Switches.shut():
+		for t: MenuTile in [net, climb]:
+			if not t.disabled:
+				t.disabled = true
+				t.fact = Lang.t("Đang bảo trì")
 	_root.set_meta("rank_open", Switches.rank_open())
 	var first := climb if Switches.rank_open() else net      # the large one: where people are to be met now
 	var second := net if first == climb else climb
@@ -518,14 +524,47 @@ func friends(error := "") -> void:
 	tabs.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tabs)
 	head.add_spacer(false)
-	head.add_child(UiKit.label("Tên bạn", 21, UiKit.IVORY, UiKit.HEAD))
-	head.add_child(UiKit.label(Nick.mine(), 23, UiKit.GOLD, UiKit.HEAD))
-	head.add_child(_gap(0))
+	head.add_child(_plate([UiKit.label("Tên bạn", 20, UiKit.IVORY, UiKit.HEAD), UiKit.label(Nick.mine(), 23, UiKit.GOLD, UiKit.HEAD)], 50))
 	head.add_child(UiKit.button("Phòng có mã", by_code, 170))
 	head.add_child(UiKit.primary("Chơi ngay", halls.play_now, 190))
+	halls.beside = _turns()
 	v.add_child(halls)
 	halls.sit.connect(func(code): online.emit("join", code))
 	halls.take.connect(func(hall_, n): online.emit("table", "%s/%d" % [hall_, n]))
+
+
+## Words on a grey plate: what is behind them changes, and may be as bright as they are.
+func _plate(words: Array, high: int) -> PanelContainer:
+	var plate := PanelContainer.new()
+	var box := Slant.Box.new(Color(0.20, 0.23, 0.28, 0.92), Color(0.15, 0.18, 0.22, 0.92), 16)
+	box.content_margin_top = 2
+	box.content_margin_bottom = 2
+	plate.add_theme_stylebox_override("panel", box.framed(Color("8b939f")) if high > 40 else box)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plate.custom_minimum_size.y = high
+	var row := UiKit.hbox(10)
+	plate.add_child(row)
+	for l: Label in words:
+		row.add_child(l)
+	return plate
+
+
+## How many matches online are left today; nothing for who has no limit. The server is asked anew each time.
+func _turns() -> Control:
+	var l := UiKit.label("", 20, UiKit.GOLD, UiKit.HEAD)
+	var plate := _plate([l], 30)
+	var show_ := func(r: Dictionary):
+		var most: int = r.get("limit", 0)
+		var left: int = r.get("left", -1)
+		plate.visible = most > 0 and left >= 0
+		l.text = Lang.t("Hôm nay hết trận miễn phí") if left == 0 else Lang.t("Còn %d / %d trận miễn phí hôm nay") % [left, most]
+		l.add_theme_color_override("font_color", Color("ff7a66") if left == 0 else UiKit.GOLD)
+	show_.call(account.ranked())
+	account.ask_rank(func(good: bool):
+		if good and is_instance_valid(l) and not l.is_queued_for_deletion():
+			show_.call(account.ranked()))
+	return plate
 
 
 # ---- ranked -----------------------------------------------------------------------
@@ -574,7 +613,7 @@ func rank(error := "") -> void:
 	v.add_child(road)
 	var show_day := func(r: Dictionary):
 		day.visible = r.get("limit", 0) > 0 and r.get("left", -1) >= 0
-		day.text = Lang.t("Còn %d / %d lượt Online miễn phí hôm nay") % [r.get("left", 0), r.get("limit", 0)]
+		day.text = Lang.t("Còn %d / %d trận miễn phí hôm nay") % [r.get("left", 0), r.get("limit", 0)]
 	show_day.call(now)
 	account.ask_rank(func(good: bool):
 		if not is_instance_valid(view) or view.is_queued_for_deletion():
@@ -707,6 +746,7 @@ func by_code() -> void:
 	var make := MenuTile.new("Tạo phòng", "Bạn nhận một mã năm số, gửi cho người muốn đánh cùng", "res://assets/menu/hotseat.webp", new_room)
 	make.big = 40
 	left.add_child(make)
+	left.add_child(_turns())
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", Slant.Box.new(Slant.GLASS, Slant.GLASS_LOW, 26).flat())
@@ -1095,9 +1135,29 @@ func settings(from: Callable) -> void:
 		"account":
 			_account(v)
 		"about":
+			_maker(v)
 			for p in [["privacy", Lang.t("Chính sách quyền riêng tư"), Lang.t("Game lưu gì và không lưu gì")], ["terms", Lang.t("Điều khoản sử dụng"), Lang.t("Bạn được làm gì với game")]]:
 				v.add_child(_line(p[1], p[2], "", UiKit.DIM, func(): _read(p[1], Legal.page(p[0]), settings.bind(from)), 700, 72))
 			v.add_child(_line("Giấy phép", "Phần mềm và phông chữ của người khác có trong game", "", UiKit.DIM, notices.bind(from), 700, 72))
+
+
+## Who made the game.
+func _maker(v: Container) -> void:
+	var row := UiKit.hbox(20)
+	v.add_child(row)
+	var logo := TextureRect.new()
+	logo.texture = preload("res://assets/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.custom_minimum_size = Vector2(54.0 * logo.texture.get_width() / logo.texture.get_height(), 54)
+	row.add_child(logo)
+	var words := UiKit.vbox(0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(words)
+	words.add_child(UiKit.label(Lang.t("Tác giả: %s") % MAKER, 27, UiKit.GOLD, UiKit.HEAD))
+	words.add_child(UiKit.label("Ý tưởng, thiết kế và phát triển game", 18, UiKit.DIM))
+	v.add_child(_gap(6))
 
 
 ## Nobody plays without an account: this is all there is until one is in.

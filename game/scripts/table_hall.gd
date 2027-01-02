@@ -19,6 +19,7 @@ const FACES := ["3f86a8", "a8553f", "5f8f4a", "8a5aa5", "b08a35", "4a6fb5"]
 static var hall := "plain"                     # the one last looked at
 static var _pictures := {}
 
+var beside: Control                            # something to stand at the end of the line over the tables
 var _at := 0                                   # the table pressed; 0: none
 var _lobby := Lobby.new()
 var _tiles: Array[Tile] = []
@@ -40,7 +41,13 @@ func _ready() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(left)
 	_note = UiKit.label("Đang vào sảnh…", 20, UiKit.IVORY)
-	left.add_child(_note)
+	var line := UiKit.hbox(14)
+	left.add_child(line)
+	_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.add_child(_note)
+	if beside:
+		line.add_child(beside)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(_scroll)
