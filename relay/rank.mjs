@@ -7,7 +7,7 @@
 //   /rank/12  (WebSocket, "Authorization: Bearer ...")   look for a match, for that version of the game
 //       {"t":"wait","n"}              so many are looking, this one included
 //       {"t":"match","code","key"}    go to /join/<code> with the key; also for one who comes back to a match
-//       {"t":"no","why"}              sign-in, name, day (no free match left), locked ("until"), busy (again elsewhere)
+//       {"t":"no","why"}              sign-in, name, day (no free match left), locked ("until"), barred ("until"), busy (again elsewhere)
 //   POST /me/rank                     {"points","placed","games","wins","left","limit","until","season","ends","last"}
 //   POST /me/top                      {"top":[{"name","points","games","wins"}],"me"}: the best of this season, and one's own place among them, 0: none
 //
@@ -98,6 +98,7 @@ export async function inAccount(kept, env, how, said, now) {
     case "seek": {
       const name = (await kept.get("name")) ?? "";
       if (r.match) return { match: { code: r.match.code, key: r.match.key } };
+      if (((await kept.get("barred")) ?? 0) > now) return { why: "barred", until: await kept.get("barred") };
       if (!name) return { why: "name" };
       if (lock > now) return { why: "locked", until: lock };
       return left === 0 ? { why: "day" } : { name, points: r.points, games: r.games };

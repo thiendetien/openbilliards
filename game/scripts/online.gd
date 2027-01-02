@@ -323,6 +323,9 @@ func _heard(m: Dictionary) -> void:
 			if _key != "":   # I was in it
 				_stop(Lang.t("Phòng đã đóng vì không còn ai trong đó"))
 				return
+			if str(m.get("why")) == "barred":
+				_stop(_refused(m))
+				return
 			_stop({"sign-in": Lang.t("Cần đăng nhập lại để chơi online"), "day": Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé"),
 				"no-room": Lang.t("Không có phòng này, xem lại mã"), "full": Lang.t("Phòng này đủ hai người rồi")}.get(str(m.get("why")), Lang.t("Không vào được phòng")))
 		"hello":
@@ -379,7 +382,7 @@ func _joined(here: bool) -> void:
 			_say(_struck.merged({"again": true}))
 
 
-## Why there is no ranked match for me now.
+## Why I may not play online now.
 func _refused(m: Dictionary) -> String:
 	match str(m.get("why")):
 		"sign-in": return Lang.t("Cần đăng nhập lại để chơi online")
@@ -388,6 +391,9 @@ func _refused(m: Dictionary) -> String:
 		"locked":
 			var wait := maxf(_num(m, "until") / 1000.0 - Time.get_unix_time_from_system(), 60.0)
 			return Lang.t("Bạn bỏ trận nhiều quá, chờ %d phút nữa nhé") % ceili(wait / 60.0)
+		"barred":
+			var days := ceili((_num(m, "until") / 1000.0 - Time.get_unix_time_from_system()) / 86400.0)
+			return Lang.t("Tài khoản này bị khóa chơi online, còn %d ngày") % clampi(days, 1, 3650)
 		"busy": return Lang.t("Tài khoản này đang tìm trận ở máy khác")
 	return Lang.t("Không vào được phòng")
 

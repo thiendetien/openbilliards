@@ -12,7 +12,9 @@
 //                 {"t":"hall","first":true,"more":true,"size":{"plain":50,"club":24},"tables":[...]}, see Lobby
 //   /list/9       the open rooms, for the game as it was before the halls
 //   /rank/12      look for a ranked match: rank.mjs. Its room is one of these too, with both seats already given away
-//   /report       a player reports another (POST); /reports shows them to whoever has REPORT_KEY
+//   /report       a player reports another (POST)
+//   /reports, /disputes, /ban    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
+//                 matches the two games did not agree on, and keeping somebody out (account.mjs)
 //
 // A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
 // where anybody may sit down. The host is told which, {"t":"table","hall","n"}: the one asked for, or
@@ -26,7 +28,7 @@
 // The relay itself says: room, no, peer, table. Everything else is the players'.
 
 // /login and /me are the accounts: account.mjs.
-import { accounts, named } from "./account.mjs";
+import { accounts, ban, named } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
 import { begun, comes, goes, hear, judge, ladder, limit, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
 export { Ladder } from "./rank.mjs";
@@ -62,6 +64,7 @@ export default {
       if (what === "login" || what === "me") return accounts(request, env);
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
+      if (what === "ban" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ban(request, env);
       if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
       if (what === "disputes" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ladder(env).fetch(new Request("https://ladder/disputes"));
       return new Response("Bida relay\n");
@@ -82,11 +85,13 @@ export default {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
       who = await named(request, env);
+      if (!request.headers.get("X-Bida-Key") && who.barred) return once({ t: "no", why: "barred", until: who.barred });
       if (!request.headers.get("X-Bida-Key") && (await spent())) return once({ t: "no", why: "day" });
       return ask(code, "join");
     }
     if (what === "new") {
       who = await named(request, env);
+      if (who.barred) return once({ t: "no", why: "barred", until: who.barred });
       if (await spent()) return once({ t: "no", why: "day" });
       for (let i = 0; i < 8; i++) {
         const answer = await ask(digits(), "new");

@@ -19,6 +19,8 @@
 //   POST /me/rank              how they stand in ranked play, and how many matches are left today (rank.mjs)
 //   POST /me/top               the best of this season
 //   POST /me/out, /me/delete   (deleted: the name is free again)
+// For whoever runs the relay (worker.mjs, REPORT_KEY):
+//   POST /ban                  {"name","days"}: kept from playing online for so long, 0: no longer → {"until"}
 //
 // Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
 // name and picture only pass through to the game that asked, which shows them to nobody else; Firebase
@@ -33,7 +35,8 @@ const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
 const SESSIONS = 10;                   // devices to an account
 const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
-const OWN = ["seek", "may", "played", "begin", "release", "settle"];   // asked by the relay itself, never from outside (me())
+const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban"];   // asked by the relay itself, never from outside (me())
+const LONGEST_BAN = 3650;              // days
 const SYNCS = 30;                      // for one account in a minute
 const NAME = /^[a-z0-9]{3,16}$/;       // as in game/scripts/nick.gd
 const OURS = ["admin", "administrator", "bidasim", "bida", "support", "hotro", "system", "hethong", "moderator", "mod", "quantri", "nguoichoi", "player"];
@@ -106,14 +109,26 @@ async function forget(env, keep) {
   return Boolean(got?.id_token && (await ask(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${env.FIREBASE_KEY}`, { idToken: got.id_token })));
 }
 
-/// Who sent this: their account and the name that belongs to them, both "" for a guest.
+/// Keeps whoever has this name from playing online, or lets them again.
+export async function ban(request, env) {
+  const said = await body(request, 200), days = said?.days;
+  if (typeof said?.name !== "string" || !NAME.test(said.name) || !Number.isInteger(days) || days < 0 || days > LONGEST_BAN) return no(400);
+  const { who } = await nick(env, said.name, "whose");
+  if (!who) return no(404);
+  const got = await (await post(account(env, who), "ban", { days })).json();
+  if (days > 0) await unlist(env, who);
+  log("ban", { who: who.slice(0, 8), days });
+  return answer(got);
+}
+
+/// Who sent this: their account and the name that belongs to them, both "" for a guest; "barred" while they are kept out.
 export async function named(request, env) {
   const token = bearer(request);
   const guest = { id: "", name: "" };
   if (!token) return guest;
   try {
     const got = await post(account(env, token[1]), "who", { key: await hash(token[2]) });
-    return got.status === 200 ? { id: token[1], name: (await got.json()).name } : guest;
+    return got.status === 200 ? { id: token[1], ...(await got.json()) } : guest;
   } catch {
     return guest;
   }
@@ -316,19 +331,28 @@ export class Account {
       if (keep) await this.kept.put("keep", keep);
       return answer({ key: fresh });
     }
+    if (how === "ban") {
+      const until = sent.days > 0 ? now + sent.days * 86_400_000 : 0;
+      await this.bar(until);
+      return answer({ until });
+    }
     if (OWN.includes(how)) return answer(await inAccount(this.kept, this.env, how, sent, now));
     const session = sessions.find((s) => s.key === key);
     if (!session) return no(401);
-    if (how === "who") return answer({ name: (await this.kept.get("name")) ?? "" });
+    if (how === "who") {
+      const barred = (await this.kept.get("barred")) ?? 0;
+      return answer({ name: (await this.kept.get("name")) ?? "", ...(barred > now ? { barred } : {}) });
+    }
     if (how === "out") {
       await this.kept.put("sessions", sessions.filter((s) => s !== session));
       return answer({});
     }
     if (how === "delete") {
-      const last = (await this.kept.get("keep")) ?? null;
+      const last = (await this.kept.get("keep")) ?? null, barred = (await this.kept.get("barred")) ?? 0;
       for (const k of ["name", "wants"]) await this.give(await this.kept.get(k));
       await this.kept.deleteAll();
       this.times = [];
+      if (barred > now) await this.bar(barred);      // (or one could come back at once by deleting the account)
       return answer({ keep: last });
     }
     this.times = this.times.filter((t) => now - t < 60_000);
@@ -350,6 +374,19 @@ export class Account {
     if (JSON.stringify(mine).length > SAVED) return no(413);
     await this.kept.put("save", { rev: save.rev + 1, data: mine });
     return answer({ ...holds, rev: save.rev + 1 });
+  }
+
+  async bar(until) {
+    if (!until) return void (await this.kept.delete("barred"));
+    await this.kept.put("barred", until);
+    await this.kept.setAlarm(until);
+  }
+
+  /// Nothing is left of a ban that is over.
+  async alarm() {
+    const until = (await this.kept.get("barred")) ?? 0;
+    if (until > Date.now()) await this.kept.setAlarm(until);
+    else await this.kept.delete("barred");
   }
 
   /// The player's name from now on, unless they have one or somebody else has this one.
@@ -390,6 +427,7 @@ export class Nick {
     return this.ctx.blockConcurrencyWhile(async () => {
       const how = new URL(request.url).pathname.slice(1), { who } = await request.json();
       const holds = await this.kept.get("who");
+      if (how === "whose") return answer({ who: holds ?? null });
       if (how === "drop") {
         if (holds === who) await this.kept.deleteAll();
         return answer({});

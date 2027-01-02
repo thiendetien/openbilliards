@@ -136,7 +136,7 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
 
 // ---- over the wire
 const port = 8791, at = process.env.BIDA_AT ?? `http://127.0.0.1:${port}`;   // (another: one that has the stand-in for Google too)
-const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2" };
+const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2", REPORT_KEY: "k".repeat(32) };
 delete env.GOOGLE_ID;
 const relay = spawn(process.execPath, [here("local.mjs").pathname.replace(/^\/(\w:)/, "$1"), String(port)], { env, stdio: ["ignore", "ignore", "inherit"] });
 const call = (path, body, headers = {}) => fetch(at + path, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body ?? {}), headers, redirect: "manual" });
@@ -371,6 +371,32 @@ try {
   ok("the second finds", (await look[1].until((m) => m.t === "match"))?.code === found?.code && Boolean(found));
   ok("what goes on inside is not for outside", (await Promise.all(["settle", "begin", "played", "seek", "stand", "forget"].map((how) => as(gil, how, { won: true, id: "x", theirs: 9000 })))).every((r) => r.status === 404) && (await fetch(`${at}/disputes`)).status === 200 && !(await (await fetch(`${at}/disputes`)).text()).startsWith("["));
   for (const ws of [alone, f1, f2, third, ...look]) ws.close();
+
+  // ---- kept out
+  {
+    let bad1 = await signIn("rude"), rude = bad1.got;
+    const ban = (what, key = "k".repeat(32)) => call("/ban", what, { "X-Bida-Key": key });
+    const met = async (path, token) => {
+      const ws = await open(path, token), m = await ws.until((x) => x.t === "no" || x.t === "room" || x.t === "wait");
+      ws.close();
+      return m;
+    };
+    await as(rude, "name", { name: "rude01" });
+    ok("only who has the key keeps anybody out", (await (await ban({ name: "rude01", days: 7 }, "x")).text()).startsWith("Bida") && (await (await call("/ban", { name: "rude01", days: 7 })).text()).startsWith("Bida") && (await as(rude, "ban", { days: 0 })).status === 404 && (await met("/new", rude.token)).t === "room");
+    ok("nothing odd", (await ban({ name: "nobody99", days: 7 })).status === 404 && (await ban({ name: "rude01", days: -1 })).status === 400 && (await ban({ name: "rude01", days: 1.5 })).status === 400 && (await ban({ name: "../x", days: 1 })).status === 400 && (await ban({ name: "rude01" })).status === 400);
+    const { until } = await (await ban({ name: "rude01", days: 7 })).json();
+    const shutOut = async () => {
+      const all = [await met("/new", rude.token), await met("/join/12345", rude.token), await met("/rank/77", rude.token)];
+      return all.every((m) => m?.why === "barred" && m.until === until);
+    };
+    ok("kept out of rooms, tables and ranked, and told for how long", Math.abs(until - Date.now() - 7 * 86_400_000) < 5000 && (await shutOut()));
+    ok("but not out of their own things", (await as(rude, "sync", { rev: 0 })).status === 200);
+    await as(rude, "delete");
+    rude = (await signIn("rude")).got;
+    ok("deleting the account does not help", await shutOut());
+    await as(rude, "name", { name: "rude02" });
+    ok("and let in again", (await (await ban({ name: "rude02", days: 0 })).json()).until === 0 && (await met("/new", rude.token)).t === "room" && (await met("/rank/77", rude.token)).t === "wait");
+  }
 
   let last = 0;
   for (let i = 0; i < 40; i++) last = (await as(two, "sync")).status;

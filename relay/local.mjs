@@ -124,7 +124,7 @@ class Ctx {
         kept.clear();
         over();
       },
-      setAlarm: async (at) => void setTimeout(wake, at - Date.now()).unref(),
+      setAlarm: async (at) => void setTimeout(wake, Math.min(at - Date.now(), 2 ** 31 - 1)).unref(),
     };
   }
 

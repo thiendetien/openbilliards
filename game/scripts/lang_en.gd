@@ -692,6 +692,7 @@ const WORDS := {
 	"Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé": "No free online matches left today. More tomorrow",
 	"Cần chọn tên trước đã": "Choose a name first",
 	"Bạn bỏ trận nhiều quá, chờ %d phút nữa nhé": "You have left too many matches. Wait %d more minutes",
+	"Tài khoản này bị khóa chơi online, còn %d ngày": "This account may not play online for another %d days",
 	"Tài khoản này đang tìm trận ở máy khác": "This account is looking for a match on another device",
 	"Sắt": "Iron",
 	"Đồng": "Bronze",

@@ -28,7 +28,7 @@ Sửa `worker.mjs` thì chạy lại `npx wrangler deploy`. Trận đang đánh 
 
 `account.mjs` lo đăng nhập và giữ xu, đồ đã mua, tiến trình. Mỗi tài khoản một Durable Object, không cần tạo cơ sở dữ liệu.
 Người chơi chọn tài khoản Google, Firebase Authentication xác nhận, rồi trình duyệt tự quay về game: trên PC qua một cổng nội bộ, trên iPhone và iPad qua bảng đăng nhập của iOS.
-Máy chủ chỉ giữ mã băm của tài khoản Firebase, không giữ tên hay email. Tên và ảnh Google chỉ đi qua để game hiện ở góc menu, game cất trên máy người chơi; Firebase cũng giữ tên và ảnh. Xem danh sách và khóa đăng nhập của ai đó ở Firebase Console; người bị khóa vẫn chơi tiếp được trên máy đang đăng nhập.
+Máy chủ chỉ giữ mã băm của tài khoản Firebase, không giữ tên hay email. Tên và ảnh Google chỉ đi qua để game hiện ở góc menu, game cất trên máy người chơi; Firebase cũng giữ tên và ảnh. Xem danh sách và khóa đăng nhập của ai đó ở Firebase Console; người bị khóa vẫn chơi tiếp được trên máy đang đăng nhập; muốn cấm chơi online thì xem phần báo cáo bên dưới.
 
 Bật lên, làm một lần:
 
@@ -67,7 +67,17 @@ npx wrangler secret put REPORT_KEY
 curl -H "X-Bida-Key: <mật khẩu đó>" https://bida-relay.<tên>.workers.dev/reports
 ```
 
-Chưa có cách cấm một người khỏi máy chủ. Cần làm trước khi phát hành.
+Hoặc dùng `moderate.mjs`, nó hỏi mật khẩu đó rồi làm giúp:
+
+```bash
+node relay/moderate.mjs reports          # ai báo cáo ai
+node relay/moderate.mjs disputes         # trận Rank hai máy báo lệch nhau
+node relay/moderate.mjs ban teo99 7      # cấm teo99 chơi online 7 ngày, rời bảng xếp hạng
+node relay/moderate.mjs unban teo99
+```
+
+Cấm theo tên trong game, tối đa 3650 ngày. Người bị cấm vẫn chơi một mình được; trận đang đánh thì đánh nốt. Xóa tài khoản rồi
+đăng nhập lại bằng cùng tài khoản Google thì vẫn còn bị cấm. Hết hạn là máy chủ tự quên.
 
 ## Gói miễn phí chịu được bao nhiêu
 
