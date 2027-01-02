@@ -35,7 +35,7 @@ use std::sync::{mpsc, Arc};
 use godot::prelude::*;
 use pool_core::{
     simulate, BallSample, EventKind, MotionState, Sampler, ShotParams, ShotRecord, SimOptions, SystemState,
-    Vec3, KERNEL_VERSION,
+    Vec3,
 };
 
 struct BidaExtension;
@@ -224,7 +224,7 @@ impl IRefCounted for PoolSim {
 impl PoolSim {
     #[func]
     fn kernel_version(&self) -> GString {
-        GString::from(KERNEL_VERSION)
+        GString::from(env!("POOL_GODOT_PLAYS"))
     }
 
     /// Which ball stands on the foot spot from the next rack on: the 9 (high) or the 1.
