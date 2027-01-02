@@ -21,7 +21,7 @@ const KINDS := [
 	["break", 4, [0], [], 6.5, 1.1],
 ]
 const ROLL_LEVEL := 0.033      # the cloth stays well under the hits
-const ROLL_SMALL := 0.16       # the same on the speaker of a phone or a tablet, where all the deep half of it is lost
+const ROLL_SMALL := 0.053      # the same on the speaker of a phone or a tablet, where all the deep half of it is lost
 const VOICES := 20
 const BUS := "Table"
 const HAND := "Hand"           # all of the table on such a speaker
