@@ -188,7 +188,9 @@ async function back(request, env, url) {
   }
   const proof = secret();
   await post(attempt(env, id), "known", { who: await hash(got.who), keep: got.keep ?? null, name: got.name ?? "", photo: got.photo ?? "", proof: await hash(proof) });
-  if (l.to) return send(`k=${proof}`);
+  // (Google may have sent them here with a "#" at the end. A browser hands that on to the next address, and on an
+  // iPad the game gets to see it: without something in between it would be a part of the proof)
+  if (l.to) return send(`k=${proof}&ok=1`);
   return l.en ? page(true, "Signed in", "You can close this page and go back to the game.") : page(false, "Đã đăng nhập", "Đóng trang này và quay lại game.");
 }
 

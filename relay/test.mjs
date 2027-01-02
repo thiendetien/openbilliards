@@ -186,10 +186,10 @@ try {
     return { d, to: end.headers.get("Location"), take: async (proof) => (await call(`/login/${d.id}/take`, {}, { "X-Bida-Key": d.key, "X-Bida-Proof": proof })).json() };
   };
   const pc = await direct({ port: 50123 });
-  ok("no page between, back to the game's own port", /^http:\/\/127\.0\.0\.1:50123\/\?k=[0-9a-f]{64}$/.test(pc.to));
+  ok("no page between, back to the game's own port", /^http:\/\/127\.0\.0\.1:50123\/\?k=[0-9a-f]{64}&ok=1$/.test(pc.to));
   ok("no token without the proof", (await pc.take("")).t === "wait" && (await pc.take("0".repeat(64))).t === "wait");
-  ok("with it", (await pc.take(pc.to.split("k=")[1])).t === "in");
-  ok("or to the app", (await direct({ app: true })).to.startsWith("bidasim://in?k="));
+  ok("with it", (await pc.take(new URL(pc.to).searchParams.get("k"))).t === "in");
+  ok("or to the app", /^bidasim:\/\/in\?k=[0-9a-f]{64}&ok=1$/.test((await direct({ app: true })).to));
   const odd = await (await call("/login/new", { port: "80@evil.example" })).json();
   ok("nowhere else", (await fetch(odd.url, { redirect: "manual" })).status === 200);
 

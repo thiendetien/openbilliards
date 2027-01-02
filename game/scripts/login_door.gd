@@ -8,14 +8,14 @@ class_name LoginDoor
 extends Node
 
 signal came(proof: String)
-signal closed                      # the player has put the sheet away
+signal closed(why: String)         # the sheet is gone and nobody has signed in; "": the player has put it away
 
 const SCHEME := "bidasim"
 
 var _port := TCPServer.new()
 var _callers := []                 # [connection, what it has said, since when]
 var _sheet: RefCounted
-var _proof := RegEx.create_from_string("[?&]k=([0-9a-f]{64})(?:[ &]|$)")
+var _proof := RegEx.create_from_string("[?&]k=([0-9a-f]{64})(?:[ &#]|$)")
 
 
 func _init() -> void:
@@ -37,7 +37,7 @@ func open(url: String) -> void:
 	if _sheet == null:
 		OS.shell_open(url)
 	elif not _sheet.call("start", url, SCHEME, DisplayServer.window_get_native_handle(DisplayServer.WINDOW_VIEW)):
-		closed.emit.call_deferred()
+		closed.emit.call_deferred(Lang.t("Máy không mở được trang đăng nhập, thử lại nhé."))
 
 
 func _exit_tree() -> void:
@@ -74,7 +74,7 @@ func _read(to: String) -> void:
 	if m:
 		came.emit(m.get_string(1))
 	elif _sheet:
-		closed.emit()
+		closed.emit("" if to == "closed" else Lang.t("Google chưa cho đăng nhập, thử lại nhé.") + (" (%s)" % to.get_slice(":", 1) if to.begins_with("error:") else ""))
 
 
 ## `line`: "GET /?k=… HTTP/1.1". Browsers also ask for an icon.

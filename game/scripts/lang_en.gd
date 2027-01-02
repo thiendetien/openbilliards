@@ -582,6 +582,8 @@ const WORDS := {
 	". Vô địch %d giải": ". Cups won: %d",
 	# account.gd and its page
 	"Chưa kết nối được máy chủ, kiểm tra mạng rồi thử lại.": "Could not reach the server. Check your connection and try again.",
+	"Máy không mở được trang đăng nhập, thử lại nhé.": "The sign-in page could not be opened, please try again.",
+	"Google chưa cho đăng nhập, thử lại nhé.": "Google did not sign you in, please try again.",
 	"Lần đăng nhập này đã hết hạn, thử lại nhé.": "This sign-in has expired. Please try again.",
 	"Chưa lưu được, có mạng game sẽ tự lưu lại.": "Not saved yet. The game will save by itself once it is online.",
 	"Chưa lưu xong nên chưa đăng xuất được. Kiểm tra mạng rồi thử lại.": "Not everything is saved, so you are still signed in. Check your connection and try again.",
