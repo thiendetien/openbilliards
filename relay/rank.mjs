@@ -114,6 +114,9 @@ export async function inAccount(kept, env, how, said, now) {
       if (r.met.filter((m) => m.who === said.rival && m.day === today(now)).length >= MEET) return { ok: false, why: "met" };
       r.match = { id: said.id, code: said.code, key: said.key, at: now };
       break;
+    case "anew":                           // (a match they are in is played to its end, and counts)
+      await kept.put("rank", { ...fresh(), season: r.season, match: r.match, met: r.met, days: r.days, last: r.last });
+      return { ok: true };
     case "release":
       if (r.match?.id === said.id) r.match = null;
       break;
@@ -233,7 +236,8 @@ export function ranked(all, stands) {
 
 /// For one player to see. Nobody learns the number of another's account.
 export const best = (env, who) => post(ladder(env), "top", { who });
-export const unlist = (env, who) => post(ladder(env), "forget", { who });
+/// `of`: {who}, the number in their token, or {name}.
+export const unlist = (env, of) => post(ladder(env), "forget", of);
 
 // ---- who is looking -----------------------------------------------------------------------------
 /// Answers /rank/<version>: asks the account first, then sends them to the Ladder.
@@ -297,7 +301,7 @@ export class Ladder {
     const now = season(Date.now()), kept = (await this.ctx.storage.get("best")) ?? { season: now, all: [] };
     const all = kept.season === now ? kept.all : [];
     if (how === "top") return { top: all.slice(0, SHOWN).map(({ name, points, games, wins }) => ({ name, points, games, wins })), me: all.findIndex((a) => a.who === said.who) + 1 };
-    const next = how === "forget" ? all.filter((a) => a.who !== said.who)
+    const next = how === "forget" ? all.filter((a) => (said.name ? a.name !== said.name : a.who !== said.who))
       : ranked(all, said.filter((s) => s.season === now).map(({ who, name, points, games, wins }) => ({ who, name, points, games, wins })));
     await this.ctx.storage.put("best", { season: now, all: next });
     return {};

@@ -86,6 +86,8 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
   ok("the list: no account numbers, one's own place, nothing of another season", seen.top.map((x) => x.name).join() === "eve01,dan01" && seen.me === 2 && !JSON.stringify(seen).includes("who") && (await tell("top", { who: "z" })).me === 0);
   await tell("forget", { who: "b" });
   ok("deleted: off the list", (await tell("top", { who: "a" })).top.length === 1);
+  await tell("forget", { name: "dan01" });
+  ok("or by their name", (await tell("top", { who: "a" })).top.length === 0);
   shelf.set("best", { season: "2020-1", all: [{ who: "a", ...s }] });
   ok("a new season begins with an empty list", (await tell("top", { who: "a" })).top.length === 0);
   ok("always something, never below nothing", after(r(9000), 0, true) === 9001 && after(r(5), 5, false) === 0);
@@ -408,7 +410,40 @@ try {
     rude = (await signIn("rude")).got;
     ok("deleting the account does not help", await shutOut());
     await as(rude, "name", { name: "rude02" });
+    const sees = async () => (await (await fetch(`${at}/now`, { headers: { "X-Bida-Key": "k".repeat(32) } })).json());
+    await ban({ name: "rude02", days: 7 });
+    ok("who is kept out is listed", (await sees()).barred.map((b) => b.name).join() === "rude02");
     ok("and let in again", (await (await ban({ name: "rude02", days: 0 })).json()).until === 0 && (await met("/new", rude.token)).t === "room" && (await met("/rank/77", rude.token)).t === "wait");
+  }
+
+  // ---- one player
+  {
+    const key = { "X-Bida-Key": "k".repeat(32) }, about = (what, k = key) => call("/player", what, k), see = async () => (await fetch(`${at}/now`, { headers: key })).json();
+    const before = await see(), today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), joined = (s) => s.days[today]?.joined ?? 0;
+    const lan = (await signIn("lan")).got;
+    await signIn("lan");
+    ok("new players are counted, once", joined(await see()) === joined(before) + 1 && before.days[today].played > 0);
+    await as(lan, "name", { name: "lan01" });
+    ok("only who has the key", (await (await about({ name: "lan01" }, {})).text()).startsWith("Bida") && (await (await about({ name: "lan01", coins: 5 }, { "X-Bida-Key": "x" })).text()).startsWith("Bida") && (await as(lan, "about", { coins: 5 })).status === 404);
+    const odd = [{ coins: 0 }, { coins: -5 }, { coins: 1e6 }, { coins: "5" }, { pack: "gold" }, { rename: 1 }, { anew: false }, { coins: 5, pack: "all" }, { constructor: 1 }, { barred: 0 }];
+    ok("nothing odd", (await Promise.all(odd.map((o) => about({ name: "lan01", ...o })))).every((r) => r.status === 400) && (await about({ name: "nobody99" })).status === 404);
+    const was = await (await about({ name: "lan01" })).json();
+    ok("how they stand", was.name === "lan01" && was.coins === 100 && was.pack === "" && was.barred === 0 && was.rank.left === 2 && Date.now() - was.seen < 60_000);
+    ok("a present", (await (await about({ name: "lan01", coins: 500 })).json()).coins === 600 && (await (await as(lan, "sync", { rev: 0 })).json()).coins === 600);
+    ok("a pack: as many matches as one likes", (await (await about({ name: "lan01", pack: "all" })).json()).rank.left === -1 && (await (await as(lan, "rank")).json()).left === -1);
+    ok("and taken back", (await (await about({ name: "lan01", pack: "" })).json()).rank.left === 2);
+    await about({ name: "lan01", rename: true });
+    ok("a name taken away: the game hears of it, and nobody gets it", (await (await as(lan, "sync", { rev: 0 })).json()).name === "" && (await as(lan, "name", { name: "lan01" })).status === 409 && (await about({ name: "lan01" })).status === 404 && (await call("/ban", { name: "lan01", days: 1 }, key)).status === 404);
+    ok("they choose another, and have all that was theirs", (await as(lan, "name", { name: "lan02" })).status === 200 && (await (await about({ name: "lan02" })).json()).coins === 600);
+    const climbed = await (await about({ name: "dan01" })).json(), back = await (await about({ name: "dan01", anew: true })).json();
+    ok("ranked from the beginning", climbed.rank.games > 0 && climbed.rank.points !== 800 && back.rank.points === 800 && back.rank.games === 0 && back.rank.left === climbed.rank.left);
+    const tell = (name) => call("/report", { who: "x", name, why: "name", by: "y" });
+    await tell("lan02"), await tell("lan02"), await tell("other1");
+    await call("/done", { name: "lan02" }, {});
+    const kept = (await see()).reports.filter((r) => r.name === "lan02").length;
+    await call("/done", { name: "lan02" }, key);
+    const now = (await see()).reports;
+    ok("reports that are dealt with go, by who has the key", kept === 2 && !now.some((r) => r.name === "lan02") && now.some((r) => r.name === "other1"));
   }
 
   // ---- the switches
@@ -424,7 +459,7 @@ try {
     ok("also over midnight, and until it", rankOpen({ rank: "22-2" }, vn(23)) && rankOpen({ rank: "22-2" }, vn(1)) && !rankOpen({ rank: "22-2" }, vn(2)) && rankOpen({ rank: "20-24" }, vn(23)) && !rankOpen({ rank: "20-24" }, vn(0)));
     ok("closed unless it is said", !rankOpen({ rank: "off" }) && !rankOpen({}) && rankOpen({ rank: "on" }));
     ok("only who has the key turns them", (await (await turn("rank", "off", {})).text()).startsWith("Bida") && (await (await turn("rank", "off", { "X-Bida-Key": "x" })).text()).startsWith("Bida") && (await now()).rank === "on");
-    const odd = [["rank", "maybe"], ["rank", "20-20"], ["rank", "0-24"], ["rank", 1], ["free", -1], ["free", "5"], ["places", []], ["places", ["../x"]], ["news", "hi"], ["news", { vi: "a" }], ["news", { vi: "a\nb", en: "b" }], ["oldest", 1.5], ["constructor", 1]];
+    const odd = [["rank", "maybe"], ["rank", "20-20"], ["rank", "0-24"], ["rank", 1], ["free", -1], ["free", "5"], ["places", []], ["places", ["../x"]], ["news", "hi"], ["news", { vi: "a" }], ["news", { vi: "a\nb", en: "b" }], ["oldest", 1.5], ["online", 0], ["constructor", 1]];
     ok("nothing odd", (await Promise.all(odd.map(([w, to]) => turn(w, to)))).every((r) => r.status === 400));
     const kim = (await signIn("kim")).got;
     await as(kim, "name", { name: "kim01" });
@@ -435,6 +470,11 @@ try {
     ok("and friends still meet", (await met("/new", kim.token)).t === "room");
     await turn("rank", "on"), await turn("oldest", 78);
     ok("an old game is told so", (await met("/rank/77", kim.token)).why === "old" && (await met("/rank/78", kim.token)).t === "wait");
+    await turn("oldest", 0), await turn("online", false);
+    ok("all of it closed, and open again", (await met("/new", kim.token)).why === "shut" && (await met("/join/12345", kim.token)).why === "shut" && (await met("/rank/77", kim.token)).why === "closed" && (await now()).online === false
+      && (await new Promise((done) => { const ws = new WebSocket(at.replace("http", "ws") + "/hall/77"); ws.onopen = () => done(false); ws.onerror = () => done(true); })));
+    await turn("online", true), await turn("oldest", 78);
+    ok("open", (await met("/new", kim.token)).t === "room" && (await now()).online === true);
     await turn("free", 7), await turn("places", ["studio"]), await turn("news", { vi: "Tối nay bảo trì", en: "Maintenance tonight" });
     const all = await now();
     ok("the others", (await (await as(kim, "rank")).json()).limit === 7 && all.places.join() === "studio" && all.news.vi === "Tối nay bảo trì" && all.oldest === 78 && !("free" in all));

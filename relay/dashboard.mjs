@@ -66,6 +66,8 @@ const DO = {
   look: () => ask("/now"),
   set: ({ what, to }) => (what === "oldest" && to > version ? { why: "newer" } : ask("/set", { what, to })),
   ban: ({ name, days }) => ask("/ban", { name, days }),
+  player: (what) => ask("/player", what),
+  done: ({ name }) => ask("/done", { name }),
   async leave() {
     key = "";
     return {};

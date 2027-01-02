@@ -156,11 +156,16 @@ const rooms = new Map();
 const below = new Ctx(() => {});
 const hall = (below.room = new Lobby(below));
 
-/// Objects of one kind, each made when somebody asks for it.
+/// Objects of one kind, each made when somebody asks for it. As at Cloudflare an object's number is not the
+/// name it was asked for by: who has only the number needs idFromString.
 function kind(Kind) {
   const all = new Map();
   return {
-    idFromName: (name) => name,
+    idFromName: (name) => createHash("sha256").update(`${Kind.name}/${name}`).digest("hex"),
+    idFromString: (id) => {
+      if (!/^[0-9a-f]{64}$/.test(id)) throw new TypeError("no such id");
+      return id;
+    },
     get(name) {
       if (!all.has(name)) {
         const ctx = new Ctx(() => {}, () => all.get(name)?.alarm?.());

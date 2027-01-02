@@ -15,8 +15,8 @@
 //   /report       a player reports another (POST)
 //   /switches     what is open at the moment: switches.mjs
 //   /now          all there is to look at, for dashboard.mjs: {"at","switches","tables","watching","seeking","peaks","reports","disputes"}
-//   /now, /reports, /disputes, /ban, /set    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
-//                 matches the two games did not agree on, keeping somebody out (account.mjs), and the switches
+//   /now, /reports, /disputes, /ban, /player, /done, /set    for whoever has REPORT_KEY (moderate.mjs asks them): what was reported, ranked
+//                 matches the two games did not agree on, keeping somebody out, looking after one player (account.mjs), reports that are dealt with ({"name"}), and the switches
 //
 // A room is private until its host says {"t":"open", "hall", "table", ...}: then it is a table in a hall
 // where anybody may sit down. The host is told which, {"t":"table","hall","n"}: the one asked for, or
@@ -30,7 +30,7 @@
 // The relay itself says: room, no, peer, table. Everything else is the players'.
 
 // /login and /me are the accounts: account.mjs.
-import { accounts, ban, named } from "./account.mjs";
+import { accounts, ban, named, player } from "./account.mjs";
 export { Account, Login, Nick } from "./account.mjs";
 import { begun, comes, goes, hear, judge, ladder, next, ofAccount, once, seek, settle, told } from "./rank.mjs";
 export { Ladder } from "./rank.mjs";
@@ -70,11 +70,16 @@ export default {
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
       if (what === "switches") return shown(env);
       // (counted before the key is looked at, right or wrong: else who guesses would still be told of the right one)
-      const keyed = ["now", "set", "ban", "reports", "disputes"].includes(what) && Boolean(env.REPORT_KEY) && Boolean(request.headers.get("X-Bida-Key"));
+      const keyed = ["now", "set", "ban", "player", "done", "reports", "disputes"].includes(what) && Boolean(env.REPORT_KEY) && Boolean(request.headers.get("X-Bida-Key"));
       if (keyed && (await often(env.KEYS, request))) return new Response("later\n", { status: 429 });
       const mine = keyed && request.headers.get("X-Bida-Key") === env.REPORT_KEY;
       if (what === "now" && mine) return look(env);
       if (what === "ban" && request.method === "POST" && mine) return ban(request, env);
+      if (what === "player" && request.method === "POST" && mine) return player(request, env);
+      if (what === "done" && request.method === "POST" && mine) {
+        const said = await request.json().catch(() => null);
+        return typeof said?.name === "string" ? lobby(env, "done", { name: text(said.name, 24) }) : new Response("no\n", { status: 400 });
+      }
       if (what === "set" && request.method === "POST" && mine) {
         const answer = await set(request, env);
         if (!rankOpen(await switches(env))) await ladder(env).fetch(new Request("https://ladder/shut"));
@@ -84,8 +89,10 @@ export default {
       if (what === "disputes" && mine) return ladder(env).fetch(new Request("https://ladder/disputes"));
       return new Response("Bida relay\n");
     }
+    const shutNow = async () => (await switches(env)).online === false;
     if (what === "hall" && /^\d{1,4}$/.test(code ?? "")) {
       if (await often(env.DOORS, request)) return new Response("later\n", { status: 429 });
+      if (await shutNow()) return new Response("shut\n", { status: 503 });
       return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(new Request(`https://lobby/hall/${code}`, request));
     }
     const ask = async (room, how) => env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(`https://room/${how}/${room}/${who.name || "-"}/${who.id}`, request));
@@ -100,12 +107,14 @@ export default {
       // (so that nobody goes through all the codes; who comes back to their seat has a key)
       if (!request.headers.get("X-Bida-Key") && (await often(env.DOORS, request))) return new Response("later\n", { status: 429 });
       who = await named(request, env);
+      if (!request.headers.get("X-Bida-Key") && (await shutNow())) return once({ t: "no", why: "shut" });
       if (!request.headers.get("X-Bida-Key") && who.barred) return once({ t: "no", why: "barred", until: who.barred });
       if (!request.headers.get("X-Bida-Key") && (await spent())) return once({ t: "no", why: "day" });
       return ask(code, "join");
     }
     if (what === "new") {
       who = await named(request, env);
+      if (await shutNow()) return once({ t: "no", why: "shut" });
       if (who.barred) return once({ t: "no", why: "barred", until: who.barred });
       if (await spent()) return once({ t: "no", why: "day" });
       for (let i = 0; i < 8; i++) {
@@ -260,6 +269,7 @@ export class Room {
     if (begins) return;
     const ids = [0, 1].flatMap((s) => this.at(s).slice(0, 1).map((ws) => this.ctx.getTags(ws).find((t) => t.startsWith("id:"))?.slice(3))).filter(Boolean);
     await Promise.all([...new Set(ids)].map((id) => ofAccount(this.env, id, "played")));
+    await lobby(this.env, "played", {});
   }
 
   // ---- a ranked match: what it is worth is decided by what both say (rank.mjs)
@@ -287,6 +297,7 @@ export class Room {
       const says = await settle(this.env, k);
       if (k.over.why === "argued") await ladder(this.env).fetch(new Request("https://ladder/dispute", { method: "POST", body: JSON.stringify({ id: {
         at: now, names: k.names, said: k.said, shot: await this.ctx.storage.get("last:shot"), state: await this.ctx.storage.get("last:state") } }) }));
+      if (k.over.won >= 0) await lobby(this.env, "played", {}).catch(() => {});
       k.paid = true;
       await this.ctx.storage.put("room", room);
       await this.ctx.storage.setAlarm(now + EMPTY_MS);
@@ -434,6 +445,14 @@ export class Lobby {
     await this.kept.put(`peak:${day}`, this.peak.most);
   }
 
+  /// How many came for the first time and how many matches there were, day by day. Numbers, nobody's name.
+  async tally(what, now) {
+    const key = `day:${new Date(now + 7 * 3_600_000).toISOString().slice(0, 10)}`;
+    const d = (await this.kept.get(key)) ?? { joined: 0, played: 0 };
+    await this.kept.put(key, { ...d, [what]: d[what] + 1 });
+    for (const old of [...(await this.kept.list({ prefix: "day:" })).keys()].slice(0, -PEAKS)) await this.kept.delete(old);
+  }
+
   watch(v) {
     const [client, server] = Object.values(new WebSocketPair());
     if (this.ctx.getWebSockets(`v${v}`).length >= WATCHERS) return new Response("full\n", { status: 503 });
@@ -469,7 +488,21 @@ export class Lobby {
       await this.sweep(now);
       const tables = [...this.rooms.values()].filter((r) => r.n > 0).map(({ v, hall, n, game, race, secs, place = "", name, two, name2 = "", s = [0, 0] }) => ({ v, hall, n, game, race, secs, place, name, ...(two ? { name2, s } : {}) }));
       const peaks = Object.fromEntries([...(await this.kept.list({ prefix: "peak:" }))].map(([key, most]) => [key.slice(5), most]));
-      return json({ tables, watching: this.watching(), peaks });
+      const days = Object.fromEntries([...(await this.kept.list({ prefix: "day:" }))].map(([key, d]) => [key.slice(4), d]));
+      const barred = [...(await this.kept.list({ prefix: "barred:" }))].map(([key, until]) => ({ name: key.slice(7), until }));
+      for (const b of barred) if (b.until <= now) await this.kept.delete(`barred:${b.name}`);
+      return json({ tables, watching: this.watching(), peaks, days, barred: barred.filter((b) => b.until > now) });
+    }
+    if (how === "joined" || how === "played") await this.tally(how, now);
+    if (how === "barred") {                // (account.mjs keeps who is; this is to look at)
+      const { name, until } = await request.json();
+      if (until > now) await this.kept.put(`barred:${name}`, until);
+      else await this.kept.delete(`barred:${name}`);
+    }
+    if (how === "done") {
+      const { name } = await request.json();
+      for (const [key, r] of await this.kept.list({ prefix: "report:" })) if (r.name === name) await this.kept.delete(key);
+      return json({});
     }
     if (how === "drop") await this.drop(which);
     if (how === "switches") return json((await this.kept.get("switches")) ?? {});

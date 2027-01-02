@@ -21,6 +21,9 @@
 //   POST /me/out, /me/delete   (deleted: the name is free again)
 // For whoever runs the relay (worker.mjs, REPORT_KEY):
 //   POST /ban                  {"name","days"}: kept from playing online for so long, 0: no longer → {"until"}
+//   POST /player               {"name"}: how they stand → {"name","coins","things","cups","pack","barred","seen","rank"}; and with one of these it is done first:
+//                              "coins": so many more, as a present; "pack": "", "table" or "all" (PACKS), given for nothing;
+//                              "rename": true, the name is taken away for good and the game asks for another; "anew": true, ranked from the beginning
 //
 // Kept of a person: a hash of their number at Firebase, and what it takes to delete them there. Their
 // name and picture only pass through to the game that asked, which shows them to nobody else; Firebase
@@ -35,8 +38,11 @@ const SESSION_MS = 180 * 86_400_000;   // not used for so long: signed out
 const SESSIONS = 10;                   // devices to an account
 const SAID = 100_000, SAVED = 64_000;  // characters
 const BACK_DAYS = 60;                  // how late a day without a network may still be told
-const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban"];   // asked by the relay itself, never from outside (me())
+const OWN = ["seek", "may", "played", "begin", "release", "settle", "ban", "about"];   // asked by the relay itself, never from outside (me())
 const LONGEST_BAN = 3650;              // days
+const PRESENT = 5000;                  // coins at a time
+const PACKS = ["", "table", "all"];    // what is to be sold (docs): none, the one for a table of one's own, all of it
+const NOBODY = "-";                    // who has a name that nobody may have
 const SYNCS = 30;                      // for one account in a minute
 const NAME = /^[a-z0-9]{3,16}$/;       // as in game/scripts/nick.gd
 const OURS = ["admin", "administrator", "bidasim", "bida", "support", "hotro", "system", "hethong", "moderator", "mod", "quantri", "nguoichoi", "player"];
@@ -60,6 +66,8 @@ const no = (status) => answer({ error: status }, status);
 const post = (stub, how, body = {}) => stub.fetch(new Request(`https://do/${how}`, { method: "POST", body: JSON.stringify(body) }));
 const attempt = (env, id) => env.LOGIN.get(env.LOGIN.idFromName(id));
 const account = (env, id) => env.ACCOUNT.get(env.ACCOUNT.idFromName(id));
+/// The same from the number a name is kept with (me()), which is not the one in a token.
+const holder = (env, number) => env.ACCOUNT.get(env.ACCOUNT.idFromString(number));
 const nick = async (env, name, how, who) => (await post(env.NICK.get(env.NICK.idFromName(name)), how, { who })).json();
 const bearer = (request) => /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "");
 
@@ -114,12 +122,32 @@ export async function ban(request, env) {
   const said = await body(request, 200), days = said?.days;
   if (typeof said?.name !== "string" || !NAME.test(said.name) || !Number.isInteger(days) || days < 0 || days > LONGEST_BAN) return no(400);
   const { who } = await nick(env, said.name, "whose");
-  if (!who) return no(404);
-  const got = await (await post(account(env, who), "ban", { days })).json();
-  if (days > 0) await unlist(env, who);
+  if (!who || who === NOBODY) return no(404);
+  const got = await (await post(holder(env, who), "ban", { days })).json();
+  if (days > 0) await unlist(env, { name: said.name });
+  await tell(env, "barred", { name: said.name, until: got.until });
   log("ban", { who: who.slice(0, 8), days });
   return answer(got);
 }
+
+/// One player, and what may be done for them: one thing at a time.
+export async function player(request, env) {
+  const said = await body(request, 200), { name, ...act } = said ?? {};
+  const [what, more] = Object.keys(act);
+  const good = what === undefined || (more === undefined && { coins: Number.isInteger(act.coins) && act.coins > 0 && act.coins <= PRESENT, pack: PACKS.includes(act.pack), rename: act.rename === true, anew: act.anew === true }[what] === true);
+  if (typeof name !== "string" || !NAME.test(name) || !good) return no(400);
+  const { who } = await nick(env, name, "whose");
+  if (!who || who === NOBODY) return no(404);
+  if (what === "rename") await nick(env, name, "void");      // (first: nobody else may get hold of it)
+  const got = await (await post(holder(env, who), "about", act)).json();
+  if (what === "rename" || what === "anew") await unlist(env, { name });
+  if (what === "rename") await tell(env, "barred", { name, until: 0 });
+  if (what !== undefined) log("player", { who: who.slice(0, 8), what });
+  return answer(got);
+}
+
+/// For what the dashboard shows. Nothing waits for it to go well.
+const tell = (env, how, what) => post(env.LOBBY.get(env.LOBBY.idFromName("lobby")), how, what).catch(() => log("not told", { how }));
 
 /// Who sent this: their account and the name that belongs to them, both "" for a guest; "barred" while they are kept out.
 export async function named(request, env) {
@@ -213,7 +241,8 @@ async function take(request, env, id) {
   const l = await (await post(attempt(env, id), "take", { key: await hash(request.headers.get("X-Bida-Key") ?? ""), proof: await hash(request.headers.get("X-Bida-Proof") ?? "") })).json();
   if (!l) return no(404);
   if (!l.who) return answer({ t: "wait" });
-  const { key } = await (await post(account(env, l.who), "in", { keep: l.keep })).json();
+  const { key, first } = await (await post(account(env, l.who), "in", { keep: l.keep })).json();
+  if (first) await tell(env, "joined", {});
   log("login", { how: l.how, who: l.who.slice(0, 8) });
   return answer({ t: "in", token: `${l.who}.${key}`, how: l.how, name: l.name, photo: l.photo });
 }
@@ -229,7 +258,8 @@ async function me(request, env, how) {
   const says = await got.json();
   if (how === "top" && got.status === 200) return answer(await best(env, token[1]));
   if (how === "delete" && got.status === 200) {
-    await unlist(env, token[1]).catch(() => log("still listed", { who: token[1].slice(0, 8) }));
+    if (says.name) await tell(env, "barred", { name: says.name, until: 0 });
+    await unlist(env, { who: token[1] }).catch(() => log("still listed", { who: token[1].slice(0, 8) }));
     const gone = says.keep ? await forget(env, says.keep).catch(() => false) : true;
     log("deleted", { who: token[1].slice(0, 8), firebase: gone });
     return answer({});
@@ -326,16 +356,18 @@ export class Account {
     if (how === "in") {
       const fresh = secret();
       sessions = [...sessions, { key: await hash(fresh), seen: now }].sort((a, b) => b.seen - a.seen).slice(0, SESSIONS);
-      if (!(await this.kept.get("purse"))) await this.kept.put("purse", { coins: GIFT, bought: {}, cups: [], days: {}, batches: [], told: false });
+      const first = !(await this.kept.get("purse"));
+      if (first) await this.kept.put("purse", { coins: GIFT, bought: {}, cups: [], days: {}, batches: [], told: false });
       await this.kept.put("sessions", sessions);
       if (keep) await this.kept.put("keep", keep);
-      return answer({ key: fresh });
+      return answer({ key: fresh, first });
     }
     if (how === "ban") {
       const until = sent.days > 0 ? now + sent.days * 86_400_000 : 0;
       await this.bar(until);
       return answer({ until });
     }
+    if (how === "about") return answer(await this.about(sent, sessions, now));
     if (OWN.includes(how)) return answer(await inAccount(this.kept, this.env, how, sent, now));
     const session = sessions.find((s) => s.key === key);
     if (!session) return no(401);
@@ -348,12 +380,12 @@ export class Account {
       return answer({});
     }
     if (how === "delete") {
-      const last = (await this.kept.get("keep")) ?? null, barred = (await this.kept.get("barred")) ?? 0;
+      const last = (await this.kept.get("keep")) ?? null, name = (await this.kept.get("name")) ?? "", barred = (await this.kept.get("barred")) ?? 0;
       for (const k of ["name", "wants"]) await this.give(await this.kept.get(k));
       await this.kept.deleteAll();
       this.times = [];
       if (barred > now) await this.bar(barred);      // (or one could come back at once by deleting the account)
-      return answer({ keep: last });
+      return answer({ keep: last, name });
     }
     this.times = this.times.filter((t) => now - t < 60_000);
     if (this.times.length >= SYNCS) return no(429);
@@ -374,6 +406,22 @@ export class Account {
     if (JSON.stringify(mine).length > SAVED) return no(413);
     await this.kept.put("save", { rev: save.rev + 1, data: mine });
     return answer({ ...holds, rev: save.rev + 1 });
+  }
+
+  /// For whoever runs the relay: does what is asked and says how they stand.
+  async about({ coins, pack, rename, anew }, sessions, now) {
+    const purse = (await this.kept.get("purse")) ?? { coins: GIFT, bought: {}, cups: [], days: {}, batches: [], told: false };
+    if (coins) {
+      purse.coins += coins;
+      await this.kept.put("purse", purse);
+    }
+    if (pack === "") await this.kept.delete("pack");
+    else if (pack) await this.kept.put("pack", pack);
+    if (rename) await this.kept.delete("name");
+    if (anew) await inAccount(this.kept, this.env, "anew", {}, now);
+    const barred = (await this.kept.get("barred")) ?? 0;
+    return { name: (await this.kept.get("name")) ?? "", coins: purse.coins, things: Object.keys(purse.bought).length, cups: purse.cups.length, pack: (await this.kept.get("pack")) ?? "",
+      barred: barred > now ? barred : 0, seen: Math.max(0, ...sessions.map((s) => s.seen)), rank: await inAccount(this.kept, this.env, "rank", {}, now) };
   }
 
   async bar(until) {
@@ -428,6 +476,10 @@ export class Nick {
       const how = new URL(request.url).pathname.slice(1), { who } = await request.json();
       const holds = await this.kept.get("who");
       if (how === "whose") return answer({ who: holds ?? null });
+      if (how === "void") {
+        await this.kept.put("who", NOBODY);
+        return answer({});
+      }
       if (how === "drop") {
         if (holds === who) await this.kept.deleteAll();
         return answer({});

@@ -82,7 +82,8 @@ Cấm theo tên trong game, tối đa 3650 ngày. Người bị cấm vẫn chơ
 ## Bảng quản lý
 
 Nhấp đúp `QuanLyMayChu.bat` ở thư mục gốc (`dashboard.mjs`, trang trong `dashboard/`): xem ai đang ở sảnh, giờ nào đông, ai bị báo cáo; đổi
-các công tắc bên dưới; cấm và bỏ cấm. Chạy trên máy này, máy khác trong mạng không vào được. Mật khẩu là `REPORT_KEY`, gõ mỗi lần mở,
+các công tắc bên dưới; xem một người chơi theo tên, tặng xu, cho gói, cấm và bỏ cấm, bắt đổi tên (tên cũ không ai lấy được nữa), xóa điểm rank;
+gạt báo cáo đã xử lý xong; đếm người mới và trận online mỗi ngày. Chạy trên máy này, máy khác trong mạng không vào được. Mật khẩu là `REPORT_KEY`, gõ mỗi lần mở,
 không lưu ra đĩa. Trang tự xem lại sau 30 giây khi cửa sổ đang hiện. Máy chủ nhớ số người đông nhất từng giờ trong 30 ngày, chỉ là con số.
 
 ## Công tắc
@@ -96,6 +97,7 @@ node relay/moderate.mjs set rank on                 # mở Rank; off: đóng; 20
 node relay/moderate.mjs set free 5                  # mỗi ngày 5 trận Online miễn phí, 0: không giới hạn
 node relay/moderate.mjs set places club,street      # phòng chọn được ở sảnh thường (mã trong ClothPicker.HALLS)
 node relay/moderate.mjs set news "Tối nay bảo trì" "Maintenance tonight"    # dòng trên trang chủ; set news off: bỏ
+node relay/moderate.mjs set online off              # bảo trì: không ai vào được sảnh, phòng hay rank; trận đang đánh thì đánh nốt
 node relay/moderate.mjs set oldest 14               # bản game cũ hơn (Online.VERSION) được nhắc cập nhật, không chơi online được
 ```
 

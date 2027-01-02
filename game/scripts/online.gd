@@ -470,7 +470,7 @@ func _heard(m: Dictionary) -> void:
 			if _key != "":   # I was in it
 				_stop(Lang.t("Phòng đã đóng vì không còn ai trong đó"))
 				return
-			if str(m.get("why")) == "barred":
+			if str(m.get("why")) in ["barred", "shut"]:
 				_stop(_refused(m))
 				return
 			_stop({"sign-in": Lang.t("Cần đăng nhập lại để chơi online"), "day": Lang.t("Hôm nay hết lượt Online miễn phí rồi, mai chơi tiếp nhé"),
@@ -553,6 +553,8 @@ func _refused(m: Dictionary) -> String:
 			var days := ceili((_num(m, "until") / 1000.0 - Time.get_unix_time_from_system()) / 86400.0)
 			return Lang.t("Tài khoản này bị khóa chơi online, còn %d ngày") % clampi(days, 1, 3650)
 		"old": return Lang.t("Có bản mới, cập nhật game rồi mới chơi online được")
+		"shut": return Lang.t("Online đang bảo trì, lát nữa quay lại nhé")
+		"closed" when Switches.shut(): return Lang.t("Online đang bảo trì, lát nữa quay lại nhé")
 		"closed": return Lang.t("Rank đang đóng. %s, giờ Việt Nam") % Switches.rank_hours() if Switches.rank_hours() != "" else Lang.t("Rank chưa mở")
 		"busy": return Lang.t("Tài khoản này đang tìm trận ở máy khác")
 	return Lang.t("Không vào được phòng")

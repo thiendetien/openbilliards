@@ -53,6 +53,7 @@ function state(words, bad = false) {
 // ---- what is set
 const changed = new Set();        // cards being changed: what comes in does not write over them
 const card = (what) => $(what);
+const gone = "Bảng quản lý đã tắt, mở lại nhé";
 const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
 const pick = (name, v) => (document.querySelector(`input[name="${name}"][value="${v}"]`).checked = true);
 
@@ -65,6 +66,10 @@ const SHOW = {
     $("rank-now").textContent = h ? `đang để ${h[1]} giờ tới ${h[2]} giờ` : v === "on" ? "đang mở" : "đang đóng";
   },
   free: (v) => ($("count").value = v),
+  online(v = true) {
+    pick("online", v ? "on" : "off");
+    $("online-now").textContent = v ? "đang mở" : "đang đóng";
+  },
   oldest: (v) => ($("least").value = v),
   news: (v) => ([$("vi").value, $("en").value] = [v?.vi ?? "", v?.en ?? ""]),
   places: (v) => document.querySelectorAll("#pictures input").forEach((i) => (i.checked = v.includes(i.value))),
@@ -73,6 +78,7 @@ const number = (id) => (/^\d+$/.test($(id).value) ? Number($(id).value) : null);
 const READ = {
   rank: () => (picked("rank") !== "hours" ? picked("rank") : Number($("from").value) === Number($("to").value) % 24 ? null : `${$("from").value}-${$("to").value}`),
   free: () => number("count"),
+  online: () => picked("online") === "on",
   oldest: () => number("least"),
   news: () => ($("vi").value.trim() && $("en").value.trim() ? { vi: $("vi").value.trim(), en: $("en").value.trim() } : null),
   places: () => {
@@ -144,6 +150,12 @@ function bars() {
 // ---- all of it
 function show(now) {
   last = now;
+  const today = new Date(now.at + 7 * 3_600_000);
+  const week = Array.from({ length: 7 }, (_, i) => now.days?.[new Date(today - i * 86_400_000).toISOString().slice(0, 10)] ?? { joined: 0, played: 0 });
+  for (const k of ["joined", "played"]) {
+    $(k).textContent = week[0][k];
+    $(`${k}7`).textContent = `${week.reduce((sum, d) => sum + d[k], 0)} trong 7 ngày`;
+  }
   const playing = now.tables.filter((t) => t.name2 !== undefined), waiting = now.tables.filter((t) => t.name2 === undefined);
   $("people").textContent = now.watching + playing.length * 2 + waiting.length;
   $("playing").textContent = playing.length;
@@ -164,15 +176,16 @@ function show(now) {
     by.set(r.name, a);
   }
   table($("reports"), ["Tên", "Báo cáo", "Lý do", "Gần nhất", ""], [...by].sort(([, a], [, b]) => b.from.size - a.from.size || b.at - a.at).map(([name, a]) => {
-    const b = make("button", "Cấm…", { type: "button" });
-    b.disabled = !/^[a-z0-9]{3,16}$/.test(name);
-    b.onclick = () => {
-      $("who").value = name;
-      $("ban").scrollIntoView({ block: "center" });
-      $("days").focus();
+    const both = make("span"), done = make("button", "Xong", { type: "button", title: "Bỏ khỏi danh sách" });
+    done.onclick = async () => {
+      done.disabled = true;
+      const got = await call("done", { name });
+      got.ok ? look() : (state(WHY[got.why] ?? gone, true), (done.disabled = false));
     };
-    return [name || "(không tên)", `${a.n} lần, ${a.from.size} người báo`, [...a.why].join(", "), when(a.at), b];
+    both.append(opens(name), done);
+    return [name || "(không tên)", `${a.n} lần, ${a.from.size} người báo`, [...a.why].join(", "), when(a.at), both];
   }), "Chưa ai bị báo cáo.");
+  table($("barred"), ["Tên", "Tới lúc", ""], (now.barred ?? []).sort((a, b) => a.until - b.until).map((b) => [b.name, new Date(b.until).toLocaleDateString("vi-VN"), opens(b.name)]), "Không có ai.");
   table($("disputes"), ["Lúc", "Hai người", "Máy mỗi bên báo"], [...now.disputes].reverse().slice(0, 30).map((d) => [when(d.at), (d.names ?? []).join(" và "), (d.said ?? []).map((s) => (Array.isArray(s) ? s.join(" : ") : "chưa báo")).join(" / ")]), "Không có trận nào.");
   state(`Đang chạy, xem lúc ${new Date().toLocaleTimeString("vi-VN")}`);
 }
@@ -220,6 +233,7 @@ document.addEventListener("visibilitychange", () => document.hidden || look());
 document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => {
   const what = b.dataset.save, to = READ[what]();
   if (to === null || to === undefined) return told(what, MISSING[what], true);
+  if (what === "online" && !to) return sure("Đóng chơi online? Người chơi sẽ không vào được sảnh, phòng hay rank cho tới khi bạn mở lại.", "Đóng", () => save(what, to));
   save(what, to);
 }));
 for (const what of Object.keys(SHOW)) card(what).addEventListener("input", () => {
@@ -230,32 +244,87 @@ for (const what of Object.keys(SHOW)) card(what).addEventListener("input", () =>
 $("no-news").onclick = () => save("news", null);
 document.querySelectorAll('input[name="span"]').forEach((i) => i.addEventListener("change", bars));
 
+// ---- one player: always the one who is shown, whatever is in the field meanwhile
+const NAME = /^[a-z0-9]{3,16}$/, PACK = { "": "Không có", table: "Chủ bàn", all: "Mở khóa tất cả" };
+let them = null;
+
+/// A button that shows this player.
+function opens(name) {
+  const b = make("button", "Xem", { type: "button" });
+  b.disabled = !NAME.test(name);
+  b.onclick = () => {
+    $("who").value = name;
+    $("player").scrollIntoView({ block: "start", behavior: "smooth" });
+    about(name);
+  };
+  return b;
+}
+
+function facts(p) {
+  them = p.name || null;
+  $("them").hidden = !them;
+  if (!them) return;
+  const r = p.rank, rows = [["Tên", p.name], ["Xu", `${p.coins.toLocaleString("vi-VN")}, đã mua ${p.things} món, ${p.cups} cúp`], ["Gói", PACK[p.pack] ?? p.pack],
+    ["Rank", r.games ? `${r.points} điểm, ${r.games} trận, thắng ${r.wins}${r.placed < r.placing ? ", chưa xếp hạng xong" : ""}` : "Mùa này chưa đánh"],
+    ["Trận online hôm nay", r.left < 0 ? "Không giới hạn" : `Còn ${r.left} / ${r.limit}`], ["Cấm", p.barred ? `Tới ${when(p.barred)}` : "Không"], ["Dùng gần nhất", p.seen ? when(p.seen) : "Đã đăng xuất"]];
+  $("facts").replaceChildren(...rows.flatMap(([k, v]) => [make("dt", k), make("dd", v)]));
+  $("pack").value = p.pack;
+  $("un-ban").disabled = !p.barred;
+}
+
+async function about(name, act = {}, says = "") {
+  told("player", "Đang hỏi…");
+  const got = await call("player", { name, ...act });
+  if (!got.ok) return told("player", WHY[got.why] ?? gone, true);
+  facts(got.ok);
+  told("player", says);
+}
+
 async function ban(name, days) {
-  told("ban", "Đang gửi…");
+  told("player", "Đang gửi…");
   const got = await call("ban", { name, days });
-  if (!got.ok) return told("ban", WHY[got.why] ?? "Bảng quản lý đã tắt, mở lại nhé", true);
-  told("ban", days ? `Đã cấm ${name} tới ${when(got.ok.until)}` : `${name} chơi online lại được rồi`);
+  if (!got.ok) return told("player", WHY[got.why] ?? gone, true);
+  await about(name, {}, days ? `Đã cấm ${name} tới ${when(got.ok.until)}` : `${name} chơi online lại được rồi`);
+  look();
 }
-function whom() {
-  const name = $("who").value.trim().toLowerCase();
-  if (/^[a-z0-9]{3,16}$/.test(name)) return name;
-  told("ban", "Tên có 3 tới 16 chữ hoặc số, không dấu", true);
-  return null;
-}
-$("do-ban").onclick = () => {
-  const name = whom(), days = number("days");
-  if (!name) return;
-  if (!days || days > 3650) return told("ban", "Số ngày từ 1 tới 3650", true);
-  $("ask").textContent = `Cấm ${name} chơi online ${days} ngày? Tên này cũng rời bảng xếp hạng.`;
+
+/// Asked once more before it is done.
+function sure(words, yes, act) {
+  $("ask").textContent = words;
+  $("yes").textContent = yes;
   $("yes").onclick = () => {
     $("sure").close();
-    ban(name, days);
+    act();
   };
   $("sure").showModal();
+}
+
+$("find").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("who").value.trim().toLowerCase();
+  $("them").hidden = true;
+  them = null;
+  NAME.test(name) ? about(name) : told("player", "Tên có 3 tới 16 chữ hoặc số, không dấu", true);
+});
+$("do-coins").onclick = () => {
+  const name = them, n = number("coins");
+  if (!n || n > 5000) return told("player", "Mỗi lần tặng từ 1 tới 5000 xu", true);
+  sure(`Tặng ${name} ${n} xu? Tặng rồi không lấy lại được.`, "Tặng", () => about(name, { coins: n }, `Đã tặng ${n} xu, lần sau mở game là thấy`));
 };
-$("un-ban").onclick = () => {
-  const name = whom();
-  if (name) ban(name, 0);
+$("do-pack").onclick = () => about(them, { pack: $("pack").value }, "Đã lưu gói");
+$("do-ban").onclick = () => {
+  const name = them, days = number("days");
+  if (!days || days > 3650) return told("player", "Số ngày từ 1 tới 3650", true);
+  sure(`Cấm ${name} chơi online ${days} ngày? Tên này cũng rời bảng xếp hạng.`, "Cấm", () => ban(name, days));
+};
+$("un-ban").onclick = () => ban(them, 0);
+$("do-rename").onclick = () => {
+  const name = them;
+  sure(`Bỏ tên ${name}? Game sẽ bắt người này chọn tên khác, xu và đồ vẫn còn. Sau này không ai lấy được tên ${name} nữa.`, "Bắt đổi tên", () => about(name, { rename: true }, `Đã bỏ tên ${name}`).then(look));
+};
+$("do-anew").onclick = () => {
+  const name = them;
+  sure(`Xóa điểm rank của ${name}? Người này xếp hạng lại từ đầu, không lấy lại được điểm cũ.`, "Xóa điểm", () => about(name, { anew: true }, "Đã xóa điểm rank"));
 };
 $("no").onclick = () => $("sure").close();
 

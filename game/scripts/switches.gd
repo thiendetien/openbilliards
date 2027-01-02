@@ -21,7 +21,7 @@ static func now() -> Dictionary:
 ## Only what makes sense.
 static func clean(said: Variant) -> Dictionary:
 	var d: Dictionary = said if said is Dictionary else {}
-	var out := {"rank": "off", "places": [], "news": {}, "oldest": int(Online._num(d, "oldest"))}
+	var out := {"rank": "off", "places": [], "news": {}, "online": d.get("online") != false, "oldest": int(Online._num(d, "oldest"))}
 	if d.get("rank") is String and (d["rank"] == "on" or not _hours(d["rank"]).is_empty()):
 		out["rank"] = d["rank"]
 	for id: Variant in d["places"] if d.get("places") is Array else []:
@@ -70,12 +70,19 @@ static func _hours(rank: String) -> Array:
 	return h if h[0] >= 0 and h[0] < 24 and h[1] >= 0 and h[1] <= 24 and h[0] != h[1] % 24 else []
 
 
+## Nobody gets to play online for the moment: the relay is being looked after.
+static func shut() -> bool:
+	return not now()["online"]
+
+
 ## There is ranked play, now or at some hours.
 static func has_rank() -> bool:
 	return now()["rank"] != "off"
 
 
 static func rank_open(at := Time.get_unix_time_from_system()) -> bool:
+	if shut():
+		return false
 	var h := _hours(now()["rank"])
 	if h.is_empty():
 		return now()["rank"] == "on"

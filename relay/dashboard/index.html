@@ -40,6 +40,8 @@
     <div><b id="playing">0</b><span>bàn đang đánh</span></div>
     <div><b id="waiting">0</b><span>bàn chờ người</span></div>
     <div><b id="seeking">0</b><span>đang tìm trận rank</span></div>
+    <div><b id="joined">0</b><span>người mới hôm nay</span><small id="joined7"></small></div>
+    <div><b id="played">0</b><span>trận online hôm nay</span><small id="played7"></small></div>
   </section>
 
   <div class="two">
@@ -79,11 +81,23 @@
         <div id="reports"></div>
       </section>
 
-      <section class="card" id="ban">
-        <h2>Cấm chơi online</h2>
-        <p class="pair"><span><label for="who">Tên trong game</label><input id="who" autocomplete="off" spellcheck="false" maxlength="16"></span>
-          <span><label for="days">Số ngày</label><input id="days" type="number" min="1" max="3650" value="7"></span></p>
-        <div class="foot"><button class="stop" id="do-ban">Cấm</button><button type="button" id="un-ban">Bỏ cấm</button><span class="told" role="status"></span></div>
+      <section class="card" id="player">
+        <h2>Một người chơi</h2>
+        <form id="find" class="pair"><span><label for="who">Tên trong game</label><input id="who" autocomplete="off" spellcheck="false" maxlength="16"></span><button class="go">Xem</button></form>
+        <p class="told" role="status"></p>
+        <div id="them" hidden>
+          <dl id="facts"></dl>
+          <div class="act"><label for="coins">Tặng xu</label><input id="coins" type="number" min="1" max="5000" value="100"><button type="button" id="do-coins">Tặng</button></div>
+          <div class="act"><label for="pack">Gói</label><select id="pack"><option value="">Không có</option><option value="table">Chủ bàn</option><option value="all">Mở khóa tất cả</option></select><button type="button" id="do-pack">Lưu gói</button></div>
+          <p class="say">Có gói thì không bị giới hạn số trận online mỗi ngày. Những phần khác của gói chưa làm trong game.</p>
+          <div class="act"><label for="days">Cấm chơi online, số ngày</label><input id="days" type="number" min="1" max="3650" value="7"><button type="button" class="stop" id="do-ban">Cấm</button><button type="button" id="un-ban">Bỏ cấm</button></div>
+          <div class="act"><button type="button" id="do-rename">Bắt đổi tên</button><button type="button" id="do-anew">Xóa điểm rank</button></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Đang bị cấm</h2>
+        <div id="barred"></div>
       </section>
 
       <section class="card">
@@ -93,6 +107,16 @@
     </div>
 
     <div>
+      <section class="card" id="online">
+        <h2>Chơi online <em id="online-now"></em></h2>
+        <div class="seg" role="radiogroup" aria-label="Chơi online">
+          <label><input type="radio" name="online" value="on"><span>Mở</span></label>
+          <label><input type="radio" name="online" value="off"><span>Đóng để bảo trì</span></label>
+        </div>
+        <p class="say">Đóng thì không ai vào được sảnh, phòng hay rank. Trận đang đánh vẫn đánh nốt, chơi với máy vẫn được.</p>
+        <div class="foot"><button class="go" data-save="online">Lưu</button><span class="told" role="status"></span></div>
+      </section>
+
       <section class="card" id="news">
         <h2>Thông báo ở trang chủ</h2>
         <label for="vi">Tiếng Việt</label><input id="vi" maxlength="120" placeholder="Ví dụ: 23 giờ tối nay bảo trì 10 phút">
@@ -125,7 +149,7 @@
 
 <dialog id="sure">
   <p id="ask"></p>
-  <div class="foot"><button class="stop" id="yes">Cấm</button><button type="button" id="no">Thôi</button></div>
+  <div class="foot"><button class="stop" id="yes">Làm</button><button type="button" id="no">Thôi</button></div>
 </dialog>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/page.js"></script>
