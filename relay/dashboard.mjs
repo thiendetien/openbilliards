@@ -42,6 +42,7 @@ async function ask(path, body, with_ = key) {
   }
   const says = await got.text();
   if (says.startsWith("Bida")) return { why: "key" };         // (the relay does not say more to who has the wrong one)
+  if (got.status === 429) return { why: "later" };
   if (got.status === 404) return { why: "nobody" };
   if (!got.ok) return { why: "odd" };
   try {

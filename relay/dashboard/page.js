@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const EVERY = 30_000;
 const GAMES = { nine: "9 bi", ten: "10 bi", eight: "8 bi", den: "Đánh đền 3-6-9" };
-const WHY = { net: "Không nối được máy chủ", key: "Mật khẩu không đúng, hoặc máy chủ chưa đặt REPORT_KEY", nobody: "Không ai có tên này", odd: "Máy chủ không nhận", newer: "Cao hơn bản trên máy này: sẽ không ai chơi online được",
+const WHY = { net: "Không nối được máy chủ", key: "Mật khẩu không đúng, hoặc máy chủ chưa đặt REPORT_KEY", nobody: "Không ai có tên này", odd: "Máy chủ không nhận", later: "Thử nhiều quá, chờ một phút rồi thử lại", newer: "Cao hơn bản trên máy này: sẽ không ai chơi online được",
   old: "Máy chủ đang chạy bản cũ, chưa có bảng quản lý. Cần đưa bản mới lên trước." };
 const REASON = { name: "Tên bậy bạ", cheat: "Nghi gian lận", spoil: "Cố tình phá trận" };
 let halls = {}, last = null, timer = 0;

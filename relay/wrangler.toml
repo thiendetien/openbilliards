@@ -57,6 +57,11 @@ GUESTS = "0"
 
 # how often one address may, in a minute: begin to sign in or report somebody; try the code of a room
 [[ratelimits]]
+name = "KEYS"                # with the REPORT_KEY, right or wrong
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
 name = "KNOCKS"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }

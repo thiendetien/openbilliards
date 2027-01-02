@@ -68,16 +68,20 @@ export default {
       if (what === "login" || what === "me") return accounts(request, env);
       if (what === "list" && /^\d{1,4}$/.test(code ?? "")) return lobby(env, `list/${code}`);
       if (what === "report" && request.method === "POST") return (await often(env.KNOCKS, request)) ? new Response("later\n", { status: 429 }) : report(request, env);
-      if (what === "ban" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ban(request, env);
       if (what === "switches") return shown(env);
-      if (what === "now" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return look(env);
-      if (what === "set" && request.method === "POST" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) {
+      // (counted before the key is looked at, right or wrong: else who guesses would still be told of the right one)
+      const keyed = ["now", "set", "ban", "reports", "disputes"].includes(what) && Boolean(env.REPORT_KEY) && Boolean(request.headers.get("X-Bida-Key"));
+      if (keyed && (await often(env.KEYS, request))) return new Response("later\n", { status: 429 });
+      const mine = keyed && request.headers.get("X-Bida-Key") === env.REPORT_KEY;
+      if (what === "now" && mine) return look(env);
+      if (what === "ban" && request.method === "POST" && mine) return ban(request, env);
+      if (what === "set" && request.method === "POST" && mine) {
         const answer = await set(request, env);
         if (!rankOpen(await switches(env))) await ladder(env).fetch(new Request("https://ladder/shut"));
         return answer;
       }
-      if (what === "reports" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return lobby(env, "reports");
-      if (what === "disputes" && env.REPORT_KEY && request.headers.get("X-Bida-Key") === env.REPORT_KEY) return ladder(env).fetch(new Request("https://ladder/disputes"));
+      if (what === "reports" && mine) return lobby(env, "reports");
+      if (what === "disputes" && mine) return ladder(env).fetch(new Request("https://ladder/disputes"));
       return new Response("Bida relay\n");
     }
     if (what === "hall" && /^\d{1,4}$/.test(code ?? "")) {

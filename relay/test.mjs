@@ -135,6 +135,18 @@ ok("an old day that gave more gives no more, and takes nothing", count(p, { batc
   ok("neither came: nobody", over(k, { why: "absent", won: -1 }));
 }
 
+// ---- guessing the key
+{
+  const { default: worker } = await import("./worker.mjs");
+  let left = 3;
+  const env = { REPORT_KEY: "right", KEYS: { limit: async () => ({ success: left-- > 0 }) }, LOBBY: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response("[]") }) } };
+  const knock = async (key) => (await worker.fetch(new Request("https://x/reports", { headers: key ? { "X-Bida-Key": key } : {} }), env)).status;
+  const first = [await knock("a"), await knock("right"), await knock("b")];
+  ok("who tries keys is stopped, even with the right one", first.join() === "200,200,200" && (await knock("c")) === 429 && (await knock("right")) === 429);
+  left = 1;
+  ok("and it is open again later; who has no key does not count", (await knock()) === 200 && left === 1 && (await knock("right")) === 200);
+}
+
 // ---- over the wire
 const port = 8791, at = process.env.BIDA_AT ?? `http://127.0.0.1:${port}`;   // (another: one that has the stand-in for Google too)
 const env = { ...process.env, BIDA_WHO: "tester", FREE_A_DAY: "2", RANK: "on", REPORT_KEY: "k".repeat(32) };
